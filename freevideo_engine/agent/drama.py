@@ -299,10 +299,17 @@ def _mentions(text, word):
     return bool(word) and re.search(r'(?<!\w)' + re.escape(word) + r'(?!\w)', text, re.I) is not None
 
 
+NAMED_FIELDS = ('action', 'idea', 'prompt', 'framing', 'blocking')   # where a cast name puts someone in the shot
+
+
 def cast(play, shot):
-    """Characters in this shot, speakers first, in order of appearance."""
+    """Characters in this shot, speakers first, in order of appearance: named in `cast`, speaking, or mentioned
+    anywhere in the shot's written text or its cuts (plan 5.2; not only in its action)."""
     order = [line['who'] for line in shot.get('lines', [])]
-    action = shot.get('action', '')
+    cuts = [cut for cut in shot.get('cuts') or () if isinstance(cut, dict)]
+    order += [line['who'] for cut in cuts for line in cut.get('lines') or () if isinstance(line, dict) and 'who' in line]
+    action = ' '.join(text for text in [*(shot.get(k) for k in NAMED_FIELDS), *(c.get(k) for c in cuts for k in ('action', 'framing'))]
+                      if isinstance(text, str))
     order += [key for key, person in play.get('characters', {}).items() if key in (shot.get('cast') or [])
               or _mentions(action, person.get('name', key)) or _mentions(action, key)]
     return list(dict.fromkeys(order))
