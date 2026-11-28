@@ -263,6 +263,13 @@ class ComfyHost:
                 return None, 'failed'
             time.sleep(.5)
 
+    def drift(self, output, opening):
+        """Extension guard (fork addition): why a continuing part has to be made again, or None. Both are output paths."""
+        import folder_paths
+        from .report_card import drifted
+        root = Path(folder_paths.get_output_directory()).resolve()
+        return drifted(root / output, root / opening)
+
     def lead(self, output, previous):
         """A finished block's seam sound, read while its record is still in the shared store."""
         from .comfy_continuation import audio_lead_in

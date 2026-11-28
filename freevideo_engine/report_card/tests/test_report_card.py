@@ -360,5 +360,18 @@ class TrimOpening(unittest.TestCase):
                 self.assertIs(rc.trim_opening(root, root, '2026-01-01/' + '0' * 32), late)
 
 
+class ExtensionGuard(unittest.TestCase):
+    def test_redo_only_for_cuts_and_drift_back(self):
+        from unittest import mock
+        moving = scene(1, 48, drift=.3)
+        def frames(path):
+            return 24., {'open': moving[:20], 'cut': np.concatenate([moving[20:44], scene(9, 24)]),
+                         'back': np.concatenate([moving[30:], moving[:20]]), 'ok': moving[20:]}[str(path)]
+        with mock.patch.object(rc, 'small_frames', frames), mock.patch.object(rc, 'run_faces', side_effect=rc.Unavailable('x')):
+            self.assertTrue(rc.drifted('cut', 'open')[1])
+            self.assertTrue(rc.drifted('back', 'open')[1])
+            self.assertIsNone(rc.drifted('ok', 'open'))
+
+
 if __name__ == '__main__':
     unittest.main()
