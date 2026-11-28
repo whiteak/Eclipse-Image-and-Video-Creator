@@ -102,7 +102,7 @@ HIGH_SIZE_MIN_TOTAL = 6 * 1024 ** 3
 INFERENCE_TIMEOUT = 600.
 H3_INFERENCE_TIMEOUT = 1800.
 MOSS_INFERENCE_TIMEOUT = 1800.
-QUEUE_TIMEOUT = 600.
+QUEUE_TIMEOUT = 7200.   # a picture waits behind a video this long (long and ensemble takes run 10-45 min)
 QUEUE_POLL = .1
 # Pictures that may wait behind the running one; a further request is turned away with 'busy'.
 QUEUE_LIMIT = 8
@@ -446,6 +446,8 @@ class Service:
         self.uploads = OrderedDict()
         self.closed = False
         self.yielding = False
+        self.source = None          # (action, request) of the running picture, to queue it again (plan 5.1)
+        self.cancel_asked = False   # the page cancelled the running picture (not a video taking the card)
         self.reports = OrderedDict()
         self.context = None
         self.last_machine = {}
@@ -1631,10 +1633,8 @@ class Service:
                 raise ValueError('busy')
             if len(self.pending) >= QUEUE_LIMIT:
                 raise ValueError('busy')
-            if self.yielding:
-                context.set_machine(self.last_machine)
-                raise FailureError(self.failed('busy_video', context, video_busy=True))
-            video = self.video_busy()
+            # A picture asked for while a video takes the card waits for it instead of being turned away.
+            video = self.yielding or self.video_busy()
             waiting = (video or self.busy() or bool(self.pending) or self.thread is not None
                        and self.thread.is_alive() and self.session_stop.is_set())
             raw = deepcopy(value)
@@ -1658,7 +1658,7 @@ class Service:
                                                         name='freevideo-image-queue', daemon=True)
                     self.queue_thread.start()
             else:
-                self.begin(key, root, machine, prepared, context)
+                self.begin(key, root, machine, prepared, context, source=(action, raw))
             return dict(job=key)
 
     def prepare(self, action, value, context, *, waiting=False):
@@ -1919,10 +1919,12 @@ class Service:
         while len(self.finished) > REPORT_LIMIT:
             self.finished.popitem(last=False)
 
-    def begin(self, key, root, machine, value, context):
+    def begin(self, key, root, machine, value, context, source=None):
         if self.key is not None:
             self.remember(self.key, self.state)
         self.key = key
+        self.source = source
+        self.cancel_asked = False
         self.started_at = time.time()
         self.stop.clear()
         self.state = dict(phase='starting', stage='start')
@@ -2003,7 +2005,8 @@ class Service:
                             self.pending.remove(pending)
                             for place, other in enumerate(self.pending, 1):
                                 other['state']['queue_position'] = place
-                            self.begin(pending['key'], root, machine, value, pending['context'])
+                            self.begin(pending['key'], root, machine, value, pending['context'],
+                                       source=(pending['action'], pending['value']))
                         continue
                 self.queue_wake.clear()
             self.queue_wake.wait(QUEUE_POLL)
@@ -2300,9 +2303,30 @@ class Service:
                 return dict(phase='cancelled')
             if key != self.key or not self.busy():
                 return row
+            self.cancel_asked = True
             self.stop.set()
             self.state['phase'] = 'cancelling'
             return dict(phase='cancelling')
+
+    def requeue_for_video(self, failure=None):
+        """A picture stopped only because a video took the card goes back to the front of the queue and starts again
+        when the video is done (plan 5.1), instead of ending as cancelled. Called under the mutex; True when queued."""
+        if self.source is None or self.cancel_asked or self.closed or not (self.yielding or failure == 'busy_video'):
+            return False
+        action, request = self.source
+        self.pending.insert(0, dict(key=self.key, action=action, value=request, context=self.context,
+                                    state=dict(phase='queued', queued_behind='video', queue_position=1, restarted=True),
+                                    video_since=time.monotonic()))
+        for place, other in enumerate(self.pending, 1):
+            other['state']['queue_position'] = place
+        # The job now lives only in the queue: the page's polls find it there, with its pictures kept.
+        self.key, self.state, self.preview, self.context, self.source = None, {}, None, None, None
+        self._busy = False
+        if self.queue_thread is None or not self.queue_thread.is_alive():
+            self.queue_thread = threading.Thread(target=self.wait_queued, name='freevideo-image-queue', daemon=True)
+            self.queue_thread.start()
+        self.queue_wake.set()
+        return True
 
     def stop_for_generation(self, only_idle=False, video=None):
         """Reap even an in-flight spawn before video acquires the runtime lease.
@@ -2725,7 +2749,9 @@ class Service:
                 self.per_request = False
                 self.loading_full = False
                 self.session_stop.set()
-                if self._busy:
+                if self._busy and self.requeue_for_video(failure):
+                    logging.info('[Eclipse] A video took the card: the picture waits and starts again after it')
+                elif self._busy:
                     context = self.context or Context('generate', {})
                     fitted = self.state.get('fitted')
                     self.state = (dict(phase='cancelled') if self.stop.is_set()
@@ -2927,6 +2953,9 @@ class Service:
                 context.note_plan(row.get('plan'))
             elif phase in ('result', 'error'):
                 if self.stop.is_set() or row.get('code') == 'cancelled':
+                    with self.mutex:
+                        if self.requeue_for_video():
+                            return
                     result = dict(phase='cancelled')
                 elif phase == 'error' and self.shrink(value, row, context):
                     # The memory estimate was optimistic for this machine: same worker, next size down.
