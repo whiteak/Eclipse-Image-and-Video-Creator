@@ -555,3 +555,31 @@ def trim_opening(output_root, input_root, identity):
         report['trimmed_frames'] = cut
         (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
     return report
+
+
+def drifted(video, opening):
+    """(why, redo) for a continuing part (plan step 3.2), or None. A jump to another shot or a drift back to the opening
+    shot of the whole video is made again (redo True); walking back is only noted, since a script may ask for an exit."""
+    import numpy as np
+    fps, part = small_frames(video)
+    _, first = small_frames(opening)
+    for flag in frame_flags(part, fps):
+        if flag['check'] in ('cut', 'back_to_start'):
+            return flag['text'], True
+    start = first[:1]
+    if start.shape[1:] == part.shape[1:]:
+        back = return_to_start(np.concatenate([start, part]))
+        if back is not None:
+            return 'Drifts back to the opening shot of the video at %.1f s.' % ((back - 1) / fps), True
+    try:   # walking back: the biggest face each second, whoever it is
+        result = run_faces(video, [])
+    except (Unavailable, OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    track = []
+    for sample in result['samples']:
+        faces = [f for f in sample['faces'] if f['box'][3] - f['box'][1] >= MIN_FACE_PX]
+        if faces:
+            x0, y0, x1, y1 = max(faces, key=lambda f: f['box'][3] - f['box'][1])['box']
+            track.append(dict(t=sample['t'], x=(x0 + x1) / 2, size=y1 - y0))
+    flags = motion_flags({'The main person': track}, result.get('width') or 0)
+    return (flags[0]['text'], False) if flags else None

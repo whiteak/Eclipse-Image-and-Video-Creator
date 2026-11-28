@@ -155,7 +155,7 @@ class ChainRunner:
         self.starts, self.success, self.cancel_sent, self.progress_values = {}, {}, set(), {}
         # Prompts whose block finished and whose seam record is still being checked, and those whose
         # block is made again once, because the engine did not leave the record.
-        self.checking, self.redo_lead = set(), set()
+        self.checking, self.redo_lead, self.redo_guard = set(), set(), set()
         self.progress_messages = {}
         self.recorded = set()   # chains already written to the finished-job record by this process
         # While a chain's parts are joined: the part being written (0 before the first) and how many there are.
@@ -772,10 +772,19 @@ class ChainRunner:
             # A kept original soundtrack replaces every seam's sound, so there is no lead to save.
             keep = (record['id'], block['index'], output, previous['output'] if previous is not None else None,
                     bool(saved) and record.get('original_audio') is None)
+            opening = record['blocks'][0].get('output') if block['index'] > 0 else None
             # The scheduler must not complete this block before the check below says whether it stays.
             self.checking.add(prompt_id)
         try:
             reason = self._lead_failure(*keep)
+            # Extension guard (fork addition): a continuing part that drifts back to the opening shot or jumps to
+            # another shot is made again once with a new seed.
+            checker, drift = getattr(self.host, 'drift', None), None
+            if checker is not None and bool(saved) and isinstance(opening, str) and isinstance(output, str):
+                try:
+                    drift = checker(output, opening)
+                except Exception as error:
+                    logging.warning('[Eclipse] The extension guard could not check a part: %s', type(error).__name__)
         except BaseException:
             with self.lock:
                 self.checking.discard(prompt_id)
@@ -786,6 +795,10 @@ class ChainRunner:
             if (reason in ('no_record', 'unreadable_record') and keep[4] and isinstance(keep[3], str)
                     and block['attempts'] < 2):
                 self.redo_lead.add(prompt_id)
+            if drift:
+                block['guard'], redo = drift
+                if redo and block['attempts'] < 2:
+                    self.redo_guard.add(prompt_id)
             self.success[prompt_id] = (self.clock(), self.wall())
             self._save(record)
             self.wake.set()
@@ -902,8 +915,15 @@ class ChainRunner:
         prompt_id = block['prompt_id']
         if prompt_id in self.checking:
             return  # finished() is still checking the seam record; the next pass completes the block
-        if prompt_id in self.success and prompt_id in self.redo_lead and record['state'] != 'cancelling':
+        guarded = prompt_id in self.redo_guard
+        if prompt_id in self.success and (prompt_id in self.redo_lead or guarded) and record['state'] != 'cancelling':
             self.redo_lead.discard(prompt_id)
+            self.redo_guard.discard(prompt_id)
+            if guarded:   # the same seed would make the same drift
+                seed = block['inputs']['seed']
+                while seed == block['inputs']['seed']:
+                    seed = self.seeds.randrange(2 ** 31)
+                block['inputs']['seed'] = seed
             block.update(state='pending', prompt_id=None, started=None, finished=None, seconds=None, output=None,
                          report_id=None, error=None, fraction=0., remaining_seconds=None, continuation=None,
                          skip_frames=0, skip_audio_samples=0)
@@ -914,9 +934,10 @@ class ChainRunner:
             self.success.pop(prompt_id, None)
             self.cancel_sent.discard(prompt_id)
             self._save(record)
-            logging.warning('[Eclipse] A chain block left no seam record; making that block again once')
+            logging.warning('[Eclipse] %s; making that block again once', block.get('guard') if guarded else 'A chain block left no seam record')
             return
         self.redo_lead.discard(prompt_id)
+        self.redo_guard.discard(prompt_id)
         ended, finished = self.success.get(prompt_id, (self.clock(), self.wall()))
         block['finished'] = finished
         start = self.starts.get(prompt_id)
