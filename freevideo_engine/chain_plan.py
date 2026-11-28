@@ -219,12 +219,25 @@ def plan(seconds, single=False, max_frames=None, single_limit_seconds=None, bloc
 STORY_SECONDS = BLOCK_SECONDS
 
 
-def long_take_notes(seconds, *, last_frame=False, parts=1):
-    """Warnings for one generation longer than a story holds; nothing for parts of a chain or short takes."""
+def timed_beats_end(text):
+    """The latest second a timed beat in the prompt reaches ("10-15 s she smiles"), or 0 without timed beats."""
+    import re
+    ends = [float(m.group(2)) for m in re.finditer(r'(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*s(?![a-z])', text or '')]
+    return max(ends, default=0.)
+
+
+def long_take_notes(seconds, *, last_frame=False, parts=1, text=None):
+    """Warnings for one generation longer than a story holds; nothing for parts of a chain or short takes.
+
+    Tested 29 Nov: timed beats past 15 s restarted the action (4 of 4 takes, at 14.5-16 s), while one steady action
+    held for 25 s; so the restart warning needs timed beats past STORY_SECONDS (or an unknown prompt)."""
     if parts > 1 or seconds <= STORY_SECONDS + .5:
         return []
-    notes = ['One generation holds a story for about %d s; past that the action often restarts. For %g s, make it in '
-             '%d s parts (block length %d).' % (STORY_SECONDS, seconds, STORY_SECONDS, STORY_SECONDS)]
+    notes = []
+    if text is None or timed_beats_end(text) > STORY_SECONDS + .5:
+        notes.append('Timed beats past %d s in one generation tend to restart the action at about %d s. For %g s, put '
+                     'the beats in %d s parts (block length %d); one steady action can run longer.'
+                     % (STORY_SECONDS, STORY_SECONDS, seconds, STORY_SECONDS, STORY_SECONDS))
     if last_frame:
         notes.append('A fixed last frame on a take over %d s tends to cut back to the start: leave the last frame '
                      'empty, or make it in %d s parts.' % (STORY_SECONDS, STORY_SECONDS))
