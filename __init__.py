@@ -155,6 +155,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] Prompt checker routes not registered: %s', error)
     try:
+        # Tracked graphics: a logo or screen recording pinned to a surface in a take (fork addition).
+        from .freevideo_engine.tracked_graphics import register as tracked_routes
+        tracked_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Tracked graphics routes not registered: %s', error)
+    try:
         # Export pack: 9:16, 4:5, 1:1 and 16:9 framed on the faces, sound at -14 LUFS (fork addition).
         from .freevideo_engine.export_pack import register as export_pack_routes
         export_pack_routes()
