@@ -90,24 +90,34 @@ def build(cache, fl_file, ref_file, out=None, *, channels=5376):
         index = int(group['group'].split('/')[1])
         if index in REF_BLOCKS:
             group['sha256'] = hashlib.sha256(rows[index][0].numpy().tobytes() + rows[index][1].numpy().tobytes()).hexdigest()
-    manifest.update(source_id=manifest['source_id'] + '+ref2va-adaln-b25-49', adaln_tables=[],
+    manifest.update(source_id=manifest['source_id'] + '+ref2va-adaln-b25-49',
                     modification=manifest.get('modification', '') + ' AdaLN of blocks 25-49 from MiniMax H3 Ref2VA (ensemble shots).')
     weights = assets.weight_identity(manifest)
     import sys
     vdn = str(Path(__file__).resolve().parents[1] / 'vendor' / 'vdn')   # the schedules read OpenVDN's keyframe noise level
     if vdn not in sys.path:
         sys.path.append(vdn)
+    tables, seen = [], set()
     for timesteps in schedules():
         identity = assets.identity(weights, timesteps, channels)
         folder = out / assets.directory(identity)
-        if (folder / ('%02d.json' % (BLOCKS - 1))).is_file():
+        if folder.name in seen:
             continue
-        folder.mkdir(parents=True, exist_ok=True)
-        save(folder / 'identity.json', identity)
-        for index, (weight, bias) in enumerate(rows):
-            path = folder / ('%02d.safetensors' % index)
-            save_file(table(curve, weight, bias, timesteps), path)
-            save(path.with_suffix('.json'), {'bytes': path.stat().st_size, 'sha256': assets.file_hash(path)})
+        seen.add(folder.name)
+        if not (folder / ('%02d.json' % (BLOCKS - 1))).is_file():
+            folder.mkdir(parents=True, exist_ok=True)
+            save(folder / 'identity.json', identity)
+            for index, (weight, bias) in enumerate(rows):
+                path = folder / ('%02d.safetensors' % index)
+                save_file(table(curve, weight, bias, timesteps), path)
+                save(path.with_suffix('.json'), {'bytes': path.stat().st_size, 'sha256': assets.file_hash(path)})
+        # The slim package format lists its tables in the manifest (adaln_assets.validate_catalog).
+        files = [dict(index=index, file='%s/%02d.safetensors' % (folder.name, index),
+                      **json.loads((folder / ('%02d.json' % index)).read_text(encoding='utf-8'))) for index in range(BLOCKS)]
+        tables.append(dict(identity=identity, directory=folder.name, files=files,
+                           producer=dict(implementation='freevideo hybrid_cache curve tables')))
+    manifest['adaln_tables'] = tables
+    assets.validate_catalog(manifest, BLOCKS)
     save(out / 'manifest.json', manifest)
     save(done, dict(source=str(cache), fl2va=str(fl_file), ref2va=str(ref_file), ref_blocks=[REF_BLOCKS.start, REF_BLOCKS.stop - 1]))
     return out
