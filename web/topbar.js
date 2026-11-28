@@ -17,6 +17,7 @@ import { paletteButton, openCreations } from './palette.js';
 import { wordmark } from './wordmark.js';
 import { jobs, ACTIVE } from './task_store.js';
 import { createAgentTasks } from './agent_tasks.js';
+import { createForkTasks } from './fork_tasks.js';
 import { title as agentTitle, failureReason } from './agent_activity.js';
 import { isNetworkTypeError, connectionLostText } from './browser_extension.js';
 import { onNotices, mountNotices, markNoticesRead, noteFromAgent, addAgentNote } from './notifications.js';
@@ -65,7 +66,8 @@ function tip(element, name, use, key = '') {
 // ── The status capsule (TOPBAR.md §4; its state in topbar_state.js) ──
 // The AI assistant's tasks count with the others: a task row each, and the capsule's number.
 const agentTasks = createAgentTasks(api);
-const allJobs = () => [...jobs.list(), ...agentTasks.rows()];
+const forkTasks = createForkTasks(api);
+const allJobs = () => [...jobs.list(), ...agentTasks.rows(), ...forkTasks.rows()];
 let online = true;
 const capsules = new Set();
 if (browser) {
@@ -197,7 +199,7 @@ function fitCapsuleWidth(capsule) {
     return natural > 0 ? Math.ceil(natural / 4 - 0.01) * 4 : 0;
 }
 function syncCapsules() { for (const capsule of [...capsules]) { if (capsule.isConnected) renderCapsule(capsule); } }
-if (browser) { jobs.subscribe(() => syncCapsules()); agentTasks.subscribe(() => { noteAgentFailures(); syncCapsules(); }); void agentTasks.refresh(); }
+if (browser) { jobs.subscribe(() => syncCapsules()); agentTasks.subscribe(() => { noteAgentFailures(); syncCapsules(); }); void agentTasks.refresh(); forkTasks.subscribe(() => syncCapsules()); void forkTasks.refresh(); }
 // A failed assistant task becomes a notice (its name and cause), the same as a failed generation: it counts on the capsule.
 function noteAgentFailures() {
     const t = t0;
@@ -266,6 +268,7 @@ let activity = null;
 const SECONDS = (t, value) => { const s = Math.max(1, Math.round(value)); return s < 120 ? t('about {s} s', '约 {s} 秒', { s }) : t('about {minutes} min', '约 {minutes} 分钟', { minutes: Math.round(s / 60) }); };
 function jobTitle(row, t) {
     if (row.source === 'agent') return agentTitle(row.job, t);
+    if (row.source === 'fork') return row.text || t('Task', '任务');
     const text = String(row.meta?.text ?? row.prompt ?? '').replace(/\s+/g, ' ').trim();
     return text || ({image: t('Image', '图片'), video: t('Video', '视频'), chain: t('Long video', '长视频')}[row.kind] || t('Task', '任务'));
 }
@@ -316,7 +319,7 @@ function buildActivity(t) {
         close();
         const view = row.view || (row.kind === 'image' ? 'image' : 'studio');
         try { if (globalThis.FreeVideoShell?.view?.() !== view) await globalThis.FreeVideoShell?.go?.(view); } catch { /* The view did not open: stay. */ }
-        if (row.source === 'agent') return;
+        if (row.source === 'agent' || row.source === 'fork') return;
         globalThis.dispatchEvent?.(new CustomEvent('freevideo-task-stage-open', {detail: {view, id: row.id}}));
         if (row.status === 'done' || isFailure(row)) jobs.markSeen?.(row.id);
     };
@@ -484,6 +487,7 @@ function buildActivity(t) {
     const isOpen = () => { try { return box.matches(':popover-open'); } catch { return !box.hidden; } };
     jobs.subscribe(() => { if (isOpen()) drawTasks(); });
     agentTasks.subscribe(() => { if (isOpen()) drawTasks(); });
+    forkTasks.subscribe(() => { if (isOpen()) drawTasks(); });
     box.addEventListener('toggle', async event => {
         anchor?.setAttribute('aria-expanded', String(event.newState === 'open'));
         if (event.newState !== 'closed') return;

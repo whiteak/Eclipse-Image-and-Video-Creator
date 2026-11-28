@@ -538,6 +538,17 @@ def register():
         return
     context = Context(folder_paths, server)
     server._freevideo_lora_studio = context
+
+    def training_row():
+        status = context.runner.status()
+        if status.get('phase') != 'running':
+            return None
+        total = status.get('total') or 0
+        return dict(id='lora-training', kind='training', text='LoRA training · ' + str(status.get('dataset') or ''),
+                    started=status.get('started'), fraction=(status.get('step') or 0) / total if total else None,
+                    eta_seconds=status.get('eta_seconds'))
+    from ..activity import provide
+    provide(training_row)
     token = secrets.token_urlsafe(24)
     no_store = {'Cache-Control': 'no-store'}
 

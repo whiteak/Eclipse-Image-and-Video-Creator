@@ -120,6 +120,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] Brand finisher routes not registered: %s', error)
     try:
+        # Running checks, finishes, exports, ensemble shots and LoRA training in the top bar's Tasks (fork addition).
+        from .freevideo_engine.activity import register as activity_routes
+        activity_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Activity routes not registered: %s', error)
+    try:
         # Export pack: 9:16, 4:5, 1:1 and 16:9 framed on the faces, sound at -14 LUFS (fork addition).
         from .freevideo_engine.export_pack import register as export_pack_routes
         export_pack_routes()
