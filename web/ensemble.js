@@ -35,6 +35,11 @@ export async function openEnsemble(t = (en) => en) {
                                   ['crane_down', t('Crane down', '降')], ['orbit_left', t('Orbit left', '左环绕')], ['orbit_right', t('Orbit right', '右环绕')]]) {
         const o = el('option', words); o.value = value; camera.append(o);
     }
+    const interaction = el('select');   // interaction templates (plan 6.2): timed beats between the first two characters
+    for (const [value, words] of [['', t('None', '无')], ['handshake', t('Handshake', '握手')], ['hand_on_back', t('Hand on the back', '手扶后背')],
+                                  ['pass_glass', t('Passing a glass', '递酒杯')], ['cheers', t('Toast (cheers)', '碰杯')], ['walk_together', t('Walking side by side', '并肩走')]]) {
+        const o = el('option', words); o.value = value; interaction.append(o);
+    }
     const quality = el('select');
     for (const [value, words] of [['fast', t("Fast: Eclipse's engine, a few minutes", '快速')], ['draft', t('ComfyUI draft: about 9 minutes for 10 s', '草稿')],
                                   ['full', t('ComfyUI full quality: about 45 minutes for 10 s', '高质量')]]) { const o = el('option', words); o.value = value; quality.append(o); }
@@ -43,7 +48,7 @@ export async function openEnsemble(t = (en) => en) {
     takes.value = '2';
     const status = el('p', null, 'fv-rc-note');
     for (const [label, input] of [[t('Characters', '角色'), picks], [t('Opening picture (frame one)', '开场图'), file], [t('Prompt', '提示词'), prompt],
-                                  [t('Seconds', '秒数'), seconds], [t('Camera move', '运镜'), camera], [t('Quality', '质量'), quality], [t('Takes', '版本'), takes]]) {
+                                  [t('Seconds', '秒数'), seconds], [t('Camera move', '运镜'), camera], [t('Interaction', '互动'), interaction], [t('Quality', '质量'), quality], [t('Takes', '版本'), takes]]) {
         body.append(el('div', label, 'fv-rc-verdict'), input);
     }
     body.append(status);
@@ -60,7 +65,7 @@ export async function openEnsemble(t = (en) => en) {
             const opening = (uploaded.subfolder ? uploaded.subfolder + '/' : '') + uploaded.name;
             setTimeout(() => globalThis.dispatchEvent(new Event('freevideo-activity')), 600);   // shows in the top bar's Tasks
             const response = await post('/freevideo/ensemble', {cards: chosen, opening, prompt: prompt.value, seconds: Number(seconds.value) || 10,
-                                                                quality: quality.value === 'draft' ? 'draft' : 'full', engine: quality.value === 'fast' ? 'fast' : 'comfy', seed: Math.floor(Math.random() * 1e9), takes: Number(takes.value), ...(camera.value ? {camera: camera.value} : {})});
+                                                                quality: quality.value === 'draft' ? 'draft' : 'full', engine: quality.value === 'fast' ? 'fast' : 'comfy', seed: Math.floor(Math.random() * 1e9), takes: Number(takes.value), ...(camera.value ? {camera: camera.value} : {}), ...(interaction.value ? {interaction: interaction.value} : {})});
             if (!response.ok) throw new Error(await response.text());
             const {id} = await response.json();
             for (;;) {
