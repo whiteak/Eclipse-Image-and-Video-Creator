@@ -211,9 +211,27 @@ class Runs:
 
     def _run(self, state, url, output_root, input_root, body):
         try:
-            state.update(run(url, output_root, input_root, body, state['id'], lambda **v: state.update(v)))
+            state.update(takes(url, output_root, input_root, body, state['id'], lambda **v: state.update(v)))
         except Exception as error:  # noqa: BLE001 - shown on the run, never raised into the server
             state.update(phase='failed', error=str(error) or type(error).__name__)
+
+
+def takes(url, output_root, input_root, body, identity, update=lambda **v: None):
+    """Several seeds of one ensemble shot (body 'takes', 1-4), best first by their Report Cards: not every seed holds
+    both faces (door shot: two of three did), so a few takes and the best kept is the reliable way."""
+    from .report_card import score
+    count, seed = int(body.get('takes', 1)), int(body.get('seed', 111))
+    done = []
+    for number in range(count):
+        update(take_number=number + 1, takes_planned=count)
+        result = run(url, output_root, input_root, dict(body, seed=seed + 1000 * number), '%s-%d' % (identity, number), update)
+        done.append(result)
+        update(results=[dict(take=r.get('take'), video=r['video'], passed=r['report']['passed'],
+                             faces=[f.get('median') for f in r['report']['faces']]) for r in done])
+    done.sort(key=lambda r: score(r['report']), reverse=True)
+    best = done[0]
+    return dict(best, results=[dict(take=r.get('take'), video=r['video'], passed=r['report']['passed'],
+                                    faces=[f.get('median') for f in r['report']['faces']]) for r in done])
 
 
 def engine_graph(prompt, pictures, width, height, seconds, seed):
@@ -304,6 +322,8 @@ def register():
                 raise ValueError('prompt, opening (an input picture) and cards (card ids) are needed')
             if body.get('quality', 'full') not in ('full', 'draft') or body.get('engine', 'fast') not in ('fast', 'comfy'):
                 raise ValueError('quality is full or draft; engine is fast or comfy')
+            if type(body.get('takes', 1)) is not int or not 1 <= body.get('takes', 1) <= 4:
+                raise ValueError('takes is 1 to 4')
             state = runs.start('http://127.0.0.1:%d' % server.port, folder_paths.get_output_directory(),
                                folder_paths.get_input_directory(), body)
         except (ValueError, TypeError) as error:

@@ -32,9 +32,12 @@ export async function openEnsemble(t = (en) => en) {
     const quality = el('select');
     for (const [value, words] of [['fast', t("Fast: Eclipse's engine, a few minutes", '快速')], ['draft', t('ComfyUI draft: about 9 minutes for 10 s', '草稿')],
                                   ['full', t('ComfyUI full quality: about 45 minutes for 10 s', '高质量')]]) { const o = el('option', words); o.value = value; quality.append(o); }
+    const takes = el('select');
+    for (const n of [1, 2, 3, 4]) { const o = el('option', n === 1 ? t('1 take', '1 个版本') : t('{n} takes, keep the best', '{n} 个版本，保留最佳', { n })); o.value = String(n); takes.append(o); }
+    takes.value = '2';
     const status = el('p', null, 'fv-rc-note');
     for (const [label, input] of [[t('Characters', '角色'), picks], [t('Opening picture (frame one)', '开场图'), file], [t('Prompt', '提示词'), prompt],
-                                  [t('Seconds', '秒数'), seconds], [t('Quality', '质量'), quality]]) {
+                                  [t('Seconds', '秒数'), seconds], [t('Quality', '质量'), quality], [t('Takes', '版本'), takes]]) {
         body.append(el('div', label, 'fv-rc-verdict'), input);
     }
     body.append(status);
@@ -50,17 +53,17 @@ export async function openEnsemble(t = (en) => en) {
             const uploaded = await (await api.fetchApi('/upload/image', {method: 'POST', body: form})).json();
             const opening = (uploaded.subfolder ? uploaded.subfolder + '/' : '') + uploaded.name;
             const response = await post('/freevideo/ensemble', {cards: chosen, opening, prompt: prompt.value, seconds: Number(seconds.value) || 10,
-                                                                quality: quality.value === 'draft' ? 'draft' : 'full', engine: quality.value === 'fast' ? 'fast' : 'comfy', seed: Math.floor(Math.random() * 1e9)});
+                                                                quality: quality.value === 'draft' ? 'draft' : 'full', engine: quality.value === 'fast' ? 'fast' : 'comfy', seed: Math.floor(Math.random() * 1e9), takes: Number(takes.value)});
             if (!response.ok) throw new Error(await response.text());
             const {id} = await response.json();
             for (;;) {
                 await new Promise(r => setTimeout(r, 5000));
                 const state = await (await api.fetchApi('/freevideo/ensemble?' + new URLSearchParams({id}))).json();
                 if (state.phase === 'failed') throw new Error(state.error);
-                status.textContent = {queued: t('Waiting for the GPU…', '排队中…'), preparing: t('Preparing the ensemble model (first time only)…', '准备模型…'), rendering: t('Rendering…', '生成中…'), checking: t('Checking faces…', '检查中…')}[state.phase] || '';
+                status.textContent = (state.takes_planned > 1 ? t('Take {n} of {count}: ', '第 {n}/{count} 个：', { n: state.take_number, count: state.takes_planned }) : '') + ({queued: t('Waiting for the GPU…', '排队中…'), preparing: t('Preparing the ensemble model (first time only)…', '准备模型…'), rendering: t('Rendering…', '生成中…'), checking: t('Checking faces…', '检查中…')}[state.phase] || '');
                 if (state.phase === 'complete') {
                     const report = state.report;
-                    status.textContent = (state.take ? t('Saved in Creations. ', '已保存到作品。') : t('Saved to ', '已保存：') + state.video + ' · ') + report.faces.map(f => f.text).join(' · ');
+                    status.textContent = (state.results?.length > 1 ? t('Best of {n} takes: ', '{n} 个版本中最佳：', { n: state.results.length }) : '') + (state.take ? t('Saved in Creations. ', '已保存到作品。') : t('Saved to ', '已保存：') + state.video + ' · ') + report.faces.map(f => f.text).join(' · ');
                     status.className = report.passed ? 'fv-rc-pass' : 'fv-rc-fail';
                     break;
                 }

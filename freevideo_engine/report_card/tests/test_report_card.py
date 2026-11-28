@@ -309,6 +309,18 @@ class Ensemble(unittest.TestCase):
             self.assertLess(out.getpixel((0, 0))[1], Image.open(src).convert('HSV').getpixel((0, 0))[1] / 2)
             self.assertEqual(out.getpixel((1, 0))[1], Image.open(src).convert('HSV').getpixel((1, 0))[1])
 
+    def test_takes_keep_the_best_first(self):
+        from unittest import mock
+        from freevideo_engine import ensemble
+        def fake_run(url, o, i, body, identity, update):
+            median = {111: .6, 1111: .8, 2111: .7}[body['seed']]
+            return dict(phase='complete', video='v%d' % body['seed'], take='t%d' % body['seed'],
+                        report=dict(passed=median > .72, faces=[dict(name='A', median=median, bar=.72, passed=median > .72)], flags=[]))
+        with mock.patch.object(ensemble, 'run', fake_run):
+            out = ensemble.takes('u', 'o', 'i', dict(seed=111, takes=3), 'id')
+        self.assertEqual(out['take'], 't1111')
+        self.assertEqual([r['take'] for r in out['results']], ['t1111', 't2111', 't111'])
+
     def test_build_hybrid(self):
         import torch
         from safetensors.torch import save_file, load_file
