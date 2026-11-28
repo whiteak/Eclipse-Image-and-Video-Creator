@@ -266,8 +266,10 @@ def run(url, output_root, input_root, body, identity, update=lambda **v: None, w
             raise RuntimeError('The shot finished but no take was saved.')
         take = '%s/%s' % (made[-1].parent.parent.name, made[-1].parent.name)
         update(phase='checking', video=str(made[-1]), take=take)
-        from .report_card import build
-        return dict(phase='complete', video=str(made[-1]), take=take, report=build(output_root, input_root, take, [c['id'] for c in cards]))
+        from .report_card import build, trim_opening
+        build(output_root, input_root, take, [c['id'] for c in cards])
+        # Ensemble takes open with a two-frame blend into the shot: cut it (the original stays beside the take).
+        return dict(phase='complete', video=str(made[-1]), take=take, report=trim_opening(output_root, input_root, take))
     made = sorted(folder.glob('video*.mp4'))
     if not made:
         raise RuntimeError('The shot finished but no video was saved.')

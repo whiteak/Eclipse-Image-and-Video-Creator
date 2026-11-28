@@ -325,5 +325,25 @@ class Ensemble(unittest.TestCase):
             self.assertEqual(out['blocks.30.mlp.fc1.weight'][0].item(), 0.)
 
 
+class TrimOpening(unittest.TestCase):
+    def test_cuts_only_an_early_pop_and_keeps_the_original(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root, 'FreeVideo', '2026-01-01', '0' * 32)
+            folder.mkdir(parents=True)
+            (folder / 'video.mp4').write_bytes(b'old')
+            cut = []
+            report = dict(fps=24, faces=[], flags=[dict(check='pop', frame=2, text='p')])
+            with mock.patch.object(rc, 'saved', lambda o, i: report),                  mock.patch.object(rc, 'build', lambda o, i, t, c=(): dict(fps=24, faces=[], flags=[])),                  mock.patch('freevideo_engine.agent.media.assemble', lambda clips, out: (cut.append(clips[0]['start']), Path(out).write_bytes(b'new'))):
+                out = rc.trim_opening(root, root, '2026-01-01/' + '0' * 32)
+            self.assertEqual(out['trimmed_frames'], 3)
+            self.assertEqual(float(cut[0]), 3 / 24)
+            self.assertEqual((folder / 'video.mp4').read_bytes(), b'new')
+            self.assertEqual((folder / 'video.untrimmed.mp4').read_bytes(), b'old')
+            late = dict(fps=24, faces=[], flags=[dict(check='pop', frame=9, text='p')])
+            with mock.patch.object(rc, 'saved', lambda o, i: late):
+                self.assertIs(rc.trim_opening(root, root, '2026-01-01/' + '0' * 32), late)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -52,6 +52,18 @@ export function openReportCard(id, t = (en) => en) {
         if (list.children.length) body.append(list);
         for (const note of [...(card.notes || []), ...(card.look?.notes || [])]) body.append(el('p', note, 'fv-rc-note'));
         if (!card.look) body.append(el('p', t('Wardrobe, set, hands and people not checked yet: use "Ask the picture reader".', '服装、场景、手和人数尚未检查。'), 'fv-rc-note'));
+        if (card.trimmed_frames) body.append(el('p', t('The opening jump was cut ({count} frames); the original is kept beside the take.', '已剪掉开头跳帧。', { count: card.trimmed_frames }), 'fv-rc-note'));
+        const pop = card.flags.find(f => f.check === 'pop' && f.frame <= 6);
+        if (pop && !card.trimmed_frames) {
+            const cut = el('button', t('Cut the opening jump', '剪掉开头跳帧'));
+            cut.onclick = async () => {
+                cut.disabled = true;
+                const response = await api.fetchApi('/freevideo/report-card/trim', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id})});
+                const result = await response.json().catch(() => null);
+                if (response.ok) show(result); else body.append(el('p', result?.error || 'Could not cut it.', 'fv-rc-fail'));
+            };
+            body.append(cut);
+        }
     };
     const run = async (fresh, look = false) => {
         again.disabled = lookButton.disabled = true;

@@ -444,6 +444,22 @@ def register():
             raise web.HTTPNotFound(text='Unknown draft run')
         return web.json_response(state, headers={'Cache-Control': 'no-store'})
 
+    @server.routes.post('/freevideo/report-card/trim')
+    async def trim(request):
+        """Cut an opening jump (pop) off a saved take; the original is kept beside it as video.untrimmed.mp4."""
+        if request.headers.get('X-FreeVideo-Library') != '1':
+            raise web.HTTPForbidden(text='Missing header')
+        try:
+            body = await request.json()
+            async with busy:
+                report = await asyncio.to_thread(trim_opening, folder_paths.get_output_directory(),
+                                                 folder_paths.get_input_directory(), body.get('id'))
+        except (ValueError, TypeError, AttributeError) as error:
+            raise web.HTTPBadRequest(text=str(error)) from error
+        except (Unavailable, OSError) as error:
+            return web.json_response(dict(error=str(error)), status=409)
+        return web.json_response(report, headers={'Cache-Control': 'no-store'})
+
     @server.routes.post('/freevideo/report-card/look')
     async def look(request):
         """The picture reader's questions (wardrobe, set, hands, people) on one take, added to its Report Card."""
@@ -510,3 +526,30 @@ def rank(output_root, input_root, identities):
     """The takes best first, each with its Report Card (made now where missing)."""
     reports = [saved(output_root, i) or build(output_root, input_root, i) for i in identities]
     return sorted(reports, key=score, reverse=True)
+
+
+TRIM_LIMIT = 6   # an opening jump up to this many frames is cut away; a later one is a real problem, not a pop
+
+
+def trim_opening(output_root, input_root, identity):
+    """Cuts the frames before an opening jump (the Report Card's pop) from a take, sound with them, keeps the original
+    as video.untrimmed.mp4 and checks the take again. Returns the new report, or the old one when there is nothing to cut."""
+    from fractions import Fraction
+    from ..agent.media import assemble
+    folder = take_folder(output_root, identity)
+    report = saved(output_root, identity) or build(output_root, input_root, identity)
+    pop = next((f for f in report['flags'] if f['check'] == 'pop'), None)
+    if pop is None or pop['frame'] > TRIM_LIMIT:
+        return report
+    video, original = folder / 'video.mp4', folder / 'video.untrimmed.mp4'
+    if original.exists():
+        raise Unavailable('This take was already trimmed.')
+    cut = pop['frame'] + 1
+    trimmed = folder / 'video.trimmed.mp4'
+    assemble([dict(path=str(video), start=Fraction(cut, int(report.get('fps') or 24)))], trimmed)
+    video.replace(original)
+    trimmed.replace(video)
+    report = build(output_root, input_root, identity)
+    report['trimmed_frames'] = cut
+    (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
+    return report
