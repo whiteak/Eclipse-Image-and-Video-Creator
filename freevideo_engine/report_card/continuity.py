@@ -65,6 +65,49 @@ def colour_flags(shots):
     return flags
 
 
+def sides(track_by_name, seconds, at_end):
+    """{name: mean x (0-1)} over the first or last two seconds of a shot, from the Report Card face tracks."""
+    result = {}
+    for name, track in track_by_name.items():
+        near = [p for p in track if (p['t'] >= seconds - 2 if at_end else p['t'] <= 2)]
+        if near:
+            result[name] = sum(p['x'] for p in near) / len(near)
+    return result
+
+
+def line_flags(shot_sides):
+    """Cuts that cross the 180-degree line (plan step 3.3): two characters seen on both sides of a cut swap left and
+    right. shot_sides: [(start sides, end sides)] per shot in film order."""
+    flags = []
+    for number in range(1, len(shot_sides)):
+        before, after = shot_sides[number - 1][1], shot_sides[number][0]
+        both = sorted(set(before) & set(after))
+        for i, a in enumerate(both):
+            for b in both[i + 1:]:
+                if (before[a] - before[b]) * (after[a] - after[b]) < 0 and abs(before[a] - before[b]) > .08 and abs(after[a] - after[b]) > .08:
+                    flags.append(dict(check='crossed_line', shot=number + 1,
+                                      text='Cut %d to %d crosses the line: %s and %s swap sides of the frame.' % (number, number + 1, a, b)))
+    return flags
+
+
+def screen_sides(output_root, input_root, identity):
+    """(start sides, end sides) of one take's cast characters, or None when faces cannot be checked."""
+    from . import Unavailable, assign, cast_cards, run_faces, take_folder
+    folder = take_folder(output_root, identity)
+    cards = cast_cards(output_root, input_root, folder)
+    if len(cards) < 2:
+        return None
+    try:
+        result = run_faces(folder / 'video.mp4', cards)
+    except (Unavailable, OSError, ValueError):
+        return None
+    width = result.get('width') or 1
+    tracks, _ = assign(result['samples'], [c['name'] for c in cards])
+    tracks = {name: [dict(p, x=p['x'] / width) for p in track] for name, track in tracks.items()}
+    seconds = result['samples'][-1]['t'] if result['samples'] else 0
+    return sides(tracks, seconds, False), sides(tracks, seconds, True)
+
+
 def order(output_root, identities):
     """Film order: the order the takes were made in."""
     from . import take_folder
@@ -89,6 +132,9 @@ def check(output_root, input_root, identities, service=None):
         ends.append((rows[0][2], rows[-1][2]))
     flags = colour_flags(shots)
     notes = []
+    # Screen direction: only takes with two or more cast characters can cross the line.
+    directions = [screen_sides(output_root, input_root, identity) for identity in identities]
+    flags += line_flags([d or ({}, {}) for d in directions])
     if service is not None and len(identities) > 1:
         folder = Path(input_root).resolve() / 'freevideo' / 'report-card' / ('film-%d' % int(time.time()))
         folder.mkdir(parents=True, exist_ok=True)
