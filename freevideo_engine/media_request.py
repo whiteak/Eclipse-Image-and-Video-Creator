@@ -28,7 +28,7 @@ def read(path):
         raise ValueError('Expected a version 1 Eclipse media request')
     if 'early_steps' in value:
         raise ValueError('early_steps is only allowed on video references')
-    if set(value) - {'version', 'first', 'last', 'middle', 'references', 'loras', 'conditioning_info', 'lora_start_step'}:
+    if set(value) - {'version', 'first', 'last', 'middle', 'references', 'loras', 'conditioning_info', 'lora_start_step', 'model'}:
         raise ValueError('Unknown media request fields')
     result = {'version': 1}
     def file_info(name):
@@ -116,6 +116,10 @@ def read(path):
                         raise ValueError('LoRA ' + name + ' must be finite')
                     row[name] = number
             result[field].append(row)
+    if value.get('model') not in (None, 'ensemble'):
+        raise ValueError('model must be ensemble when given')
+    if value.get('model'):
+        result['model'] = value['model']
     start = value.get('lora_start_step')
     if start is not None:
         if type(start) is not int or not 0 <= start <= 32:

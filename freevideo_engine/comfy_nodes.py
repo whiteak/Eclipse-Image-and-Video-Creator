@@ -178,6 +178,10 @@ class FreeVideoGenerate(io.ComfyNode):
                 io.Combo.Input('fast_mode', display_name='Fastest mode', options=list(FAST_MODE_OPTIONS), default='none',
                     optional=True, advanced=True,
                     tooltip='Uses an additional two-step model and skips the video decoder.'),
+                io.Combo.Input('model', display_name='Model', options=['default', 'ensemble'], default='default',
+                    optional=True, advanced=True,
+                    tooltip='Ensemble holds two or more faces from their reference photos (H3 with Ref2VA modulation). '
+                            'Use it with the people as references and no LoRAs.'),
             ],
             outputs=[io.Video.Output('video'), io.String.Output('report', display_name='Report JSON')],
             hidden=[io.Hidden.unique_id, io.Hidden.prompt, io.Hidden.extra_pnginfo],
@@ -242,7 +246,7 @@ class FreeVideoGenerate(io.ComfyNode):
                 force_regenerate=False, base_steps=8, refine_steps=3, preview=False, refine_from='',
                 continue_from='', frames=0, first_frame_reference=False, voice_reference=False, hide_tail=False,
                 step_cache='none', upscale_factor='2', allow_empty_prompt=False, upscale_from='', upscale_to='',
-                fast_mode='none'):
+                fast_mode='none', model='default'):
         from .comfy_environment import control_process
         from .gpu_pool import pool_enabled
         if control_process() and pool_enabled():
@@ -470,7 +474,8 @@ class FreeVideoGenerate(io.ComfyNode):
                 preview=bool(preview), refine_from=refine_from or None,
                 interrupted=memory.throw_exception_if_processing_interrupted, release_models=release,
                 export_inputs=lambda run, canvas: kept(export(run, canvas, first=first, last=last, references=references,
-                    loras=loras, conditioning=conditioning, assets=media, continuing=bool(options.get('continue_from')))),
+                    loras=loras, conditioning=conditioning, assets=media, continuing=bool(options.get('continue_from')),
+                    model=model if model in ('default', 'ensemble') else 'default')),
                 **options,
                 # Only a part that continues another can use it; other requests keep the existing bridge call.
                 **({'first_frame_reference': True} if first_frame_reference is True and options.get('continue_from') else {}),

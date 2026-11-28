@@ -745,6 +745,14 @@ def _run(args):
         args.task = inferred_task if structural or not getattr(args, 'task', None) else args.task
         if args.conditioning and any(media.get(k) for k in ('first', 'last', 'references')):
             raise ValueError('Preencoded conditioning already includes media; use conditioning_info, not another set of files')
+    if media.get('model') == 'ensemble':
+        # Ensemble shot (fork addition): the package variant with the Ref2VA modulation (hybrid_cache).
+        from .hybrid_cache import NAME
+        if active_loras:
+            raise ValueError('An ensemble shot holds faces from the cast card photos and takes no LoRAs')
+        args.cache = args.cache.parent / NAME
+        if not (args.cache / 'ensemble.json').is_file():
+            raise ValueError('The ensemble model is not built yet')
     base_cache = args.cache
     from .resident_process import credit
     planning = []

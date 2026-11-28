@@ -105,6 +105,13 @@ async def comfy_entrypoint():
     except Exception as error:
         import logging
         logging.warning('[Eclipse] Report Card routes not registered: %s', error)
+    try:
+        # Ensemble shot: two or more cast characters with their faces held (fork addition).
+        from .freevideo_engine.ensemble import register as ensemble_routes
+        ensemble_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Ensemble shot routes not registered: %s', error)
     from .freevideo_engine.comfy_nodes import FreeVideoExtension, register_prompt_cleanup
     register_prompt_cleanup()
     from .freevideo_engine.comfy_nodes import schedule_startup_prefetch
