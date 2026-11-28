@@ -360,7 +360,7 @@ def register():
             raise web.HTTPForbidden(text='Missing header')
         try:
             body = await request.json()
-            cards = body.get('cards') or ()
+            cards = body.get('cards') or []
             if not isinstance(cards, list) or not all(isinstance(c, str) for c in cards):
                 raise ValueError('cards must be a list of card ids')
             async with busy:
