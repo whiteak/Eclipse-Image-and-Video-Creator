@@ -17,7 +17,7 @@ export function openTrackedGraphic(id, t = (en) => en) {
     stage.append(video, marks);
     let corners = [];
     const prompt = () => {
-        say.textContent = corners.length < 4 ? t('Click the {corner} corner of the surface.', '点击平面的{corner}角。', {corner: t(...ORDER[corners.length])})
+        say.textContent = corners.length < 4 ? t('Click the ', '点击平面的') + t(...ORDER[corners.length]) + t(' corner of the surface.', '角。')
             : t('Surface set. Choose the graphic and press Pin it.', '已选好平面。选择图形后点"固定上去"。');
     };
     const draw = () => {
