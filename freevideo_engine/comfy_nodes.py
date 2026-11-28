@@ -315,7 +315,8 @@ class FreeVideoGenerate(io.ComfyNode):
             # Long-take planner (fork addition): warn before a single generation runs past what a story holds.
             from .chain_plan import long_take_notes
             has_last = last is not None or isinstance(media, dict) and media.get('last') is not None
-            notes += long_take_notes(seconds, last_frame=has_last, parts=chain.get('count', 1) if chain is not None else 1)
+            notes += long_take_notes(seconds, last_frame=has_last, parts=chain.get('count', 1) if chain is not None else 1,
+                                     text=text if isinstance(text, str) else None)
         from .two_pass import validate_steps
         if not refine_from and not upscale_from:
             validate_steps(base_steps, refine_steps, two_pass)

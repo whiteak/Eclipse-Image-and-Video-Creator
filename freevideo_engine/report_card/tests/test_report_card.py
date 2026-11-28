@@ -187,6 +187,9 @@ class LongTake(unittest.TestCase):
         self.assertEqual(len(long_take_notes(29.)), 1)
         self.assertEqual(len(long_take_notes(29., last_frame=True)), 2)
         self.assertEqual(long_take_notes(29., last_frame=True, parts=2), [])
+        self.assertEqual(long_take_notes(25., text='She walks toward the camera the whole time.'), [])
+        self.assertEqual(len(long_take_notes(29., text='0-6 s he waits. 19-24 s she turns. 24-29 s she leaves.')), 1)
+        self.assertEqual(len(long_take_notes(25., last_frame=True, text='steady walk')), 1)
 
 
 class SpokenNumbers(unittest.TestCase):
