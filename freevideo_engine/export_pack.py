@@ -117,7 +117,7 @@ def export_take(output_root, input_root, identity, brand=None):
     stem = identity.replace('/', '-')
     if not brand:
         return dict(videos=export(video, pack, stem=stem))
-    from .finish import brand as load_brand, finish
+    from .finish import brand as load_brand, finish, take_saturation
     from .report_card import speech
     from .subtitle_ears import decode_mono
     folder, preset = load_brand(input_root, brand)
@@ -125,12 +125,13 @@ def export_take(output_root, input_root, identity, brand=None):
         words = speech.heard_words(decode_mono(video))
     except Exception:   # no speech checker or no sound: the card goes 2.5 s before the end
         words = []
+    saturation = take_saturation(video, preset)   # measured once on the take, the same grade for every shape
     raw = Path(tempfile.mkdtemp(prefix='eclipse-pack-'))
     try:
         videos = []
         for shaped in export(video, raw, stem=stem):
             out = pack / Path(shaped).name.replace(stem, '%s-%s' % (stem, brand), 1)
-            finish(shaped, out, folder, preset, words)
+            finish(shaped, out, folder, preset, words, saturation=saturation)
             videos.append(str(out))
         return dict(videos=videos)
     finally:

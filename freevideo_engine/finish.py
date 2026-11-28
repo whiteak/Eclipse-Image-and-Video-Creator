@@ -5,6 +5,9 @@ A preset is a folder under <input>/eclipse-brands/<name>/ with brand.json and it
    "logo": {"frames": ["f00.png", ...], "frame_seconds": 0.12, "x": 300, "y": 1090, "mask": "mask.png"},   optional
    "music": "music.flac", "music_start": 6.0, optional
    "saturation": 0.82, "sharpen": 0.6, "grain": 5,  the look (Style D: unsharp 0.6, grain 5)
+   "skin_reference": 120.5, "skin_ratio": 0.83,      optional (plan 4.2): saturation chosen per take so the skin inside
+                                                     face boxes lands at reference x ratio (HSV S 0-255, measured on
+                                                     the launch film with skin_level); "saturation" is the fallback
    "compliance": "18+ only. Made with AI.",  optional line under the card
    "loudness": -14}
 The card starts 0.3 s after the last spoken word (so it never covers speech; the last frame is held when needed), else
@@ -28,6 +31,69 @@ def brand(input_root, name):
     if not folder.is_relative_to((Path(input_root) / 'eclipse-brands').resolve()) or not (folder / 'brand.json').is_file():
         raise ValueError('Unknown brand preset: %s' % name)
     return folder, json.loads((folder / 'brand.json').read_text(encoding='utf-8'))
+
+
+SKIN_LIMITS = (.6, 1.25)   # never grade a take further than this to reach the skin target
+SKIN_FACE_PX = 80
+
+
+def skin_patches(video, samples):
+    """The middle of every face box of 80 px or more (where skin is, not hair or background), one frame per sample."""
+    import av
+    wanted = {}
+    with av.open(str(video)) as container:
+        stream = container.streams.video[0]
+        fps = float(stream.average_rate or 24)
+        for sample in samples:
+            boxes = [f['box'] for f in sample['faces'] if f['box'][3] - f['box'][1] >= SKIN_FACE_PX]
+            if boxes:
+                wanted[round(sample['t'] * fps)] = boxes
+        patches = []
+        for index, frame in enumerate(container.decode(stream)):
+            if index in wanted:
+                image = frame.to_ndarray(format='rgb24')
+                for x0, y0, x1, y1 in wanted[index]:
+                    w, h = (x1 - x0) // 4, (y1 - y0) // 4
+                    patch = image[max(0, int(y0 + h)):int(y1 - h), max(0, int(x0 + w)):int(x1 - w)]
+                    if patch.size:
+                        patches.append(patch)
+    return patches
+
+
+def skin_level(patches, saturation=1.):
+    """Mean HSV saturation (0-255) of the skin patches after the look's saturation step."""
+    import numpy as np
+    if not patches:
+        return 0.
+    pixels = np.concatenate([p.reshape(-1, 3) for p in patches]).astype(np.float32)
+    grey = pixels @ np.array([.299, .587, .114], np.float32)
+    pixels = (grey[:, None] + (pixels - grey[:, None]) * saturation).clip(0, 255)
+    top = pixels.max(axis=1)
+    return float(np.mean(np.where(top > 0, (top - pixels.min(axis=1)) / np.maximum(top, 1e-6), 0)) * 255)
+
+
+def skin_match(patches, target):
+    """The saturation that brings the skin to `target`, within SKIN_LIMITS; None without skin to measure."""
+    if not patches or skin_level(patches) <= 0:
+        return None
+    k = 1.
+    for _ in range(4):   # HSV saturation is not quite linear in the look's chroma scale; a few steps settle it
+        k = min(max(k * target / max(skin_level(patches, k), 1e-6), SKIN_LIMITS[0]), SKIN_LIMITS[1])
+    return k
+
+
+def take_saturation(video, preset):
+    """Saturation for this take: matched on skin when the preset has a skin reference, else its fixed value."""
+    fixed = float(preset.get('saturation', 1))
+    if not preset.get('skin_reference'):
+        return fixed
+    from .report_card import Unavailable, run_faces
+    try:
+        samples = run_faces(video, [])['samples']
+    except (Unavailable, OSError, ValueError):
+        return fixed
+    matched = skin_match(skin_patches(video, samples), float(preset['skin_reference']) * float(preset.get('skin_ratio', 1)))
+    return fixed if matched is None else matched
 
 
 def card_timing(words, duration):
@@ -122,12 +188,14 @@ def read_audio(path, rate, start=0.):
     return data[:, int(start * rate):]
 
 
-def finish(video, out, folder, preset, words, seed=0):
-    """Writes the finished take to `out` and returns the card start in seconds."""
+def finish(video, out, folder, preset, words, seed=0, saturation=None):
+    """Writes the finished take to `out`; returns (card start in seconds, saturation used)."""
     import av
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
     rng = np.random.default_rng(seed)
+    if saturation is None:
+        saturation = take_saturation(video, preset)
     with av.open(str(video)) as container:
         stream = container.streams.video[0]
         fps = float(stream.average_rate or 24)
@@ -178,7 +246,7 @@ def finish(video, out, folder, preset, words, seed=0):
         aus.layout = 'stereo'
         for index, frame in enumerate(frames):
             t = index / fps
-            finished = compose(look(frame, float(preset.get('saturation', 1)), float(preset.get('sharpen', 0)),
+            finished = compose(look(frame, saturation, float(preset.get('sharpen', 0)),
                                     float(preset.get('grain', 0)), rng), t, start, card, logo, mask)
             for packet in vs.encode(av.VideoFrame.from_ndarray(finished, format='rgb24')):
                 container.mux(packet)
@@ -193,7 +261,7 @@ def finish(video, out, folder, preset, words, seed=0):
         for packet in aus.encode():
             container.mux(packet)
     part.replace(out)
-    return start
+    return start, saturation
 
 
 def brands(input_root):
@@ -218,8 +286,9 @@ def finish_take(output_root, input_root, identity, name):
     except Exception:   # no speech checker or no sound: the card goes 2.5 s before the end
         words = []
     out = Path(output_root) / 'finished' / ('%s-%s-%s.mp4' % (identity.replace('/', '-'), name, words and 'speech' or 'quiet'))
-    start = finish(video, out, folder, preset, words)
-    return dict(video=str(out), card_start=round(start, 2), words=' '.join(w['text'] for w in words))
+    start, saturation = finish(video, out, folder, preset, words)
+    return dict(video=str(out), card_start=round(start, 2), saturation=round(saturation, 3),
+                words=' '.join(w['text'] for w in words))
 
 
 def register():
