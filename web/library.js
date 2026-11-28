@@ -1508,6 +1508,19 @@ export function openLibrary(t, options = {}) {
                     run: () => reuseSaved(one)});
                 items.push({id: 'extend', icon: 'arrow', label: ['Extend', '接着生成'], disabled: canExtend(one) ? '' : ['This video cannot be extended', '这条视频不能接着生成'],
                     run: () => extendSaved(one)});
+                // Remake (plan 5.4): the graph this take carries, queued again with its seed or a new one.
+                for (const [seed, label, use] of [['new', ['Remake with a new seed', '换种子重做'], ['Another take of the same shot: same pictures, cast and settings', '同样的图片、角色和设置，再来一条']],
+                    ['same', ['Remake exactly', '原样重做'], ['The same shot again with the same seed', '用同一个种子再生成一次']]]) {
+                    items.push({id: `remake-${seed}`, icon: 'reuse', label, use, disabled: one.preview ? ['A first-pass preview: finish it first', '这是一采预览，先继续二采'] : '',
+                        run: async () => {
+                            try {
+                                const response = await api.fetchApi('/freevideo/remake', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id: one.id, seed})});
+                                const answer = await response.json().catch(() => ({}));
+                                if (response.ok) say(t('Remake queued (seed {seed}).', '已加入重做（种子 {seed}）。', {seed: answer.seed}));
+                                else say(answer.error || t('Could not queue the remake.', '没能加入重做。'), true);
+                            } catch { say(t('Could not queue the remake.', '没能加入重做。'), true); }
+                        }});
+                }
                 items.push({id: 'report-card', icon: 'check', label: ['Report card', '成绩单'],
                     use: ['Faces, pops, cuts, walk-backs and speech checked on this take', '检查这条视频的人脸、跳帧、剪切和回走'],
                     run: () => openReportCard(one.id, t)});
