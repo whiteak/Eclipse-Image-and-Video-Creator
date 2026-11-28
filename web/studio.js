@@ -85,6 +85,7 @@ import { mediaQueue } from './work_media.js';
 import { userMessage } from './user_message.js';
 import { fieldNote } from './field_note.js';
 import { isChinese, translator } from './i18n.js';
+import { attachPromptCheck } from './prompt_check.js';
 
 const cn = isChinese();
 const t = translator(cn);
@@ -1039,6 +1040,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
     tip(promptExpand.element, t('Expand', '展开'), t('Write a long prompt in a large box', '在大文本框里写长提示词'));
     cleanup.push(() => promptExpand.dispose?.());
     promptTools.append(promptHelp, promptExpand.element);
+    attachPromptCheck(prompt, promptEditor, t);   // plan 6.5: what the model often gets wrong, under the prompt
     promptSection.append(enhancer.element);
     const canvas = section(t('Frame & size', '画幅与尺寸'));
     const canvasLock = el('span', null, 'fv-canvas-lock'); canvasLock.hidden = true; canvasLock.append(icon('lock'));
