@@ -286,6 +286,7 @@ function jobLine(row, t) {
 }
 // The right side of a task row's second line: "42% · about 48 s" while it runs, its place while it waits.
 function jobFigures(row, t) {
+    if (row.status === 'running' && row.percent === null) return Number.isFinite(row.eta_seconds) && row.eta_seconds > 0 ? SECONDS(t, row.eta_seconds) : t('Working', '处理中');
     if (row.status === 'running') {
         const percent = Math.round(100 * (Number(row.percent) || 0));
         return [`${percent}%`, Number.isFinite(row.eta_seconds) && row.eta_seconds > 0 ? SECONDS(t, row.eta_seconds) : ''].filter(Boolean).join(' · ');

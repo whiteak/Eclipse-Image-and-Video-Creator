@@ -1,4 +1,5 @@
 // Checks, brand finishes, export packs, ensemble shots and LoRA training as rows of the top bar's Tasks (plan 5.3).
+// A task with no progress figure has percent null (the top bar says Working).
 // Started work is announced with: globalThis.dispatchEvent(new Event('freevideo-activity')).
 // Read every 3 s while one runs, every 15 s otherwise, and not at all in a hidden tab until it is shown again.
 const FAST = 3000, IDLE = 15000;
@@ -10,7 +11,7 @@ export function createForkTasks(api) {
     const rows = () => tasks.map(task => ({
         id: `fork:${task.id}`, source: 'fork', kind: task.kind, view: 'studio',
         cancellable: false, status: 'running', position: 0, text: task.text,
-        percent: Number.isFinite(task.fraction) ? task.fraction : 0, eta_seconds: Number(task.eta_seconds) || null}));
+        percent: Number.isFinite(task.fraction) ? task.fraction : null, eta_seconds: Number(task.eta_seconds) || null}));
     async function refresh() {
         clearTimeout(timer); timer = 0;
         const before = JSON.stringify(tasks);

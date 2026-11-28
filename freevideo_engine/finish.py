@@ -277,6 +277,12 @@ def brands(input_root):
 
 def finish_take(output_root, input_root, identity, name):
     """Finishes a saved take with a brand preset into <output>/finished/; returns the file and the card start."""
+    from .activity import track
+    with track('finish', 'Brand finish · ' + str(identity)):
+        return _finish_take(output_root, input_root, identity, name)
+
+
+def _finish_take(output_root, input_root, identity, name):
     from .report_card import take_folder, speech
     from .subtitle_ears import decode_mono
     folder, preset = brand(input_root, name)
@@ -286,9 +292,7 @@ def finish_take(output_root, input_root, identity, name):
     except Exception:   # no speech checker or no sound: the card goes 2.5 s before the end
         words = []
     out = Path(output_root) / 'finished' / ('%s-%s-%s.mp4' % (identity.replace('/', '-'), name, words and 'speech' or 'quiet'))
-    from .activity import track
-    with track('finish', 'Brand finish · ' + preset.get('name', name)):
-        start, saturation = finish(video, out, folder, preset, words)
+    start, saturation = finish(video, out, folder, preset, words)
     return dict(video=str(out), card_start=round(start, 2), saturation=round(saturation, 3),
                 words=' '.join(w['text'] for w in words))
 
