@@ -346,10 +346,10 @@ class TrimOpening(unittest.TestCase):
             (folder / 'video.mp4').write_bytes(b'old')
             cut = []
             report = dict(fps=24, faces=[], flags=[dict(check='pop', frame=2, text='p')])
-            with mock.patch.object(rc, 'saved', lambda o, i: report),                  mock.patch.object(rc, 'build', lambda o, i, t, c=(): dict(fps=24, faces=[], flags=[])),                  mock.patch('freevideo_engine.agent.media.assemble', lambda clips, out: (cut.append(clips[0]['start']), Path(out).write_bytes(b'new'))):
+            with mock.patch.object(rc, 'saved', lambda o, i: report),                  mock.patch.object(rc, 'build', lambda o, i, t, c=(): dict(fps=24, faces=[], flags=[dict(check='pop', frame=1, text='p')] if len(cut) == 1 else [])),                  mock.patch('freevideo_engine.agent.media.assemble', lambda clips, out: (cut.append(clips[0]['start']), Path(out).write_bytes(b'new'))):
                 out = rc.trim_opening(root, root, '2026-01-01/' + '0' * 32)
-            self.assertEqual(out['trimmed_frames'], 3)
-            self.assertEqual(float(cut[0]), 3 / 24)
+            self.assertEqual(out['trimmed_frames'], 5)            # 3, then 2 more for the rest of the blend
+            self.assertEqual([float(c) for c in cut], [3 / 24, 5 / 24])
             self.assertEqual((folder / 'video.mp4').read_bytes(), b'new')
             self.assertEqual((folder / 'video.untrimmed.mp4').read_bytes(), b'old')
             late = dict(fps=24, faces=[], flags=[dict(check='pop', frame=9, text='p')])
