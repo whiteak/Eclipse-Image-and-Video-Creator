@@ -148,6 +148,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] Camera path routes not registered: %s', error)
     try:
+        # Prompt checker: what the video model often gets wrong in a prompt (fork addition).
+        from .freevideo_engine.prompt_check import register as prompt_check_routes
+        prompt_check_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Prompt checker routes not registered: %s', error)
+    try:
         # Export pack: 9:16, 4:5, 1:1 and 16:9 framed on the faces, sound at -14 LUFS (fork addition).
         from .freevideo_engine.export_pack import register as export_pack_routes
         export_pack_routes()
