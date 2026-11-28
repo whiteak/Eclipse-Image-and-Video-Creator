@@ -44,13 +44,16 @@ def missing_files(graph, input_root):
     return sorted(set(missing))
 
 
-def remake_graph(graph, seed='same'):
-    """The graph to queue and the seed it uses: the take's own seed, or a new random one."""
+def remake_graph(graph, seed='same', fixes=()):
+    """The graph to queue and the seed it uses: the take's own seed, or a new random one. `fixes` (review notes'
+    directions, plan 5.5) are added to the end of the prompt."""
     graph = json.loads(json.dumps(graph))
     used = None
     for node in graph.values():
         if node.get('class_type') in GENERATORS:
             inputs = node.setdefault('inputs', {})
+            if fixes and isinstance(inputs.get('text'), str):
+                inputs['text'] = inputs['text'].rstrip() + ' ' + ' '.join(f.strip().rstrip('.') + '.' for f in fixes)
             if seed == 'new':
                 inputs['seed'] = used = used if used is not None else random.randrange(1, 2 ** 31)
             else:
@@ -59,7 +62,7 @@ def remake_graph(graph, seed='same'):
     return graph, used
 
 
-def remake(url, output_root, input_root, identity, seed='same'):
+def remake(url, output_root, input_root, identity, seed='same', fixes=()):
     import urllib.request
     from .report_card import take_folder
     if seed not in ('same', 'new'):
@@ -68,7 +71,7 @@ def remake(url, output_root, input_root, identity, seed='same'):
     gone = missing_files(graph, input_root)
     if gone:
         raise ValueError('Pictures this take used are gone: ' + ', '.join(gone[:4]))
-    graph, used = remake_graph(graph, seed)
+    graph, used = remake_graph(graph, seed, fixes)
     request = urllib.request.Request(url + '/prompt', method='POST', data=json.dumps(dict(prompt=graph)).encode(),
                                      headers={'Content-Type': 'application/json'})
     with urllib.request.urlopen(request, timeout=60) as response:
