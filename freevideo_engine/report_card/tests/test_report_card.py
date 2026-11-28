@@ -412,5 +412,15 @@ class BrandFinisher(unittest.TestCase):
         self.assertGreater(np.abs(out[0, int(3 * rate):int(3.5 * rate)]).max(), 0)
 
 
+
+
+class EyeLines(unittest.TestCase):
+    def test_singles_must_look_opposite_ways(self):
+        from freevideo_engine.report_card.continuity import eye_line_flags
+        self.assertEqual(len(eye_line_flags([{'Ada': 1.2}, {'Ben': .9}])), 1)        # both look screen right
+        self.assertEqual(eye_line_flags([{'Ada': 1.2}, {'Ben': -.9}]), [])            # facing each other
+        self.assertEqual(eye_line_flags([{'Ada': .1}, {'Ben': .9}]), [])              # Ada faces the camera
+        self.assertEqual(eye_line_flags([{'Ada': 1, 'Ben': -1}, {'Ben': .9}]), [])    # a two-shot, not singles
+
 if __name__ == '__main__':
     unittest.main()

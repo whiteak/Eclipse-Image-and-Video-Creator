@@ -12,6 +12,19 @@ import json
 import sys
 
 
+def turn(face):
+    """Which way the face is turned across the screen, from its eyes and nose: 0 facing the camera, negative looking
+    screen left, positive screen right (about +-0.5 three-quarters, +-2 or more in profile); None without landmarks."""
+    kps = getattr(face, 'kps', None)
+    if kps is None or len(kps) < 3:
+        return None
+    left, right, nose = kps[0], kps[1], kps[2]
+    span = abs(float(right[0]) - float(left[0]))
+    if span < 1:
+        return None
+    return round((float(nose[0]) - (float(left[0]) + float(right[0])) / 2) / span * 2, 3)
+
+
 def main():
     import cv2
     import numpy as np
@@ -50,7 +63,7 @@ def main():
             scores = {name: float(face.normed_embedding @ vector) for name, vector in refs.items()}
             name = max(scores, key=scores.get) if scores else None
             row.append(dict(name=name, score=round(scores[name], 3) if name else None,
-                            box=[round(float(v)) for v in face.bbox]))
+                            box=[round(float(v)) for v in face.bbox], look=turn(face)))
         samples.append(dict(t=round(index / fps, 3), faces=row))
     mouth = []
     if job.get('mouth'):   # [first, last] frame: lip opening of the biggest face on every frame, for the lip-sync check
