@@ -316,6 +316,16 @@ def saved(output_root, identity):
         return None
 
 
+def ensemble_take(folder):
+    """Whether the take was made with the Ensemble model (from the graph its video carries)."""
+    from ..remake import saved_graph
+    try:
+        graph = saved_graph(folder)
+    except (ValueError, OSError):
+        return False
+    return any(n.get('class_type') == 'FreeVideoGenerate' and n.get('inputs', {}).get('model') == 'ensemble' for n in graph.values())
+
+
 def schedule(video):
     """Check a take that just finished, on a background thread; a failed check never touches the take."""
     import logging
@@ -327,6 +337,9 @@ def schedule(video):
         try:
             import folder_paths
             report = build(folder_paths.get_output_directory(), folder_paths.get_input_directory(), identity)
+            if any(f['check'] == 'pop' for f in report['flags']) and ensemble_take(video.parent):
+                # Ensemble takes always open with a short blend (2-3 frames); a remake or retake of one is cut the same way.
+                report = trim_opening(folder_paths.get_output_directory(), folder_paths.get_input_directory(), identity)
             logging.info('[Eclipse] Report Card %s: %s', identity, 'pass' if report['passed'] else
                          '; '.join(f['text'] for f in report['faces'] + report['flags'] if f.get('passed') is not True)[:400])
         except Exception as error:
@@ -533,7 +546,18 @@ def rank(output_root, input_root, identities):
 TRIM_LIMIT = 6   # an opening jump up to this many frames is cut away; a later one is a real problem, not a pop
 
 
+_trim_locks, _trim_guard = {}, __import__('threading').Lock()
+
+
 def trim_opening(output_root, input_root, identity):
+    """One trim at a time per take (the check after a take and the Ensemble dialog may both ask)."""
+    with _trim_guard:
+        lock = _trim_locks.setdefault(identity, __import__('threading').Lock())
+    with lock:
+        return _trim_opening(output_root, input_root, identity)
+
+
+def _trim_opening(output_root, input_root, identity):
     """Cuts the frames before an opening jump (the Report Card's pop) from a take, sound with them, keeps the original
     as video.untrimmed.mp4 and checks the take again; a blend can span a few frames, so it repeats while a pop is left
     within TRIM_LIMIT frames of the original start. Returns the new report, or the old one when there is nothing to cut."""

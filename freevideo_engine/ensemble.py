@@ -236,9 +236,12 @@ def takes(url, output_root, input_root, body, identity, update=lambda **v: None)
                                     faces=[f.get('median') for f in r['report']['faces']]) for r in done])
 
 
-def engine_graph(prompt, pictures, width, height, seconds, seed):
-    """The fast path: Eclipse's own video node on the ensemble package (hybrid_cache), opening picture as frame one."""
+def engine_graph(prompt, pictures, width, height, seconds, seed, camera=None):
+    """The fast path: Eclipse's own video node on the ensemble package (hybrid_cache), opening picture as frame one;
+    `camera` is a camera path guide clip (camera_paths.guide) given as a depth-only reference."""
     rows = [dict(file=pictures[0], role='first', enabled=True)] + [dict(file=name, role='reference', enabled=True) for name in pictures]
+    if camera:
+        rows.append(dict(file=camera, role='reference', enabled=True, depth=True))
     return {'media': dict(class_type='FreeVideoMedia', inputs=dict(assets=json.dumps(rows))),
             'video': dict(class_type='FreeVideoGenerate', inputs=dict(text=prompt, width=width, height=height, seconds=seconds,
                                                                      seed=seed, media=['media', 0], model='ensemble'))}
@@ -258,7 +261,11 @@ def run(url, output_root, input_root, body, identity, update=lambda **v: None, w
     if fast:
         update(phase='preparing')
         build_package()
-        g = engine_graph(prompt, pictures, width, height, seconds, seed)
+        camera = None
+        if body.get('camera'):
+            from .camera_paths import guide
+            camera = guide(input_root, pictures[0], body['camera'], seconds, width, height)
+        g = engine_graph(prompt, pictures, width, height, seconds, seed, camera)
         library = Path(output_root) / 'FreeVideo'
         before = set(library.glob('*/*/video.mp4'))
     else:
