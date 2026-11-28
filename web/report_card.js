@@ -81,7 +81,7 @@ export function openReportCard(id, t = (en) => en) {
     run(false);
     // Brand finisher (plan step 4.1): end card after the last spoken word, logo, the look, music ducked under speech.
     api.fetchApi('/freevideo/brands').then(r => r.json()).then(list => {
-        if (!Array.isArray(list) || !list.length) return;
+        list = Array.isArray(list) ? list : [];   // Export sizes shows even with no brand preset
         const pick = el('select');
         for (const b of list) { const o = el('option', b.name); o.value = b.id; pick.append(o); }
         const go = el('button', t('Finish with brand', '加品牌片尾'));
@@ -94,7 +94,18 @@ export function openReportCard(id, t = (en) => en) {
             note.className = response.ok ? 'fv-rc-pass' : 'fv-rc-fail';
             go.disabled = false;
         };
-        dialog.lastElementChild.prepend(pick, go);
+        const pack = el('button', t('Export sizes', '导出尺寸'));
+        pack.title = t('9:16, 4:5, 1:1 and 16:9, framed on the faces, finished with the chosen brand', '9:16、4:5、1:1、16:9，按人脸取景，并加所选品牌');
+        pack.onclick = async () => {
+            pack.disabled = true;
+            const note = el('p', t('Exporting four sizes…', '正在导出四种尺寸…'), 'fv-rc-note'); body.append(note);
+            const response = await api.fetchApi('/freevideo/export-pack', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id, brand: list.length ? pick.value : null})});
+            const result = await response.json().catch(() => null);
+            note.textContent = response.ok ? t('Exported: ', '已导出：') + result.videos.join(', ') : (result?.error || 'Could not export it.');
+            note.className = response.ok ? 'fv-rc-pass' : 'fv-rc-fail';
+            pack.disabled = false;
+        };
+        dialog.lastElementChild.prepend(...(list.length ? [pick, go] : []), pack);
     }).catch(() => {});
 }
 

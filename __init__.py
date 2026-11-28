@@ -119,6 +119,13 @@ async def comfy_entrypoint():
     except Exception as error:
         import logging
         logging.warning('[Eclipse] Brand finisher routes not registered: %s', error)
+    try:
+        # Export pack: 9:16, 4:5, 1:1 and 16:9 framed on the faces, sound at -14 LUFS (fork addition).
+        from .freevideo_engine.export_pack import register as export_pack_routes
+        export_pack_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Export pack routes not registered: %s', error)
     from .freevideo_engine.comfy_nodes import FreeVideoExtension, register_prompt_cleanup
     register_prompt_cleanup()
     from .freevideo_engine.comfy_nodes import schedule_startup_prefetch
