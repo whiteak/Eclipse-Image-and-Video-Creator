@@ -109,6 +109,12 @@ def export(video, folder, shapes=tuple(SHAPES), stem=None):
 def export_take(output_root, input_root, identity, brand=None):
     """The pack for a saved take in <output>/finished/pack/; with a brand preset each shape is finished with it
     (look, end card fitted to the shape, music and loudness)."""
+    from .activity import track
+    with track('export', 'Export sizes · ' + identity) as progress:
+        return _export_take(output_root, input_root, identity, brand, progress)
+
+
+def _export_take(output_root, input_root, identity, brand, progress):
     import shutil
     import tempfile
     from .report_card import take_folder
@@ -129,10 +135,13 @@ def export_take(output_root, input_root, identity, brand=None):
     raw = Path(tempfile.mkdtemp(prefix='eclipse-pack-'))
     try:
         videos = []
-        for shaped in export(video, raw, stem=stem):
+        shaped_all = export(video, raw, stem=stem)
+        progress(.4)
+        for index, shaped in enumerate(shaped_all):
             out = pack / Path(shaped).name.replace(stem, '%s-%s' % (stem, brand), 1)
             finish(shaped, out, folder, preset, words, saturation=saturation)
             videos.append(str(out))
+            progress(.4 + .6 * (index + 1) / len(shaped_all))
         return dict(videos=videos)
     finally:
         shutil.rmtree(raw, ignore_errors=True)

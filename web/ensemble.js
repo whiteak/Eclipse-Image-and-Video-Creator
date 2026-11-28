@@ -52,6 +52,7 @@ export async function openEnsemble(t = (en) => en) {
             const form = new FormData(); form.append('image', file.files[0]); form.append('subfolder', 'freevideo/ensemble'); form.append('type', 'input');
             const uploaded = await (await api.fetchApi('/upload/image', {method: 'POST', body: form})).json();
             const opening = (uploaded.subfolder ? uploaded.subfolder + '/' : '') + uploaded.name;
+            setTimeout(() => globalThis.dispatchEvent(new Event('freevideo-activity')), 600);   // shows in the top bar's Tasks
             const response = await post('/freevideo/ensemble', {cards: chosen, opening, prompt: prompt.value, seconds: Number(seconds.value) || 10,
                                                                 quality: quality.value === 'draft' ? 'draft' : 'full', engine: quality.value === 'fast' ? 'fast' : 'comfy', seed: Math.floor(Math.random() * 1e9), takes: Number(takes.value)});
             if (!response.ok) throw new Error(await response.text());

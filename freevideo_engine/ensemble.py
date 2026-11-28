@@ -210,8 +210,10 @@ class Runs:
             return None if state is None else dict(state)
 
     def _run(self, state, url, output_root, input_root, body):
+        from .activity import track
         try:
-            state.update(takes(url, output_root, input_root, body, state['id'], lambda **v: state.update(v)))
+            with track('ensemble', 'Ensemble shot · ' + str(body.get('prompt') or '')[:80]):
+                state.update(takes(url, output_root, input_root, body, state['id'], lambda **v: state.update(v)))
         except Exception as error:  # noqa: BLE001 - shown on the run, never raised into the server
             state.update(phase='failed', error=str(error) or type(error).__name__)
 

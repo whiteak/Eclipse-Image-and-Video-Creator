@@ -1,5 +1,7 @@
 // Take Report Card (fork addition): what the automatic checks found on one saved take, and a button to check again.
 import { api } from '../../scripts/api.js';
+// Tells the top bar to read running work now (fork_tasks.js), shortly after the request reaches the server.
+const announce = () => setTimeout(() => globalThis.dispatchEvent(new Event('freevideo-activity')), 600);
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const css = `
@@ -19,6 +21,7 @@ export function ensureStyle() { if (!styled) { document.head.append(el('style', 
 
 async function fetchCard(id, fresh, look = false) {
     const post = {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id})};
+    announce();   // the top bar's Tasks shows it while it runs
     const response = look ? await api.fetchApi('/freevideo/report-card/look', post)
         : fresh ? await api.fetchApi('/freevideo/report-card', post)
         : await api.fetchApi('/freevideo/report-card?' + new URLSearchParams({id}));
@@ -88,6 +91,7 @@ export function openReportCard(id, t = (en) => en) {
         go.onclick = async () => {
             go.disabled = true;
             const note = el('p', t('Finishing: end card, look and sound…', '正在加片尾…'), 'fv-rc-note'); body.append(note);
+            announce();   // the top bar's Tasks shows it while it runs
             const response = await api.fetchApi('/freevideo/finish', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id, brand: pick.value})});
             const result = await response.json().catch(() => null);
             note.textContent = response.ok ? t('Finished: ', '已完成：') + result.video : (result?.error || 'Could not finish it.');
@@ -99,6 +103,7 @@ export function openReportCard(id, t = (en) => en) {
         pack.onclick = async () => {
             pack.disabled = true;
             const note = el('p', t('Exporting four sizes…', '正在导出四种尺寸…'), 'fv-rc-note'); body.append(note);
+            announce();   // the top bar's Tasks shows it while it runs
             const response = await api.fetchApi('/freevideo/export-pack', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id, brand: list.length ? pick.value : null})});
             const result = await response.json().catch(() => null);
             note.textContent = response.ok ? t('Exported: ', '已导出：') + result.videos.join(', ') : (result?.error || 'Could not export it.');
@@ -124,6 +129,7 @@ export function openRanking(ids, t = (en) => en) {
     body.append(el('p', t('Checking {count} takes…', '正在检查 {count} 个版本…', { count: ids.length })));
     (async () => {
         try {
+            announce();   // the top bar's Tasks shows it while it runs
             const response = await api.fetchApi('/freevideo/report-card/rank', {method: 'POST',
                 headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({ids})});
             const cards = await response.json().catch(() => null);
@@ -163,6 +169,7 @@ export function openContinuity(ids, t = (en) => en) {
         lookButton.disabled = true;
         body.replaceChildren(el('p', look ? t('Comparing every cut…', '正在比较每个剪接点…') : t('Comparing colour across {count} shots…', '正在比较 {count} 个镜头的颜色…', { count: ids.length })));
         try {
+            announce();   // the top bar's Tasks shows it while it runs
             const response = await api.fetchApi('/freevideo/report-card/continuity', {method: 'POST',
                 headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({ids, look})});
             const result = await response.json().catch(() => null);

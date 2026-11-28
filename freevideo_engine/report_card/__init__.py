@@ -255,8 +255,10 @@ def take_folder(output_root, identity):
 
 def build(output_root, input_root, identity, cards=()):
     """Run every check on one saved take, save video.report-card.json beside it and return it."""
+    from ..activity import track
     folder = take_folder(output_root, identity)
-    return check(output_root, input_root, folder, folder / 'video.mp4', cards, identity)
+    with track('check', 'Report Card · ' + identity):
+        return check(output_root, input_root, folder, folder / 'video.mp4', cards, identity)
 
 
 def check(output_root, input_root, folder, video, cards=(), identity=None):

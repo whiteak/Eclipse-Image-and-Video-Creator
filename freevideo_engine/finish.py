@@ -286,7 +286,9 @@ def finish_take(output_root, input_root, identity, name):
     except Exception:   # no speech checker or no sound: the card goes 2.5 s before the end
         words = []
     out = Path(output_root) / 'finished' / ('%s-%s-%s.mp4' % (identity.replace('/', '-'), name, words and 'speech' or 'quiet'))
-    start, saturation = finish(video, out, folder, preset, words)
+    from .activity import track
+    with track('finish', 'Brand finish · ' + preset.get('name', name)):
+        start, saturation = finish(video, out, folder, preset, words)
     return dict(video=str(out), card_start=round(start, 2), saturation=round(saturation, 3),
                 words=' '.join(w['text'] for w in words))
 
