@@ -24,6 +24,7 @@ VIDEO_VAE = 'minimax_h3_video_vae_fp16.safetensors'
 AUDIO_VAE = 'minimax_h3_audio_vae_fp32.safetensors'
 TURBO = 'minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors'
 MAX_REFERENCES = 9          # the H3 reference node takes up to nine pictures
+MAX_VOICES = 3      # voice clips one shot carries (the model limit, as the director uses)
 HYBRID_BLOCKS = range(25, 50)
 
 
@@ -82,9 +83,16 @@ def card_pictures(card, link=None):
     return by_label.get('face') or by_label.get('front'), by_label.get('other'), outfit
 
 
-def plan(cards, links, opening):
-    """The reference pictures in order (opening first) and the subject definitions that name them."""
-    pictures, lines = [opening], []
+def card_voice(card):
+    """The input name of a character card's voice clip (a 2-15 s WAV), or None."""
+    name = (((card.get('voice') or {}).get('clip')) or {}).get('file')
+    return name if isinstance(name, str) else None
+
+
+def plan(cards, links, opening, voices=False):
+    """The reference pictures in order (opening first) and the subject definitions that name them; with `voices`,
+    each card's voice clip is named as <Audio N> (plan 6.4; card_voice gives the files, in the same order)."""
+    pictures, lines, heard = [opening], [], 0
     for number, card in enumerate(cards, 1):
         face, second, outfit = card_pictures(card, links.get(card['id']))
         if face is None:
@@ -99,6 +107,9 @@ def plan(cards, links, opening):
             words += ' and <Picture %d>' % tags[1]
         if outfit and outfit in pictures:
             words += ', outfit exactly as in <Picture %d>' % (pictures.index(outfit) + 1)
+        if voices and card_voice(card) and heard < MAX_VOICES:
+            heard += 1
+            words += ', voice <Audio %d>' % heard
         lines.append(words + '.')
     head = ('subject_definitions: ' + ' '.join(lines) + ' <Picture 1> is the first frame of [Shot 1]: the video starts '
             'exactly on <Picture 1>, with the same framing, set, light, clothes and faces, and everyone moves on from where '
@@ -155,7 +166,7 @@ def graph(prompt, pictures, width, height, seconds, seed, *, steps=20, turbo=Fal
     return g
 
 
-def prepare(output_root, input_root, card_ids, opening, text):
+def prepare(output_root, input_root, card_ids, opening, text, voices=False):
     """(reference picture names, full prompt, cards) for the cards (ids, in order) and the opening picture (an input
     name). The opening picture and outfit stills are replaced by neutral-black copies under input/freevideo/ensemble/."""
     import hashlib
@@ -171,7 +182,7 @@ def prepare(output_root, input_root, card_ids, opening, text):
         raise ValueError('An ensemble shot needs at least two character cards.')
     from .lora_studio.cast_loras import read_links
     links = read_links(input_root)
-    pictures, head = plan(cards, links, opening)
+    pictures, head = plan(cards, links, opening, voices)
     outfits = {card_pictures(c, links.get(c['id']))[2] for c in cards}
     folder = input_root / 'freevideo' / 'ensemble'
     folder.mkdir(parents=True, exist_ok=True)
@@ -236,10 +247,11 @@ def takes(url, output_root, input_root, body, identity, update=lambda **v: None)
                                     faces=[f.get('median') for f in r['report']['faces']]) for r in done])
 
 
-def engine_graph(prompt, pictures, width, height, seconds, seed, camera=None):
+def engine_graph(prompt, pictures, width, height, seconds, seed, camera=None, voices=()):
     """The fast path: Eclipse's own video node on the ensemble package (hybrid_cache), opening picture as frame one;
     `camera` is a camera path guide clip (camera_paths.guide) given as a depth-only reference."""
     rows = [dict(file=pictures[0], role='first', enabled=True)] + [dict(file=name, role='reference', enabled=True) for name in pictures]
+    rows += [dict(file=name, role='reference', enabled=True) for name in voices]   # <Audio 1..> in plan's order
     if camera:
         rows.append(dict(file=camera, role='reference', enabled=True, depth=True))
     return {'media': dict(class_type='FreeVideoMedia', inputs=dict(assets=json.dumps(rows))),
@@ -253,7 +265,9 @@ def run(url, output_root, input_root, body, identity, update=lambda **v: None, w
     import time
     import urllib.request
     from datetime import datetime
-    pictures, prompt, cards = prepare(output_root, input_root, body['cards'], body['opening'], body['prompt'])
+    fast = body.get('engine', 'fast') == 'fast'
+    # Voices only on the fast path (Eclipse's engine takes voice clips; the ComfyUI graph here carries pictures only).
+    pictures, prompt, cards = prepare(output_root, input_root, body['cards'], body['opening'], body['prompt'], voices=fast)
     if body.get('interaction'):
         # Interaction template (plan 6.2): timed beats between the first two characters, after the written prompt.
         from .interactions import beats
@@ -262,7 +276,6 @@ def run(url, output_root, input_root, body, identity, update=lambda **v: None, w
         prompt = prompt.rstrip() + '\n' + beats(body['interaction'], cards[0]['name'], cards[1]['name'], float(body.get('seconds', 10)))
     width, height = int(body.get('width', 832)), int(body.get('height', 1472))
     seconds, seed = float(body.get('seconds', 10)), int(body.get('seed', 111))
-    fast = body.get('engine', 'fast') == 'fast'
     folder = Path(output_root) / 'ensemble' / ('%s-%s' % (datetime.now().strftime('%Y%m%d-%H%M%S'), identity))
     if fast:
         update(phase='preparing')
@@ -271,7 +284,8 @@ def run(url, output_root, input_root, body, identity, update=lambda **v: None, w
         if body.get('camera'):
             from .camera_paths import guide
             camera = guide(input_root, pictures[0], body['camera'], seconds, width, height)
-        g = engine_graph(prompt, pictures, width, height, seconds, seed, camera)
+        heard = [card_voice(c) for c in cards if card_voice(c)][:MAX_VOICES]
+        g = engine_graph(prompt, pictures, width, height, seconds, seed, camera, heard)
         library = Path(output_root) / 'FreeVideo'
         before = set(library.glob('*/*/video.mp4'))
     else:

@@ -310,6 +310,17 @@ class Ensemble(unittest.TestCase):
         self.assertEqual(g['ref']['inputs']['ref_images.ref_image_4'], ['img4', 0])
         self.assertEqual(g['anchor']['inputs']['image'], ['img0', 0])
 
+    def test_voices(self):
+        from freevideo_engine import ensemble
+        ada = dict(id='a', name='Ada', images=[dict(media=dict(file='a/face.png'), label='face')], voice=dict(clip=dict(file='a/voice.wav')))
+        ben = dict(id='b', name='Ben', images=[dict(media=dict(file='b/face.png'), label='face')])
+        _, head = ensemble.plan([ada, ben], {}, 'open.png', voices=True)
+        self.assertIn('<Subject 1> is Ada: face <Picture 2>, voice <Audio 1>.', head)
+        self.assertNotIn('Audio', head.split('<Subject 2>')[1])
+        self.assertNotIn('Audio', ensemble.plan([ada, ben], {}, 'open.png')[1])
+        rows = __import__('json').loads(ensemble.engine_graph('p', ['open.png'], 832, 1472, 10, 1, voices=['a/voice.wav'])['media']['inputs']['assets'])
+        self.assertEqual(rows[-1], dict(file='a/voice.wav', role='reference', enabled=True))
+
     def test_neutral_blacks(self):
         from PIL import Image
         from freevideo_engine.ensemble import neutral_blacks
