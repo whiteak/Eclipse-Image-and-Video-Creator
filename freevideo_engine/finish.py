@@ -135,7 +135,13 @@ def finish(video, out, folder, preset, words, seed=0):
     height, width = frames[0].shape[:2]
     start, duration = card_timing(words, len(frames) / fps)
     frames += [frames[-1]] * (round(duration * fps) - len(frames))   # hold the last frame under the card
-    card = Image.open(folder / preset['card']).convert('RGBA').resize((width, height))
+    # The card is scaled to fit inside the frame, never cropped (other shapes than the card's own keep its small print).
+    design = Image.open(folder / preset['card']).convert('RGBA')
+    fit = min(width / design.width, height / design.height)
+    cw, ch = round(design.width * fit), round(design.height * fit)
+    ox, oy = (width - cw) // 2, (height - ch) // 2
+    card = Image.new('RGBA', (width, height))
+    card.paste(design.resize((cw, ch), Image.LANCZOS), (ox, oy))
     if preset.get('compliance'):
         draw = ImageDraw.Draw(card)
         try:
@@ -149,12 +155,14 @@ def finish(video, out, folder, preset, words, seed=0):
     logo = mask = None
     if preset.get('logo'):
         spec = preset['logo']
-        scale = width / 1080
+        scale = fit * design.width / 1080           # logo x/y are given on a 1080-wide card
         art = [np.asarray(Image.open(folder / name).convert('RGB').resize(
             (round(Image.open(folder / name).width * scale), round(Image.open(folder / name).height * scale)))) for name in spec['frames']]
-        logo = (art, float(spec.get('frame_seconds', .12)), round(spec.get('x', 0) * scale), round(spec.get('y', 0) * scale))
+        logo = (art, float(spec.get('frame_seconds', .12)), ox + round(spec.get('x', 0) * scale), oy + round(spec.get('y', 0) * scale))
         if spec.get('mask'):
-            mask = np.asarray(Image.open(folder / spec['mask']).convert('L').resize((width, height)), np.float32) / 255
+            shaped = Image.new('L', (width, height))
+            shaped.paste(Image.open(folder / spec['mask']).convert('L').resize((cw, ch)), (ox, oy))
+            mask = np.asarray(shaped, np.float32) / 255
     rate = 48000
     voice = read_audio(video, rate)
     music = read_audio(folder / preset['music'], rate, float(preset.get('music_start', 0))) if preset.get('music') else None

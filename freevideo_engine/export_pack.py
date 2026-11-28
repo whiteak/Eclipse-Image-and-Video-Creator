@@ -1,0 +1,162 @@
+"""Export pack (fork addition, plan step 4.4): one finished video in the social shapes, framed on the faces.
+
+9:16 1080x1920, 4:5 1080x1350, 1:1 1080x1080 and 16:9 1920x1080. A shape narrower than the source is cropped around
+the faces (their centre each second, smoothed, and kept inside the frame); a slightly wider shape (at least 55 % of the
+height kept, e.g. 4:5 and 1:1 from 9:16) is cropped top and bottom with the faces in the upper third; a much wider shape
+keeps the whole picture over a blurred, darkened copy of itself. Sound is brought to -14 LUFS (social platforms) with a -1 dBTP ceiling.
+"""
+from pathlib import Path
+
+SHAPES = {'9x16': (1080, 1920), '4x5': (1080, 1350), '1x1': (1080, 1080), '16x9': (1920, 1080)}
+LOUDNESS = -14.
+KEEP_HEIGHT = .55
+
+
+def face_centres(video, fps, count, width, height):
+    """The (x, y) point (pixels) to frame on for every frame: the faces' centre each second, smoothed; the middle and
+    the upper third when no faces are seen."""
+    import numpy as np
+    from .report_card import Unavailable, run_faces
+    try:
+        samples = run_faces(video, [])['samples']
+    except (Unavailable, OSError, ValueError):
+        samples = []
+    times, xs, ys = [], [], []
+    for sample in samples:
+        boxes = [f['box'] for f in sample['faces'] if f['box'][3] - f['box'][1] >= 40]
+        if boxes:
+            times.append(sample['t'])
+            xs.append((min(b[0] for b in boxes) + max(b[2] for b in boxes)) / 2)   # keep everyone in
+            ys.append((min(b[1] for b in boxes) + max(b[3] for b in boxes)) / 2)
+    if not xs:
+        return np.full(count, width / 2), np.full(count, height / 3)
+    kernel = np.ones(int(fps)) / int(fps)                                            # one second of smoothing
+    pad = (len(kernel) // 2, len(kernel) - 1 - len(kernel) // 2)
+    return tuple(np.convolve(np.pad(np.interp(np.arange(count) / fps, times, v), pad, mode='edge'), kernel, 'valid')
+                 for v in (xs, ys))
+
+
+def shape(frame, size, centre, face_y=None):
+    """One RGB frame in the target size: cropped around `centre` (x) when the target is narrower, cropped top and
+    bottom with `face_y` in the upper third when a little wider, else fitted over blur."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    image = Image.fromarray(frame)
+    tw, th = size
+    sw, sh = image.size
+    if tw / th <= sw / sh:
+        cw = round(sh * tw / th)
+        left = int(min(max(centre - cw / 2, 0), sw - cw))
+        return np.asarray(image.crop((left, 0, left + cw, sh)).resize(size, Image.LANCZOS))
+    ch = round(sw * th / tw)
+    if ch >= sh * KEEP_HEIGHT:
+        top = int(min(max((sh / 3 if face_y is None else face_y) - ch / 3, 0), sh - ch))
+        return np.asarray(image.crop((0, top, sw, top + ch)).resize(size, Image.LANCZOS))
+    back = image.resize((tw, round(sh * tw / sw)), Image.BILINEAR).filter(ImageFilter.GaussianBlur(40))
+    top = (back.height - th) // 2
+    canvas = back.crop((0, top, tw, top + th)).point(lambda v: v * .45)
+    fitted = image.resize((round(sw * th / sh), th), Image.LANCZOS)
+    canvas.paste(fitted, ((tw - fitted.width) // 2, 0))
+    return np.asarray(canvas)
+
+
+def export(video, folder, shapes=tuple(SHAPES), stem=None):
+    """Writes <folder>/<stem>-<shape>.mp4 for each shape (stem: the video's own name); returns the paths."""
+    import av
+    import numpy as np
+    from .finish import mix, read_audio
+    video, folder = Path(video), Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    with av.open(str(video)) as container:
+        stream = container.streams.video[0]
+        fps = float(stream.average_rate or 24)
+        frames = [f.to_ndarray(format='rgb24') for f in container.decode(stream)]
+    height, width = frames[0].shape[:2]
+    centres, heights = face_centres(video, fps, len(frames), width, height)
+    rate = 48000
+    voice = read_audio(video, rate)
+    audio = mix(voice, None, rate, [], voice.shape[1] / rate, LOUDNESS) if voice.shape[1] else voice
+    written = []
+    for name in shapes:
+        size = SHAPES[name]
+        out = folder / ('%s-%s.mp4' % (stem or video.stem, name))
+        part = out.with_name(out.stem + '.part.mp4')
+        with av.open(str(part), 'w') as container:
+            vs = container.add_stream('libx264', rate=round(fps))
+            vs.width, vs.height, vs.pix_fmt = size[0], size[1], 'yuv420p'
+            vs.options = {'crf': '18', 'preset': 'medium'}
+            aus = container.add_stream('aac', rate=rate) if audio.shape[1] else None
+            if aus is not None:
+                aus.layout = 'stereo'
+            for frame, centre, face_y in zip(frames, centres, heights):
+                for packet in vs.encode(av.VideoFrame.from_ndarray(shape(frame, size, centre, face_y), format='rgb24')):
+                    container.mux(packet)
+            for packet in vs.encode():
+                container.mux(packet)
+            if aus is not None:
+                for begin in range(0, audio.shape[1], 1024):
+                    chunk = av.AudioFrame.from_ndarray(np.ascontiguousarray(audio[:, begin:begin + 1024]), format='fltp', layout='stereo')
+                    chunk.sample_rate = rate
+                    for packet in aus.encode(chunk):
+                        container.mux(packet)
+                for packet in aus.encode():
+                    container.mux(packet)
+        part.replace(out)
+        written.append(str(out))
+    return written
+
+
+def export_take(output_root, input_root, identity, brand=None):
+    """The pack for a saved take in <output>/finished/pack/; with a brand preset each shape is finished with it
+    (look, end card fitted to the shape, music and loudness)."""
+    import shutil
+    import tempfile
+    from .report_card import take_folder
+    video = take_folder(output_root, identity) / 'video.mp4'
+    pack = Path(output_root) / 'finished' / 'pack'
+    stem = identity.replace('/', '-')
+    if not brand:
+        return dict(videos=export(video, pack, stem=stem))
+    from .finish import brand as load_brand, finish
+    from .report_card import speech
+    from .subtitle_ears import decode_mono
+    folder, preset = load_brand(input_root, brand)
+    try:
+        words = speech.heard_words(decode_mono(video))
+    except Exception:   # no speech checker or no sound: the card goes 2.5 s before the end
+        words = []
+    raw = Path(tempfile.mkdtemp(prefix='eclipse-pack-'))
+    try:
+        videos = []
+        for shaped in export(video, raw, stem=stem):
+            out = pack / Path(shaped).name.replace(stem, '%s-%s' % (stem, brand), 1)
+            finish(shaped, out, folder, preset, words)
+            videos.append(str(out))
+        return dict(videos=videos)
+    finally:
+        shutil.rmtree(raw, ignore_errors=True)
+
+
+def register():
+    from aiohttp import web
+    import asyncio
+    import folder_paths
+    from server import PromptServer
+    server = PromptServer.instance
+    if server is None or getattr(server, '_freevideo_export_pack', False):
+        return
+    server._freevideo_export_pack = True
+
+    @server.routes.post('/freevideo/export-pack')
+    async def export_route(request):
+        if request.headers.get('X-FreeVideo-Library') != '1':
+            raise web.HTTPForbidden(text='Missing header')
+        try:
+            body = await request.json()
+            result = await asyncio.to_thread(export_take, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
+                                             body.get('id'), body.get('brand') or None)
+        except (ValueError, TypeError, AttributeError, KeyError) as error:
+            raise web.HTTPBadRequest(text=str(error)) from error
+        except OSError as error:
+            return web.json_response(dict(error='Could not export: %s' % error), status=409)
+        return web.json_response(result, headers={'Cache-Control': 'no-store'})
