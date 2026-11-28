@@ -15,6 +15,7 @@ const css = `
 .fv-report-card .fv-rc-take{display:flex;gap:12px;align-items:center;margin:8px 0}.fv-report-card .fv-rc-take img{width:54px;height:96px;object-fit:cover;border-radius:6px}
 .fv-report-card button{padding:6px 14px;border-radius:8px;border:1px solid var(--border-color,#555);background:transparent;color:inherit;cursor:pointer}`;
 let styled = false;
+export function ensureStyle() { if (!styled) { document.head.append(el('style', css)); styled = true; } }
 
 async function fetchCard(id, fresh, look = false) {
     const post = {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id})};

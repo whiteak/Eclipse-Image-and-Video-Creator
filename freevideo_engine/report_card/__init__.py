@@ -256,7 +256,11 @@ def take_folder(output_root, identity):
 def build(output_root, input_root, identity, cards=()):
     """Run every check on one saved take, save video.report-card.json beside it and return it."""
     folder = take_folder(output_root, identity)
-    video = folder / 'video.mp4'
+    return check(output_root, input_root, folder, folder / 'video.mp4', cards, identity)
+
+
+def check(output_root, input_root, folder, video, cards=(), identity=None):
+    """Every check on a video in `folder` (its prompt.txt and media.json name the cast); saves FILE beside it."""
     if not video.is_file():
         raise Unavailable('This take has no video file.')
     fps, frames = small_frames(video)

@@ -283,5 +283,47 @@ class LoRAStartStep(unittest.TestCase):
             self.assertEqual(read_media(path).get('lora_start_step'), 3)
 
 
+class Ensemble(unittest.TestCase):
+    def test_plan_and_graph(self):
+        from freevideo_engine import ensemble
+        ada = dict(id='a', name='Ada', images=[dict(media=dict(file='a/face.png'), label='face'), dict(media=dict(file='a/id.png'), label='other')])
+        ben = dict(id='b', name='Ben', images=[dict(media=dict(file='b/front.png'), label='front')])
+        pictures, head = ensemble.plan([ada, ben], {'a': dict(first_frames=dict(waist='a/waist.png'))}, 'open.png')
+        self.assertEqual(pictures, ['open.png', 'a/face.png', 'a/id.png', 'a/waist.png', 'b/front.png'])
+        self.assertIn('<Subject 1> is Ada: face <Picture 2> and <Picture 3>, outfit exactly as in <Picture 4>.', head)
+        self.assertIn('<Subject 2> is Ben: face <Picture 5>, outfit exactly as in <Picture 5>.', head)
+        self.assertEqual(ensemble.frames_for(10), 243)
+        g = ensemble.graph('p', pictures, 832, 1472, 10, 1, turbo=True)
+        self.assertEqual(g['sched']['inputs']['steps'], 4)
+        self.assertEqual(g['ref']['inputs']['ref_images.ref_image_4'], ['img4', 0])
+        self.assertEqual(g['anchor']['inputs']['image'], ['img0', 0])
+
+    def test_neutral_blacks(self):
+        from PIL import Image
+        from freevideo_engine.ensemble import neutral_blacks
+        with tempfile.TemporaryDirectory() as folder:
+            src, dst = Path(folder, 'a.png'), Path(folder, 'b.png')
+            image = Image.new('RGB', (2, 1)); image.putpixel((0, 0), (40, 20, 45)); image.putpixel((1, 0), (220, 160, 130))
+            image.save(src)
+            out = Image.open(neutral_blacks(src, dst)).convert('HSV')
+            self.assertLess(out.getpixel((0, 0))[1], Image.open(src).convert('HSV').getpixel((0, 0))[1] / 2)
+            self.assertEqual(out.getpixel((1, 0))[1], Image.open(src).convert('HSV').getpixel((1, 0))[1])
+
+    def test_build_hybrid(self):
+        import torch
+        from safetensors.torch import save_file, load_file
+        from freevideo_engine import ensemble
+        with tempfile.TemporaryDirectory() as folder:
+            def model(value):
+                tensors = {'blocks.%d.adaln_proj.linear.%s' % (i, k): torch.full((2,), value + i) for i in range(50) for k in ('weight', 'bias')}
+                tensors['blocks.30.mlp.fc1.weight'] = torch.full((2,), value)
+                return tensors
+            save_file(model(0.), Path(folder, ensemble.FL2VA)); save_file(model(1000.), Path(folder, ensemble.REF2VA))
+            out = load_file(ensemble.build_hybrid(folder))
+            self.assertEqual(out['blocks.24.adaln_proj.linear.weight'][0].item(), 24.)
+            self.assertEqual(out['blocks.25.adaln_proj.linear.bias'][0].item(), 1025.)
+            self.assertEqual(out['blocks.30.mlp.fc1.weight'][0].item(), 0.)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,0 +1,316 @@
+"""Ensemble shot (fork addition): two or more cast characters in one shot with both faces held.
+
+The setup that first got two faces over the 0.72 bar (28 Nov 2026, door shot: Scarlett 0.85, James 0.73), run in
+Eclipse's own ComfyUI with its native MiniMax H3 nodes:
+- the H3 hybrid model: FL2VA weights with the Ref2VA adaLN projections of blocks 25-49 (build_hybrid makes it from the
+  two official pruned int8 files, byte for byte, in seconds);
+- each cast card's face photo, second photo (identity anchor) and outfit still as reference pictures;
+- the opening picture pinned as frame 0 (MiniMaxH3AddGuide);
+- dark pixels of the opening and outfit pictures cleared of colour cast first (a plum cast in the source blacks came
+  out as a purple dress).
+Character LoRAs are not used: in two-person shots they pull the picture off the opening frame and blend faces.
+"""
+import json
+import re
+import shutil
+import struct
+from pathlib import Path
+
+HYBRID = 'minimax_h3_hybrid_fl2va_ref2va_b25-49_int8_convrot.safetensors'
+FL2VA = 'minimax_h3_fl2va_pruned_int8_convrot.safetensors'
+REF2VA = 'minimax_h3_ref2va_pruned_int8_convrot.safetensors'
+ENCODER = 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors'
+VIDEO_VAE = 'minimax_h3_video_vae_fp16.safetensors'
+AUDIO_VAE = 'minimax_h3_audio_vae_fp32.safetensors'
+TURBO = 'minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors'
+MAX_REFERENCES = 9          # the H3 reference node takes up to nine pictures
+HYBRID_BLOCKS = range(25, 50)
+
+
+def build_hybrid(folder):
+    """Writes HYBRID beside FL2VA and REF2VA in `folder`: a copy of FL2VA with 50 tensors overwritten from REF2VA
+    (same names, shapes and dtypes, so the safetensors header is unchanged). Returns the path."""
+    folder = Path(folder)
+    out = folder / HYBRID
+    if out.is_file():
+        return out
+
+    def header(path):
+        with open(path, 'rb') as stream:
+            size = struct.unpack('<Q', stream.read(8))[0]
+            return json.loads(stream.read(size)), 8 + size
+    take = re.compile(r'blocks\.(\d+)\.adaln_proj\.linear\.(weight|bias)$')
+    fl, ref = folder / FL2VA, folder / REF2VA
+    ha, base_a = header(fl)
+    hb, base_b = header(ref)
+    keys = [k for k in ha if k != '__metadata__' and (m := take.match(k)) and int(m.group(1)) in HYBRID_BLOCKS]
+    if len(keys) != 2 * len(HYBRID_BLOCKS) or any(ha[k]['dtype'] != hb[k]['dtype'] or ha[k]['shape'] != hb[k]['shape'] for k in keys):
+        raise ValueError('The two H3 files do not have matching adaLN layers.')
+    part = out.with_name(out.name + '.part')
+    shutil.copyfile(fl, part)
+    with open(ref, 'rb') as src, open(part, 'r+b') as dst:
+        for k in keys:
+            (a0, a1), (b0, b1) = ha[k]['data_offsets'], hb[k]['data_offsets']
+            src.seek(base_b + b0)
+            dst.seek(base_a + a0)
+            dst.write(src.read(b1 - b0))
+    part.replace(out)
+    return out
+
+
+def neutral_blacks(source, target):
+    """Copies a picture with the colour taken out of its dark pixels (value under 60, easing back to full colour by
+    110), so skin and lights keep their colour and black clothes stay black."""
+    import numpy as np
+    from PIL import Image
+    hsv = np.array(Image.open(source).convert('RGB').convert('HSV')).astype(np.float32)
+    keep = np.clip((hsv[..., 2] - 60) / 50, 0, 1)
+    hsv[..., 1] *= .25 + .75 * keep
+    Image.fromarray(hsv.astype(np.uint8), 'HSV').convert('RGB').save(target)
+    return target
+
+
+def card_pictures(card, link=None):
+    """(face, second photo, outfit still) input names of a character card; any may be None."""
+    by_label = {}
+    for image in card.get('images') or ():
+        name = ((image or {}).get('media') or {}).get('file')
+        if isinstance(name, str):
+            by_label.setdefault(image.get('label'), name)
+    frames = (link or {}).get('first_frames') or {}
+    outfit = frames.get('waist') or frames.get('default') or by_label.get('front')
+    return by_label.get('face') or by_label.get('front'), by_label.get('other'), outfit
+
+
+def plan(cards, links, opening):
+    """The reference pictures in order (opening first) and the subject definitions that name them."""
+    pictures, lines = [opening], []
+    for number, card in enumerate(cards, 1):
+        face, second, outfit = card_pictures(card, links.get(card['id']))
+        if face is None:
+            raise ValueError('%s has no face or front photo on the card.' % card['name'])
+        tags = []
+        for name in (face, second, outfit):
+            if name and name not in pictures and len(pictures) < MAX_REFERENCES:
+                pictures.append(name)
+                tags.append(pictures.index(name) + 1)
+        words = '<Subject %d> is %s: face <Picture %d>' % (number, card['name'], tags[0])
+        if len(tags) > 1 and second:
+            words += ' and <Picture %d>' % tags[1]
+        if outfit and outfit in pictures:
+            words += ', outfit exactly as in <Picture %d>' % (pictures.index(outfit) + 1)
+        lines.append(words + '.')
+    head = ('subject_definitions: ' + ' '.join(lines) + ' <Picture 1> is the first frame of [Shot 1]: the video starts '
+            'exactly on <Picture 1>, with the same framing, set, light, clothes and faces, and everyone moves on from where '
+            'they stand in it.\n\n')
+    return pictures, head
+
+
+def build_package():
+    """Makes the ensemble package beside Eclipse's prepared model once (hybrid_cache): FL2VA and Ref2VA from ComfyUI's
+    diffusion_models folder supply the modulation."""
+    import folder_paths
+    from .comfy_bridge import installation
+    from .hybrid_cache import build
+    _, machine = installation()
+    fl, ref = folder_paths.get_full_path('diffusion_models', FL2VA), folder_paths.get_full_path('diffusion_models', REF2VA)
+    if not fl or not ref:
+        raise ValueError('Put %s and %s in ComfyUI models/diffusion_models first.' % (FL2VA, REF2VA))
+    return build(machine['cache'], fl, ref)
+
+
+def frames_for(seconds):
+    frames = max(5, round(seconds * 24))
+    return frames + (5 - frames % 17) % 17   # H3 takes 17n + 5 frames
+
+
+def graph(prompt, pictures, width, height, seconds, seed, *, steps=20, turbo=False, prefix='ensemble/shot'):
+    """The ComfyUI API prompt for one ensemble shot. `pictures` are input names, the opening picture first."""
+    model = ['turbo', 0] if turbo else ['unet', 0]
+    g = {
+        'unet': dict(class_type='UNETLoader', inputs=dict(unet_name=HYBRID, weight_dtype='default')),
+        'clip': dict(class_type='CLIPLoader', inputs=dict(clip_name=ENCODER, type='minimax', device='default')),
+        'vae': dict(class_type='VAELoader', inputs=dict(vae_name=VIDEO_VAE)),
+        'avae': dict(class_type='VAELoader', inputs=dict(vae_name=AUDIO_VAE)),
+        'noise': dict(class_type='RandomNoise', inputs=dict(noise_seed=seed)),
+        'sampler': dict(class_type='KSamplerSelect', inputs=dict(sampler_name='res_multistep')),
+        'sched': dict(class_type='BasicScheduler', inputs=dict(model=model, scheduler='simple', steps=4 if turbo else steps, denoise=1.)),
+        'anchor': dict(class_type='MiniMaxH3AddGuide', inputs=dict(positive=['ref', 0], latent=['ref', 1], frame_idx=0, vae=['vae', 0], image=['img0', 0])),
+        'guider': dict(class_type='BasicGuider', inputs=dict(model=model, conditioning=['anchor', 0])),
+        'sample': dict(class_type='SamplerCustomAdvanced', inputs=dict(noise=['noise', 0], guider=['guider', 0], sampler=['sampler', 0],
+                                                                        sigmas=['sched', 0], latent_image=['ref', 1])),
+        'dec': dict(class_type='VAEDecode', inputs=dict(samples=['sample', 0], vae=['vae', 0])),
+        'adec': dict(class_type='VAEDecodeAudio', inputs=dict(samples=['sample', 0], vae=['avae', 0])),
+        'video': dict(class_type='CreateVideo', inputs=dict(images=['dec', 0], audio=['adec', 0], fps=24)),
+        'save': dict(class_type='SaveVideo', inputs=dict(video=['video', 0], filename_prefix=prefix, format='auto', codec='auto')),
+    }
+    if turbo:
+        g['turbo'] = dict(class_type='LoraLoaderModelOnly', inputs=dict(model=['unet', 0], lora_name=TURBO, strength_model=1.))
+    ref = {'clip': ['clip', 0], 'vae': ['vae', 0], 'audio_vae': ['avae', 0], 'prompt': prompt, 'width': width, 'height': height,
+           'length': frames_for(seconds), 'ref_image_size': 'match'}
+    for i, name in enumerate(pictures):
+        g['img%d' % i] = dict(class_type='LoadImage', inputs=dict(image=name))
+        ref['ref_images.ref_image_%d' % i] = ['img%d' % i, 0]
+    g['ref'] = dict(class_type='MiniMaxH3ReferenceToVideo', inputs=ref)
+    return g
+
+
+def prepare(output_root, input_root, card_ids, opening, text):
+    """(reference picture names, full prompt, cards) for the cards (ids, in order) and the opening picture (an input
+    name). The opening picture and outfit stills are replaced by neutral-black copies under input/freevideo/ensemble/."""
+    import hashlib
+    input_root = Path(input_root)
+    store = Path(output_root) / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
+    cards = []
+    for identity in card_ids:
+        card = json.loads((store / (identity + '.json')).read_text(encoding='utf-8'))['card']
+        if card.get('kind') != 'character':
+            raise ValueError('%s is not a character card.' % card.get('name'))
+        cards.append(card)
+    if len(cards) < 2:
+        raise ValueError('An ensemble shot needs at least two character cards.')
+    from .lora_studio.cast_loras import read_links
+    links = read_links(input_root)
+    pictures, head = plan(cards, links, opening)
+    outfits = {card_pictures(c, links.get(c['id']))[2] for c in cards}
+    folder = input_root / 'freevideo' / 'ensemble'
+    folder.mkdir(parents=True, exist_ok=True)
+    for i, name in enumerate(pictures):
+        source = (input_root / name).resolve()
+        if not source.is_relative_to(input_root.resolve()) or not source.is_file():
+            raise ValueError('Picture not found in the input folder: %s' % name)
+        if i == 0 or name in outfits:
+            target = folder / ('neutral-%s.png' % hashlib.sha256(source.read_bytes()).hexdigest()[:16])
+            if not target.is_file():
+                neutral_blacks(source, target)
+            pictures[i] = target.relative_to(input_root).as_posix()
+    return pictures, head + text, cards
+
+
+class Runs:
+    """Ensemble shots of this server session, by id, each on its own thread (ComfyUI's queue runs them in order)."""
+
+    def __init__(self):
+        import threading
+        self.lock, self.runs = threading.Lock(), {}
+
+    def start(self, url, output_root, input_root, body):
+        import threading
+        import uuid
+        identity = uuid.uuid4().hex[:12]
+        state = dict(id=identity, phase='queued', video=None, report=None, error=None)
+        with self.lock:
+            self.runs[identity] = state
+        threading.Thread(target=self._run, args=(state, url, output_root, input_root, body), name='eclipse-ensemble', daemon=True).start()
+        return dict(state)
+
+    def get(self, identity):
+        with self.lock:
+            state = self.runs.get(identity)
+            return None if state is None else dict(state)
+
+    def _run(self, state, url, output_root, input_root, body):
+        try:
+            state.update(run(url, output_root, input_root, body, state['id'], lambda **v: state.update(v)))
+        except Exception as error:  # noqa: BLE001 - shown on the run, never raised into the server
+            state.update(phase='failed', error=str(error) or type(error).__name__)
+
+
+def engine_graph(prompt, pictures, width, height, seconds, seed):
+    """The fast path: Eclipse's own video node on the ensemble package (hybrid_cache), opening picture as frame one."""
+    rows = [dict(file=pictures[0], role='first', enabled=True)] + [dict(file=name, role='reference', enabled=True) for name in pictures]
+    return {'media': dict(class_type='FreeVideoMedia', inputs=dict(assets=json.dumps(rows))),
+            'video': dict(class_type='FreeVideoGenerate', inputs=dict(text=prompt, width=width, height=height, seconds=seconds,
+                                                                     seed=seed, media=['media', 0], model='ensemble'))}
+
+
+def run(url, output_root, input_root, body, identity, update=lambda **v: None, wait=4 * 3600):
+    """Queues one ensemble shot on this ComfyUI and waits. The fast path (default) runs Eclipse's engine and saves a normal
+    take in Creations; engine 'comfy' runs ComfyUI's own H3 nodes and saves under output/ensemble/<id>/."""
+    import time
+    import urllib.request
+    from datetime import datetime
+    pictures, prompt, cards = prepare(output_root, input_root, body['cards'], body['opening'], body['prompt'])
+    width, height = int(body.get('width', 832)), int(body.get('height', 1472))
+    seconds, seed = float(body.get('seconds', 10)), int(body.get('seed', 111))
+    fast = body.get('engine', 'fast') == 'fast'
+    folder = Path(output_root) / 'ensemble' / ('%s-%s' % (datetime.now().strftime('%Y%m%d-%H%M%S'), identity))
+    if fast:
+        update(phase='preparing')
+        build_package()
+        g = engine_graph(prompt, pictures, width, height, seconds, seed)
+        library = Path(output_root) / 'FreeVideo'
+        before = set(library.glob('*/*/video.mp4'))
+    else:
+        g = graph(prompt, pictures, width, height, seconds, seed, turbo=body.get('quality', 'full') == 'draft',
+                  prefix='ensemble/%s/video' % folder.name)
+
+    def call(method, path, payload=None):
+        request = urllib.request.Request(url + path, method=method, data=None if payload is None else json.dumps(payload).encode(),
+                                         headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return json.loads(response.read() or b'{}')
+    prompt_id = call('POST', '/prompt', dict(prompt=g))['prompt_id']
+    update(phase='rendering', prompt_id=prompt_id)
+    deadline = time.monotonic() + wait
+    while prompt_id not in (history := call('GET', '/history/' + prompt_id)):
+        if time.monotonic() > deadline:
+            raise TimeoutError('the shot took longer than %d hours' % (wait // 3600))
+        time.sleep(5)
+    status = history[prompt_id].get('status', {})
+    if status.get('status_str') != 'success':
+        raise RuntimeError('ComfyUI stopped the shot: %s' % json.dumps(status.get('messages', ''))[-400:])
+    if fast:
+        made = sorted(set(library.glob('*/*/video.mp4')) - before, key=lambda p: p.stat().st_mtime)
+        if not made:
+            raise RuntimeError('The shot finished but no take was saved.')
+        take = '%s/%s' % (made[-1].parent.parent.name, made[-1].parent.name)
+        update(phase='checking', video=str(made[-1]), take=take)
+        from .report_card import build
+        return dict(phase='complete', video=str(made[-1]), take=take, report=build(output_root, input_root, take, [c['id'] for c in cards]))
+    made = sorted(folder.glob('video*.mp4'))
+    if not made:
+        raise RuntimeError('The shot finished but no video was saved.')
+    video = folder / 'video.mp4'
+    made[-1].replace(video)
+    (folder / 'prompt.txt').write_text(prompt, encoding='utf-8')
+    (folder / 'media.json').write_text(json.dumps(dict(references=[dict(cast=c['id']) for c in cards])), encoding='utf-8')
+    update(phase='checking', video=str(video))
+    from .report_card import check
+    report = check(output_root, input_root, folder, video, [c['id'] for c in cards])
+    return dict(phase='complete', video=str(video), report=report)
+
+
+def register():
+    from aiohttp import web
+    import folder_paths
+    from server import PromptServer
+    server = PromptServer.instance
+    if server is None or getattr(server, '_freevideo_ensemble', None) is not None:
+        return
+    runs = server._freevideo_ensemble = Runs()
+
+    @server.routes.post('/freevideo/ensemble')
+    async def start(request):
+        if request.headers.get('X-FreeVideo-Library') != '1':
+            raise web.HTTPForbidden(text='Missing header')
+        try:
+            body = await request.json()
+            if (not isinstance(body, dict) or not isinstance(body.get('prompt'), str) or not body['prompt'].strip()
+                    or not isinstance(body.get('opening'), str) or not isinstance(body.get('cards'), list)
+                    or not all(isinstance(c, str) and re.fullmatch(r'[0-9a-z]{6,32}', c) for c in body['cards'])):
+                raise ValueError('prompt, opening (an input picture) and cards (card ids) are needed')
+            if body.get('quality', 'full') not in ('full', 'draft') or body.get('engine', 'fast') not in ('fast', 'comfy'):
+                raise ValueError('quality is full or draft; engine is fast or comfy')
+            state = runs.start('http://127.0.0.1:%d' % server.port, folder_paths.get_output_directory(),
+                               folder_paths.get_input_directory(), body)
+        except (ValueError, TypeError) as error:
+            raise web.HTTPBadRequest(text=str(error)) from error
+        return web.json_response(state)
+
+    @server.routes.get('/freevideo/ensemble')
+    async def status(request):
+        state = runs.get(request.query.get('id'))
+        if state is None:
+            raise web.HTTPNotFound(text='Unknown ensemble shot')
+        return web.json_response(state, headers={'Cache-Control': 'no-store'})

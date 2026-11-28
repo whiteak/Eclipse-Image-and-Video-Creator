@@ -112,7 +112,7 @@ def _middle(rows, canvas, *, has_first, has_last):
 
 
 def export(run, canvas, *, first=None, last=None, references=None, loras=None, conditioning=None, assets=None,
-           continuing=False):
+           continuing=False, model='default'):
     """continuing: the request continues a video, so keyframes and references may be mixed (see continued)."""
     media = {'version': 1}
     if assets:
@@ -188,6 +188,8 @@ def export(run, canvas, *, first=None, last=None, references=None, loras=None, c
         result['conditioning'] = str(path)
     if not continuing and media.get('references'):
         media['references'] = [_plain(row) for row in media['references']]
+    if model == 'ensemble':   # fork addition: the H3 package with Ref2VA modulation (hybrid_cache)
+        media['model'] = 'ensemble'
     if len(media) > 1:
         from .original_audio import original
         original(media)

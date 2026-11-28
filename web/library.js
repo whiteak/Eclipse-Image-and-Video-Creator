@@ -23,6 +23,7 @@ import { createUpscaleOffer, upscaleChoices, UPSCALE_USE, UPSCALE_QUEUED, UPSCAL
 import { capabilityPoints } from './chain_support.js';
 import { LANGUAGE } from './i18n.js';
 import { openReportCard, openRanking, openContinuity } from './report_card.js';
+import { openEnsemble } from './ensemble.js';
 
 const style = document.createElement('link');
 style.rel = 'stylesheet'; style.href = new URL('./library.css', import.meta.url).href; document.head.append(style);
@@ -471,7 +472,10 @@ export function openLibrary(t, options = {}) {
     for (const tab of [tabWorks, tabCast]) tab.setAttribute('role', 'tab');
     tip(tabWorks, t('Creations', '作品'), t('Generated videos and images', '生成的视频和图片'));
     tip(tabCast, t('Cast', '角色'), t('Characters, scenes and props to reuse', '可反复使用的角色、场景和道具'));
-    title.replaceChildren(tabWorks, tabCast);
+    // Ensemble shot (fork addition): several cast characters in one shot, faces held.
+    const ensembleButton = button(t('Ensemble shot', '多人镜头'), () => openEnsemble(t), 'fv-library-tab');
+    tip(ensembleButton, t('Ensemble shot', '多人镜头'), t('Two or more cast characters in one shot, starting on your opening picture', '多个角色同框，从开场图开始'));
+    title.replaceChildren(tabWorks, tabCast, ensembleButton);
     let tab = 'works', castRoom = null;
     async function showTab(next) {
         tab = next;
