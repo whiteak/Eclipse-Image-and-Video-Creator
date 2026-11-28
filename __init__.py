@@ -134,6 +134,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] Remake routes not registered: %s', error)
     try:
+        # Review notes: notes pinned to a time on a take that become a retake (fork addition).
+        from .freevideo_engine.review_notes import register as review_notes_routes
+        review_notes_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Review notes routes not registered: %s', error)
+    try:
         # Export pack: 9:16, 4:5, 1:1 and 16:9 framed on the faces, sound at -14 LUFS (fork addition).
         from .freevideo_engine.export_pack import register as export_pack_routes
         export_pack_routes()

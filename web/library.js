@@ -23,6 +23,7 @@ import { createUpscaleOffer, upscaleChoices, UPSCALE_USE, UPSCALE_QUEUED, UPSCAL
 import { capabilityPoints } from './chain_support.js';
 import { LANGUAGE } from './i18n.js';
 import { openReportCard, openRanking, openContinuity } from './report_card.js';
+import { openReviewNotes } from './review_notes.js';
 import { openEnsemble } from './ensemble.js';
 
 const style = document.createElement('link');
@@ -1521,6 +1522,9 @@ export function openLibrary(t, options = {}) {
                             } catch { say(t('Could not queue the remake.', '没能加入重做。'), true); }
                         }});
                 }
+                items.push({id: 'review-notes', icon: 'message', label: ['Review notes', '审片备注'],
+                    use: ['Notes pinned to moments of this take, and a retake made from them', '在这条视频的某一刻写备注，并按备注重做'],
+                    run: () => openReviewNotes(one.id, t)});
                 items.push({id: 'report-card', icon: 'check', label: ['Report card', '成绩单'],
                     use: ['Faces, pops, cuts, walk-backs and speech checked on this take', '检查这条视频的人脸、跳帧、剪切和回走'],
                     run: () => openReportCard(one.id, t)});
