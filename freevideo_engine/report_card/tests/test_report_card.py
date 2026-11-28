@@ -179,6 +179,15 @@ class Continuity(unittest.TestCase):
         shots = [dict(sat=.5, luma=50.), dict(sat=.51, luma=52.), dict(sat=.4, luma=49.), dict(sat=None, luma=90.)]
         self.assertEqual([(f['check'], f['shot']) for f in colour_flags(shots)], [('colour', 3), ('brightness', 4)])
 
+    def test_line_flags(self):
+        from freevideo_engine.report_card.continuity import line_flags, sides
+        track = {'Ada': [dict(t=0., x=.2), dict(t=9., x=.3)], 'Ben': [dict(t=0., x=.7), dict(t=9., x=.8)]}
+        self.assertEqual(sides(track, 9., True), {'Ada': .3, 'Ben': .8})
+        kept = [({'Ada': .2, 'Ben': .7}, {'Ada': .3, 'Ben': .8}), ({'Ada': .25, 'Ben': .75}, {})]
+        swapped = [({}, {'Ada': .3, 'Ben': .8}), ({'Ada': .75, 'Ben': .25}, {})]
+        self.assertEqual(line_flags(kept), [])
+        self.assertEqual([f['check'] for f in line_flags(swapped)], ['crossed_line'])
+
 
 class LongTake(unittest.TestCase):
     def test_long_take_notes(self):
