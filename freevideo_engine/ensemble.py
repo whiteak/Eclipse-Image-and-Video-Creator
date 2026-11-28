@@ -254,6 +254,12 @@ def run(url, output_root, input_root, body, identity, update=lambda **v: None, w
     import urllib.request
     from datetime import datetime
     pictures, prompt, cards = prepare(output_root, input_root, body['cards'], body['opening'], body['prompt'])
+    if body.get('interaction'):
+        # Interaction template (plan 6.2): timed beats between the first two characters, after the written prompt.
+        from .interactions import beats
+        if len(cards) < 2:
+            raise ValueError('An interaction needs two characters.')
+        prompt = prompt.rstrip() + '\n' + beats(body['interaction'], cards[0]['name'], cards[1]['name'], float(body.get('seconds', 10)))
     width, height = int(body.get('width', 832)), int(body.get('height', 1472))
     seconds, seed = float(body.get('seconds', 10)), int(body.get('seed', 111))
     fast = body.get('engine', 'fast') == 'fast'
