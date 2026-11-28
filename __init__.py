@@ -112,6 +112,13 @@ async def comfy_entrypoint():
     except Exception as error:
         import logging
         logging.warning('[Eclipse] Ensemble shot routes not registered: %s', error)
+    try:
+        # Brand finisher: end card, logo, look and mixed sound on a take (fork addition).
+        from .freevideo_engine.finish import register as finish_routes
+        finish_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Brand finisher routes not registered: %s', error)
     from .freevideo_engine.comfy_nodes import FreeVideoExtension, register_prompt_cleanup
     register_prompt_cleanup()
     from .freevideo_engine.comfy_nodes import schedule_startup_prefetch

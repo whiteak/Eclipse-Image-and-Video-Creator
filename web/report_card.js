@@ -79,6 +79,23 @@ export function openReportCard(id, t = (en) => en) {
     again.onclick = () => run(true);
     lookButton.onclick = () => run(false, true);
     run(false);
+    // Brand finisher (plan step 4.1): end card after the last spoken word, logo, the look, music ducked under speech.
+    api.fetchApi('/freevideo/brands').then(r => r.json()).then(list => {
+        if (!Array.isArray(list) || !list.length) return;
+        const pick = el('select');
+        for (const b of list) { const o = el('option', b.name); o.value = b.id; pick.append(o); }
+        const go = el('button', t('Finish with brand', '加品牌片尾'));
+        go.onclick = async () => {
+            go.disabled = true;
+            const note = el('p', t('Finishing: end card, look and sound…', '正在加片尾…'), 'fv-rc-note'); body.append(note);
+            const response = await api.fetchApi('/freevideo/finish', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id, brand: pick.value})});
+            const result = await response.json().catch(() => null);
+            note.textContent = response.ok ? t('Finished: ', '已完成：') + result.video : (result?.error || 'Could not finish it.');
+            note.className = response.ok ? 'fv-rc-pass' : 'fv-rc-fail';
+            go.disabled = false;
+        };
+        dialog.lastElementChild.prepend(pick, go);
+    }).catch(() => {});
 }
 
 // Best take first among several (plan step 1.2): each take's Report Card is made where missing, then ranked.

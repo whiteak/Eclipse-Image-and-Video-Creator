@@ -382,5 +382,24 @@ class ExtensionGuard(unittest.TestCase):
             self.assertIsNone(rc.drifted('ok', 'open'))
 
 
+class BrandFinisher(unittest.TestCase):
+    def test_card_never_covers_speech(self):
+        from freevideo_engine.finish import card_timing
+        np.testing.assert_allclose(card_timing([dict(start=8., end=9.05)], 10.), (9.35, 11.85))   # last frame held
+        np.testing.assert_allclose(card_timing([dict(start=2., end=3.)], 10.), (3.3, 10.))
+        self.assertEqual(card_timing([], 10.), (7.5, 10.))
+
+    def test_mix_ducks_music_and_hits_loudness(self):
+        from freevideo_engine.finish import mix
+        from freevideo_engine.audio_loudness import integrated
+        rate = 8000
+        t = np.arange(rate * 6) / rate
+        voice = np.zeros((2, t.size), np.float32); voice[:, rate:2 * rate] = .3 * np.sin(2 * np.pi * 220 * t[rate:2 * rate])
+        music = np.tile((.3 * np.sin(2 * np.pi * 440 * t)).astype(np.float32), (2, 1))
+        out = mix(voice, music, rate, [dict(start=1., end=2.)], 6., -14.)
+        self.assertAlmostEqual(integrated(out, rate), -14., delta=.6)
+        self.assertGreater(np.abs(out[0, int(3 * rate):int(3.5 * rate)]).max(), 0)
+
+
 if __name__ == '__main__':
     unittest.main()

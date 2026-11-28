@@ -1,0 +1,243 @@
+"""Brand finisher (fork addition, plan step 4.1): a take finished with a brand preset, inside Eclipse.
+
+A preset is a folder under <input>/eclipse-brands/<name>/ with brand.json and its files:
+  {"card": "card.png",                      full-frame RGBA end card, faded and risen in
+   "logo": {"frames": ["f00.png", ...], "frame_seconds": 0.12, "x": 300, "y": 1090, "mask": "mask.png"},   optional
+   "music": "music.flac", "music_start": 6.0, optional
+   "saturation": 0.82, "sharpen": 0.6, "grain": 5,  the look (Style D: unsharp 0.6, grain 5)
+   "compliance": "18+ only. Made with AI.",  optional line under the card
+   "loudness": -14}
+The card starts 0.3 s after the last spoken word (so it never covers speech; the last frame is held when needed), else
+2.5 s before the end. Music is
+ducked under the voice, faded out over the last 2.5 s, and the mix is brought to the preset loudness.
+"""
+import json
+import math
+from pathlib import Path
+
+CARD_DIM = .35       # the picture under the card darkens to 65 %
+FADE = .6            # card and logo fade in over this long
+RISE = 40            # the card rises this many pixels into place
+DUCK, MUSIC = .22, .5
+TAIL = 2.5
+AFTER_SPEECH = .3
+
+
+def brand(input_root, name):
+    folder = (Path(input_root) / 'eclipse-brands' / name).resolve()
+    if not folder.is_relative_to((Path(input_root) / 'eclipse-brands').resolve()) or not (folder / 'brand.json').is_file():
+        raise ValueError('Unknown brand preset: %s' % name)
+    return folder, json.loads((folder / 'brand.json').read_text(encoding='utf-8'))
+
+
+def card_timing(words, duration):
+    """(card start, finished length): the card 0.3 s after the last spoken word (2.5 s before the end without speech),
+    and the take's last frame held when the card needs more room than the take has left."""
+    start = words[-1]['end'] + AFTER_SPEECH if words else duration - TAIL
+    return start, max(duration, start + TAIL)
+
+
+def look(frame, saturation, sharpen, grain, rng):
+    """Saturation, unsharp mask and fresh grain on one RGB uint8 frame (the locked Style D look)."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    image = frame.astype(np.float32)
+    grey = image @ np.array([.299, .587, .114], np.float32)
+    image = grey[..., None] + (image - grey[..., None]) * saturation
+    image = np.asarray(Image.fromarray(image.clip(0, 255).astype(np.uint8)).filter(
+        ImageFilter.UnsharpMask(radius=2, percent=int(sharpen * 100), threshold=0)), np.float32)
+    if grain:
+        image += rng.normal(0, grain, image.shape[:2])[..., None]
+    return image.clip(0, 255).astype(np.uint8)
+
+
+def compose(frame, t, start, card, logo, logo_mask):
+    """The end card over one finished frame at time t (seconds)."""
+    import numpy as np
+    if t < start:
+        return frame
+    image = frame.astype(np.float32) * (1 - CARD_DIM * min(1., (t - start) / FADE))
+    show = t - start - .15
+    if show > 0:
+        alpha = min(1., show / FADE)
+        rise = int(max(0., RISE - show * 70))
+        layer = np.zeros_like(card)
+        layer[:card.shape[0] - rise] = card[rise:] if rise else card
+        a = layer[..., 3:4].astype(np.float32) / 255 * alpha
+        image = image * (1 - a) + layer[..., :3].astype(np.float32) * a
+        if logo is not None:
+            frames, seconds, x, y = logo
+            art = frames[int(show / seconds) % len(frames)].astype(np.float32)
+            glow = np.zeros_like(image)
+            h, w = min(art.shape[0], glow.shape[0] - y - rise), min(art.shape[1], glow.shape[1] - x)
+            glow[y + rise:y + rise + h, x:x + w] = art[:h, :w]
+            if logo_mask is not None:
+                glow *= logo_mask[..., None]
+            glow *= alpha
+            image = 255 - (255 - image) * (255 - glow) / 255     # screen blend, as the app draws its logo
+    return image.clip(0, 255).astype(np.uint8)
+
+
+def mix(voice, music, rate, words, duration, loudness):
+    """Voice with the music ducked under each spoken word (0.4 s either side), music faded out at the end, both
+    brought to `loudness` LUFS. Planar float32 [2, n]."""
+    import numpy as np
+    from .audio_loudness import integrated
+    n = int(duration * rate)
+    out = np.zeros((2, n), np.float32)
+    out[:, :min(n, voice.shape[1])] += voice[:, :n] * 1.4
+    if music is not None:
+        level = np.full(n, MUSIC, np.float32)
+        for word in words:
+            level[max(0, int((word['start'] - .4) * rate)):int((word['end'] + .4) * rate)] = DUCK
+        tail = int(TAIL * rate)
+        level[-tail:] *= np.linspace(1, 0, tail, dtype=np.float32)
+        fade = min(n, int(.5 * rate))
+        level[:fade] *= np.linspace(0, 1, fade, dtype=np.float32)
+        out[:, :min(n, music.shape[1])] += music[:, :n] * level[:min(n, music.shape[1])]
+    from .audio_loudness import Limiter
+    for _ in range(2):   # the limiter takes a little off the loud parts; a second pass lands on the target
+        now = integrated(out, rate)
+        if math.isfinite(now):
+            out *= 10 ** ((loudness - now) / 20)
+        limiter = Limiter(-1., rate)          # true peak under -1 dBTP, as the editor's export does
+        out = np.concatenate([limiter.push(out), limiter.flush()], axis=1).astype(np.float32)
+    return out
+
+
+def read_audio(path, rate, start=0.):
+    """Stereo float32 [2, n] at `rate` from any file, from `start` seconds."""
+    import av
+    import numpy as np
+    pieces = []
+    with av.open(str(path)) as container:
+        stream = next((s for s in container.streams if s.type == 'audio'), None)
+        if stream is None:
+            return np.zeros((2, 0), np.float32)
+        resampler = av.AudioResampler(format='fltp', layout='stereo', rate=rate)
+        for frame in container.decode(stream):
+            for out in resampler.resample(frame):
+                pieces.append(out.to_ndarray())
+    data = np.concatenate(pieces, axis=1) if pieces else np.zeros((2, 0), np.float32)
+    return data[:, int(start * rate):]
+
+
+def finish(video, out, folder, preset, words, seed=0):
+    """Writes the finished take to `out` and returns the card start in seconds."""
+    import av
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    rng = np.random.default_rng(seed)
+    with av.open(str(video)) as container:
+        stream = container.streams.video[0]
+        fps = float(stream.average_rate or 24)
+        frames = [f.to_ndarray(format='rgb24') for f in container.decode(stream)]
+    height, width = frames[0].shape[:2]
+    start, duration = card_timing(words, len(frames) / fps)
+    frames += [frames[-1]] * (round(duration * fps) - len(frames))   # hold the last frame under the card
+    card = Image.open(folder / preset['card']).convert('RGBA').resize((width, height))
+    if preset.get('compliance'):
+        draw = ImageDraw.Draw(card)
+        try:
+            font = ImageFont.truetype('arial.ttf', max(14, height // 64))
+        except OSError:
+            font = ImageFont.load_default()
+        text = preset['compliance']
+        box = draw.textbbox((0, 0), text, font=font)
+        draw.text(((width - box[2]) // 2, height - box[3] - height // 40), text, font=font, fill=(255, 255, 255, 220))
+    card = np.asarray(card)
+    logo = mask = None
+    if preset.get('logo'):
+        spec = preset['logo']
+        scale = width / 1080
+        art = [np.asarray(Image.open(folder / name).convert('RGB').resize(
+            (round(Image.open(folder / name).width * scale), round(Image.open(folder / name).height * scale)))) for name in spec['frames']]
+        logo = (art, float(spec.get('frame_seconds', .12)), round(spec.get('x', 0) * scale), round(spec.get('y', 0) * scale))
+        if spec.get('mask'):
+            mask = np.asarray(Image.open(folder / spec['mask']).convert('L').resize((width, height)), np.float32) / 255
+    rate = 48000
+    voice = read_audio(video, rate)
+    music = read_audio(folder / preset['music'], rate, float(preset.get('music_start', 0))) if preset.get('music') else None
+    audio = mix(voice, music, rate, words, duration, float(preset.get('loudness', -14)))
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    part = out.with_name(out.stem + '.part.mp4')
+    with av.open(str(part), 'w') as container:
+        vs = container.add_stream('libx264', rate=round(fps))
+        vs.width, vs.height, vs.pix_fmt = width, height, 'yuv420p'
+        vs.options = {'crf': '18', 'preset': 'medium'}
+        aus = container.add_stream('aac', rate=rate)
+        aus.layout = 'stereo'
+        for index, frame in enumerate(frames):
+            t = index / fps
+            finished = compose(look(frame, float(preset.get('saturation', 1)), float(preset.get('sharpen', 0)),
+                                    float(preset.get('grain', 0)), rng), t, start, card, logo, mask)
+            for packet in vs.encode(av.VideoFrame.from_ndarray(finished, format='rgb24')):
+                container.mux(packet)
+        for packet in vs.encode():
+            container.mux(packet)
+        step = 1024
+        for begin in range(0, audio.shape[1], step):
+            chunk = av.AudioFrame.from_ndarray(np.ascontiguousarray(audio[:, begin:begin + step]), format='fltp', layout='stereo')
+            chunk.sample_rate = rate
+            for packet in aus.encode(chunk):
+                container.mux(packet)
+        for packet in aus.encode():
+            container.mux(packet)
+    part.replace(out)
+    return start
+
+
+def brands(input_root):
+    root = Path(input_root) / 'eclipse-brands'
+    found = []
+    for path in sorted(root.glob('*/brand.json')) if root.is_dir() else ():
+        try:
+            found.append(dict(id=path.parent.name, name=json.loads(path.read_text(encoding='utf-8')).get('name') or path.parent.name))
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def finish_take(output_root, input_root, identity, name):
+    """Finishes a saved take with a brand preset into <output>/finished/; returns the file and the card start."""
+    from .report_card import take_folder, speech
+    from .subtitle_ears import decode_mono
+    folder, preset = brand(input_root, name)
+    video = take_folder(output_root, identity) / 'video.mp4'
+    try:
+        words = speech.heard_words(decode_mono(video))
+    except Exception:   # no speech checker or no sound: the card goes 2.5 s before the end
+        words = []
+    out = Path(output_root) / 'finished' / ('%s-%s-%s.mp4' % (identity.replace('/', '-'), name, words and 'speech' or 'quiet'))
+    start = finish(video, out, folder, preset, words)
+    return dict(video=str(out), card_start=round(start, 2), words=' '.join(w['text'] for w in words))
+
+
+def register():
+    from aiohttp import web
+    import asyncio
+    import folder_paths
+    from server import PromptServer
+    server = PromptServer.instance
+    if server is None or getattr(server, '_freevideo_finish', False):
+        return
+    server._freevideo_finish = True
+
+    @server.routes.get('/freevideo/brands')
+    async def list_brands(request):
+        return web.json_response(await asyncio.to_thread(brands, folder_paths.get_input_directory()), headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/finish')
+    async def finish_route(request):
+        if request.headers.get('X-FreeVideo-Library') != '1':
+            raise web.HTTPForbidden(text='Missing header')
+        try:
+            body = await request.json()
+            result = await asyncio.to_thread(finish_take, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
+                                             body.get('id'), body.get('brand'))
+        except (ValueError, TypeError, AttributeError, KeyError) as error:
+            raise web.HTTPBadRequest(text=str(error)) from error
+        except OSError as error:
+            return web.json_response(dict(error='Could not finish the take: %s' % error), status=409)
+        return web.json_response(result, headers={'Cache-Control': 'no-store'})
