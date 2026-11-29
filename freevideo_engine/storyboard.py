@@ -30,6 +30,13 @@ def card_photos(output_root, input_root, card_ids):
             name = ((image or {}).get('media') or {}).get('file')
             if isinstance(name, str):
                 by_label.setdefault(image.get('label'), name)
+        # The outfit a cast member wears in their films (LoRA Studio's first frames) beats the card's front photo,
+        # which may show other clothes.
+        from .lora_studio.cast_loras import read_links
+        frames = (read_links(root).get(identity) or {}).get('first_frames') or {}
+        outfit = frames.get('waist') or frames.get('default')
+        if outfit:
+            by_label['front'] = outfit
         photos = []
         for label in PHOTO_LABELS:
             name = by_label.get(label)
@@ -37,8 +44,7 @@ def card_photos(output_root, input_root, card_ids):
             if source is None or not source.is_relative_to(root) or not source.is_file():
                 continue
             target = root / FOLDER / ('cast-%s-%s%s' % (identity, label, source.suffix.lower()))
-            if not target.is_file() or target.stat().st_mtime < source.stat().st_mtime:
-                shutil.copyfile(source, target)
+            shutil.copyfile(source, target)   # small files, and the card or its outfit picture may have changed
             photos.append('%s/%s' % (FOLDER, target.name))
         result[identity] = dict(name=card.get('name') or identity, photos=photos)
     return result
