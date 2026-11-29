@@ -1067,6 +1067,11 @@ export function openStudio(node, {extendFrom = null} = {}) {
     promptEditor.append(ensembleHint);
     // Recipes under an empty prompt: a starting prompt with [parts to replace] and the right shape, length and quality.
     const recipes = recipeRow(t, async recipe => {
+        if (recipe.film) {
+            const {openFilmPaste} = await import('./film_paste.js');
+            openFilmPaste(t);
+            return;
+        }
         if (recipe.ensemble) {
             const {openEnsemble} = await import('./ensemble.js');
             openEnsemble(t, {prompt: t(...recipe.prompt)});

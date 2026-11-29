@@ -478,7 +478,10 @@ export function openLibrary(t, options = {}) {
     // Ensemble shot (fork addition): several cast characters in one shot, faces held.
     const ensembleButton = button(t('Ensemble shot', '多人镜头'), () => openEnsemble(t), 'fv-library-tab');
     tip(ensembleButton, t('Ensemble shot', '多人镜头'), t('Two or more cast characters in one shot, starting on your opening picture', '多个角色同框，从开场图开始'));
-    title.replaceChildren(tabWorks, tabCast, ensembleButton);
+    // Paste a film: a story a chatbot turned into a film script, made shot by shot by the built-in director.
+    const filmButton = button(t('Paste a film', '粘贴影片剧本'), async () => (await import('./film_paste.js')).openFilmPaste(t), 'fv-library-tab');
+    tip(filmButton, t('Paste a film', '粘贴影片剧本'), t('Tell Claude or ChatGPT your story, paste its film script, and Eclipse makes every shot', '把故事告诉聊天机器人，粘贴它写的剧本，Eclipse 生成每个镜头'));
+    title.replaceChildren(tabWorks, tabCast, ensembleButton, filmButton);
     let tab = 'works', castRoom = null;
     async function showTab(next) {
         tab = next;

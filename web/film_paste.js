@@ -1,0 +1,152 @@
+// Paste a film: a story told to any chatbot (Claude, ChatGPT…) comes back as one film script in Eclipse's screenplay
+// format; pasted here it is checked, shown shot by shot, and made by the built-in director, which shoots every shot,
+// keeps the best take of each and joins the cut (freevideo_engine/agent/drama.py, productions.py).
+import { api } from '../../scripts/api.js';
+import { agentGet, agentPost } from './agent_session.js';
+import { ensureStyle } from './report_card.js';
+
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+
+// What to give the chatbot, with this computer's cast names in it, so it can name them exactly.
+export function filmInstructions(castNames = []) {
+    const cast = castNames.length
+        ? `My cast (characters with saved faces): ${castNames.join(', ')}. When one of them is in the film, add "card": "<their name exactly as written here>" to that character.`
+        : 'My cast list is empty, so describe every character fully in "look".';
+    return `You write short films for Eclipse, an AI video app. Turn my story and outline into ONE film script in the JSON format below.
+Reply with the JSON only: no comments, no explanation.
+
+{
+  "title": "Film title",
+  "aspect": "9:16",
+  "quality": "medium",
+  "style": "One line for the whole film: live-action or animated, era, place, light and colour",
+  "characters": {
+    "ava": {"name": "Ava", "look": "age, hair, face, exact clothes and colours", "voice": "warm, low", "card": "Ava"}
+  },
+  "shots": [
+    {"id": "arrival", "seconds": 8, "framing": "medium shot, waist up",
+     "action": "What happens, second by second, in plain visible terms. Use the characters' names.",
+     "camera": "One camera move, or a still camera",
+     "lines": [{"who": "ava", "line": "Welcome to Seven Sins Entertainment.", "how": "says clearly and slowly"}],
+     "sound": "What we hear besides speech"},
+    {"id": "inside", "seconds": 10, "continue": true, "framing": "medium close-up", "action": "...", "camera": "..."}
+  ]
+}
+
+Rules:
+- 3 to 15 seconds per shot, up to 40 shots. "aspect" is "9:16" (phone), "16:9" (wide) or "1:1". "quality" is "light" (quick drafts) or "medium".
+- "continue": true when a shot carries straight on from the shot before (same place and moment, no cut). Leave it out after a cut.
+- One clear action per shot. Hands: one simple, slow movement; avoid juggling, pouring, writing, typing or passing small things.
+- Describe what is there. Never write "no …" or "without …" (the video model draws what is named): write "bare wrists", not "no watch".
+- Spoken lines: short, and numbers written as words ("Seven Sins", not "7 Sins").
+- Two people in one shot: both face the camera at a slight angle to each other, so both faces are seen. Avoid "facing each other".
+- Keep each character's look identical in every shot unless the story changes it.
+- ${cast}
+
+My story and outline:
+[write your story and outline here]`;
+}
+
+// The JSON object in a pasted reply, which may sit inside a code block or come with a sentence around it.
+export function readFilm(text) {
+    const source = String(text || '');
+    const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(source);
+    const body = fenced ? fenced[1] : source;
+    const start = body.indexOf('{'), end = body.lastIndexOf('}');
+    if (start < 0 || end <= start) throw new Error('No film script found. Paste the whole reply, including the { … } part.');
+    try { return JSON.parse(body.slice(start, end + 1)); }
+    catch (error) { throw new Error('The film script is not complete JSON (' + error.message + '). Ask the chatbot to send the JSON again, complete.'); }
+}
+
+// Characters' "card": a cast name (or an ID) becomes the card's ID; an unknown name is reported, not guessed.
+export function linkCards(play, cards) {
+    const unknown = [];
+    for (const person of Object.values(play.characters || {})) {
+        if (!person || typeof person.card !== 'string' || /^c[0-9a-f]{12}$/.test(person.card)) continue;
+        const match = cards.find(card => card.name.toLowerCase() === person.card.trim().toLowerCase());
+        if (match) person.card = match.id;
+        else { unknown.push(person.card); delete person.card; }
+    }
+    return unknown;
+}
+
+const plainProblem = problem => {
+    const where = String(problem.path || '').replace(/^\/screenplay/, '').replace(/^\/shots\/(\d+)/, (_, n) => `Shot ${Number(n) + 1}`)
+        .replace(/^\/characters\//, 'Character ').replace(/\//g, ' › ');
+    return (where ? where + ': ' : '') + (problem.message || 'is not right');
+};
+
+export async function openFilmPaste(t = (en) => en) {
+    ensureStyle();
+    const dialog = el('dialog', null, 'fv-report-card');
+    dialog.style.maxWidth = '720px';
+    const cards = await agentGet(api, '/freevideo/agent/cast?kind=character&limit=200').then(r => r.json()).then(d => d.cards || []).catch(() => []);
+    const steps = el('ol'); steps.style.cssText = 'margin:0 0 10px 18px;padding:0';
+    for (const step of [t('Copy the instructions and paste them into Claude, ChatGPT or any chatbot, with your story and outline at the end.', '复制说明，粘贴到 Claude、ChatGPT 等聊天机器人，并在末尾写上故事和大纲。'),
+                        t('Paste its whole reply below and press Check.', '把它的完整回复粘贴到下面，点“检查”。'),
+                        t('Press Make the film. Eclipse shoots every shot, keeps the best take of each and joins the cut.', '点“生成影片”。Eclipse 会拍摄每个镜头，保留最好的一条并剪辑成片。')]) steps.append(el('li', step));
+    const copy = el('button', t('Copy instructions for the chatbot', '复制给聊天机器人的说明'));
+    copy.onclick = async () => {
+        const text = filmInstructions(cards.map(card => card.name));
+        try { await navigator.clipboard.writeText(text); copy.textContent = t('Copied. Paste it into the chatbot', '已复制，粘贴到聊天机器人'); }
+        catch { pasted.value = text; pasted.select(); copy.textContent = t('Copy the text below (Ctrl+C)', '复制下面的文字（Ctrl+C）'); }
+    };
+    const pasted = el('textarea'); pasted.rows = 10; pasted.style.width = '100%';
+    pasted.placeholder = t("Paste the chatbot's reply here", '把聊天机器人的回复粘贴到这里');
+    const result = el('div'), say = el('p', null, 'fv-rc-note');
+    const check = el('button', t('Check', '检查')), make = el('button', t('Make the film', '生成影片'));
+    make.disabled = true;
+    let request = null;
+    check.onclick = async () => {
+        result.replaceChildren(); make.disabled = true; request = null;
+        let play;
+        try { play = readFilm(pasted.value); } catch (error) { say.textContent = error.message; say.className = 'fv-rc-fail'; return; }
+        play = play.screenplay || play;      // the full request shape is accepted too
+        const unknown = linkCards(play, cards);
+        say.textContent = t('Checking…', '检查中…'); say.className = 'fv-rc-note';
+        const body = {screenplay: play, director: 'builtin'};
+        const response = await agentPost(api, '/freevideo/agent/drama/plan', body).catch(() => null);
+        const answer = response ? await response.json().catch(() => ({})) : {};
+        if (!response?.ok) {
+            const problems = answer.error?.details?.errors || answer.errors || answer.details || [];
+            say.textContent = t('The script needs a fix before it can be made. Ask the chatbot to correct these, or edit them here:', '剧本需要修改后才能生成。请让聊天机器人改正以下问题，或直接在这里修改：');
+            say.className = 'fv-rc-fail';
+            const list = el('ul');
+            for (const problem of (Array.isArray(problems) ? problems : []).slice(0, 12)) list.append(el('li', plainProblem(problem)));
+            if (!list.children.length) list.append(el('li', answer.error?.message || answer.message || t('Could not read the script.', '无法读取剧本。')));
+            result.append(list);
+            return;
+        }
+        const shots = answer.preview?.shots || answer.shots || [];
+        const total = (play.shots || []).reduce((sum, shot) => sum + (Number(shot.seconds) || Number(play.seconds) || 0), 0);
+        say.textContent = t('Ready: {shots} shots, about {seconds} seconds.', '可以生成：{shots} 个镜头，约 {seconds} 秒。', {shots: shots.length || play.shots.length, seconds: Math.round(total)})
+            .replace('{shots}', String(shots.length || play.shots.length)).replace('{seconds}', String(Math.round(total)));
+        say.className = 'fv-rc-pass';
+        const list = el('ol'); list.style.cssText = 'margin:6px 0 0 18px;padding:0;max-height:240px;overflow:auto';
+        (play.shots || []).forEach((shot, i) => {
+            // The cast each shot carries pictures for (the plan names them by character key).
+            const people = (shots[i]?.cast || []).map(p => play.characters?.[p.character]?.name || p.character || '').filter(Boolean).join(', ');
+            list.append(el('li', `${shot.seconds || play.seconds || ''} s${shot.continue ? ' · ' + t('continues', '接上一镜') : ''}${people ? ' · ' + people : ''} — ${String(shot.action || shot.idea || shot.prompt || '').slice(0, 140)}`));
+        });
+        result.append(list);
+        if (unknown.length) result.append(el('p', t('Not in your cast (described from the script instead): ', '不在角色库中（按剧本描述生成）：') + unknown.join(', '), 'fv-rc-note'));
+        request = body; make.disabled = false;
+    };
+    make.onclick = async () => {
+        if (!request) return;
+        make.disabled = true; say.textContent = t('Starting…', '正在开始…');
+        const response = await agentPost(api, '/freevideo/agent/drama/start', request).catch(() => null);
+        const answer = response ? await response.json().catch(() => ({})) : {};
+        if (!response?.ok) { say.textContent = answer.error?.message || answer.message || t('Could not start the film.', '没能开始影片。'); say.className = 'fv-rc-fail'; make.disabled = false; return; }
+        say.textContent = t('The film has started. Watch it in Autopilot: it shoots every shot, keeps the best take of each and joins the cut.', '影片已开始。在 AI 全自动里查看：它会拍摄每个镜头，保留最好的一条并剪辑成片。');
+        say.className = 'fv-rc-pass';
+        const watch = el('button', t('Open Autopilot', '打开 AI 全自动'));
+        watch.onclick = async () => { dialog.close(); try { await globalThis.FreeVideoShell?.go?.('autopilot'); } catch { /* Stay. */ } };
+        actions.prepend(watch);
+    };
+    const close = el('button', t('Close', '关闭')); close.onclick = () => dialog.close();
+    dialog.addEventListener('close', () => dialog.remove());
+    const actions = el('div', null, 'fv-rc-actions'); actions.append(check, make, close);
+    dialog.append(el('h2', t('Paste a film', '粘贴影片剧本')), steps, copy, pasted, say, result, actions);
+    document.body.append(dialog); dialog.showModal();
+}
