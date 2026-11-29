@@ -101,8 +101,13 @@ const plainProblem = problem => {
 
 export async function openFilmPaste(t = (en) => en) {
     ensureStyle();
-    const dialog = el('dialog', null, 'fv-report-card');
-    dialog.style.maxWidth = '720px';
+    const dialog = el('dialog', null, 'fv-report-card fv-film');
+    // The steps along the top: Script (paste) → Check → Storyboard → Shoot; each lights as it is reached.
+    const stepBar = el('ol', null, 'fv-film-steps'); stepBar.setAttribute('aria-label', t('Steps', '步骤'));
+    const stepNames = [t('Script', '剧本'), t('Check', '检查'), t('Storyboard', '分镜'), t('Shoot', '拍摄')];
+    const stepItems = stepNames.map(name => { const li = el('li', name); stepBar.append(li); return li; });
+    const reach = (now, done = now) => stepItems.forEach((li, i) => { li.dataset.state = i < done ? 'done' : i === now ? 'now' : ''; });
+    reach(0, 0);
     const cards = await agentGet(api, '/freevideo/agent/cast?kind=character&limit=200').then(r => r.json()).then(d => d.cards || []).catch(() => []);
     const steps = el('ol'); steps.style.cssText = 'margin:0 0 10px 18px;padding:0';
     for (const step of [t('Copy the instructions and paste them into Claude, ChatGPT or any chatbot, with your story and outline at the end.', '复制说明，粘贴到 Claude、ChatGPT 等聊天机器人，并在末尾写上故事和大纲。'),
@@ -118,7 +123,7 @@ export async function openFilmPaste(t = (en) => en) {
     pasted.placeholder = t("Paste the chatbot's reply here", '把聊天机器人的回复粘贴到这里');
     const result = el('div'), say = el('p', null, 'fv-rc-note');
     const check = el('button', t('Check', '检查')), make = el('button', t('Make the film now', '直接生成影片'));
-    const board = el('button', t('Storyboard first (recommended)', '先画分镜（推荐）'));
+    const board = el('button', t('Storyboard first (recommended)', '先画分镜（推荐）'), 'fv-rc-primary');
     board.title = t('A start picture for each shot (and an end picture where something changes), so the staging is right before filming', '每个镜头先画开始画面（有变化的加结尾画面），开拍前确认站位和动作');
     let request = null, planRows = [], ends = [], sets = [];
     // Both buttons run Check first when it was skipped (they used to sit disabled with no sign why).
@@ -127,6 +132,7 @@ export async function openFilmPaste(t = (en) => en) {
         if (!request) return;
         board.disabled = make.disabled = true;
         make.textContent = t('Make the film from these', '用这些画面生成影片');
+        reach(2, 2);
         await storyboard(result, request.screenplay, planRows, ends, t, {sets, onReady: film => { request = {...request, screenplay: film}; make.disabled = false; }});
     };
     check.onclick = async () => {
@@ -174,6 +180,7 @@ export async function openFilmPaste(t = (en) => en) {
             '镜头 {list} 接续上一镜，却换了景别，视频很可能会在那里切镜。请保持同样的景别，把变化写进 "camera"（例如"镜头推近到特写"）。', {list: jumps.join(', ')}).replace('{list}', jumps.join(', ')), 'fv-rc-note'));
         if (unknown.length) result.append(el('p', t('Not in your cast (described from the script instead): ', '不在角色库中（按剧本描述生成）：') + unknown.join(', '), 'fv-rc-note'));
         request = body; planRows = shots; make.disabled = false; board.disabled = false;
+        reach(2, 2);
     };
     make.onclick = async () => {
         if (!request) await check.onclick();
@@ -182,6 +189,7 @@ export async function openFilmPaste(t = (en) => en) {
         const response = await agentPost(api, '/freevideo/agent/drama/start', request).catch(() => null);
         const answer = response ? await response.json().catch(() => ({})) : {};
         if (!response?.ok) { say.textContent = answer.error?.message || answer.message || t('Could not start the film.', '没能开始影片。'); say.className = 'fv-rc-fail'; make.disabled = false; return; }
+        reach(4, 4);
         say.textContent = t('The film has started. Watch it in Autopilot: it shoots every shot, keeps the best take of each and joins the cut.', '影片已开始。在 AI 全自动里查看：它会拍摄每个镜头，保留最好的一条并剪辑成片。');
         say.className = 'fv-rc-pass';
         const watch = el('button', t('Open Autopilot', '打开 AI 全自动'));
@@ -191,6 +199,8 @@ export async function openFilmPaste(t = (en) => en) {
     const close = el('button', t('Close', '关闭')); close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove());
     const actions = el('div', null, 'fv-rc-actions'); actions.append(check, board, make, close);
-    dialog.append(el('h2', t('Paste a film', '粘贴影片剧本')), steps, copy, pasted, say, result, actions);
+    copy.className = 'fv-rc-primary';
+    pasted.addEventListener('input', () => reach(pasted.value.trim() ? 1 : 0, pasted.value.trim() ? 1 : 0), {passive: true});
+    dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), stepBar, steps, copy, pasted, say, result, actions);
     document.body.append(dialog); dialog.showModal();
 }
