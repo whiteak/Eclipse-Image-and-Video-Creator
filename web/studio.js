@@ -88,6 +88,7 @@ import { isChinese, translator } from './i18n.js';
 import { attachPromptCheck } from './prompt_check.js';
 import { nextSteps } from './next_steps.js';
 import { readablePrompt } from './prompt_text.js';
+import { recipeRow, selectFirstBlank } from './recipes.js';
 
 const cn = isChinese();
 const t = translator(cn);
@@ -1064,6 +1065,19 @@ export function openStudio(node, {extendFrom = null} = {}) {
     promptTools.append(promptHelp, promptExpand.element);
     attachPromptCheck(prompt, promptEditor, t);   // plan 6.5: what the model often gets wrong, under the prompt
     promptEditor.append(ensembleHint);
+    // Recipes under an empty prompt: a starting prompt with [parts to replace] and the right shape, length and quality.
+    const recipes = recipeRow(t, async recipe => {
+        if (recipe.ensemble) {
+            const {openEnsemble} = await import('./ensemble.js');
+            openEnsemble(t, {prompt: t(...recipe.prompt)});
+            return;
+        }
+        const result = await tryTourExample(recipe.example);
+        if (result?.ok) { syncRecipes(); selectFirstBlank(prompt); }
+    });
+    const syncRecipes = () => { recipes.hidden = Boolean(prompt.value.trim()) && !untouched(); };
+    prompt.addEventListener('input', syncRecipes);
+    promptEditor.append(recipes); syncRecipes();
     promptSection.append(enhancer.element);
     const canvas = section(t('Frame & size', '画幅与尺寸'));
     const canvasLock = el('span', null, 'fv-canvas-lock'); canvasLock.hidden = true; canvasLock.append(icon('lock'));
