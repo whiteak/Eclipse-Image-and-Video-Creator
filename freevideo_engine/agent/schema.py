@@ -184,6 +184,9 @@ def common():
 def generation_media(*, local=False, enhance=False):
     properties = {'first': nullable(media(True, local=local)), 'last': nullable(media(True, local=local)),
                   'references': nullable(array(media(enhance, local=local, early=not enhance), high=8 if enhance else 32))}
+    if not enhance:
+        properties['model'] = {'type': 'string', 'enum': ['default', 'ensemble'], 'description':
+            'ensemble: the model that holds the faces of several cast characters (references are their pictures; no LoRAs)'}
     # A video takes keyframes and references together (each keyframe becomes a still guide on its frame);
     # the prompt enhancer still describes one layout.
     rules = [] if not enhance else [{'if': {'required': ['references'], 'properties': {'references': {'type': 'array', 'minItems': 1}}},

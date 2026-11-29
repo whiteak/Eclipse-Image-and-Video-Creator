@@ -357,6 +357,15 @@ def _take_count(shot):
     return max(1, min(8, sum(t['generation'] == first for t in shot['takes'])))
 
 
+
+def _say(zh, en):
+    """The director's words in the app's language (Settings), English when it cannot be read."""
+    try:
+        from .guide import installation_language
+        return en if installation_language() == 'en' else zh
+    except Exception:  # noqa: BLE001 - the wording never stops the film
+        return zh
+
 def judge(shot_view, sheets, *, ask):
     """Score all selectable takes; invalid/missing evidence leaves a human choice.
 
@@ -366,18 +375,18 @@ def judge(shot_view, sheets, *, ask):
     """
     shot = shot_view
     if shot.get('chosen_by') == 'user' or shot.get('chosen') is not None:
-        return Decision('keep', shot['id'], '保留已选定的版本。')
+        return Decision('keep', shot['id'], _say('保留已选定的版本。', 'Keeping the chosen take.'))
     shooting = shot.get('state') in ('waiting', 'shooting')
-    uncertain = Decision('ask_user', shot['id'], '拿不准，请挑一版。')
+    uncertain = Decision('ask_user', shot['id'], _say('拿不准，请挑一版。', 'Not sure: please choose a take.'))
     finished = _selectable(shot)
     unchecked = any('qa' in t and t['qa'] is None for t in finished)
     if shooting and (not finished or any(t.get('qa') is None for t in finished)) or unchecked:
-        return Decision('wait', shot['id'], '等待这一镜的各版完成并质检。')
+        return Decision('wait', shot['id'], _say('等待这一镜的各版完成并质检。', 'Waiting for the takes of this shot and their checks.'))
     # A take that failed the picture or sound check is never chosen; a shot still shooting is judged as takes arrive.
     takes = [t for t in finished if (t.get('qa') or {}).get('ok', True)]
     if not takes:
         if shooting:
-            return Decision('wait', shot['id'], '已完成的版本没有通过质检，等待其余版本。')
+            return Decision('wait', shot['id'], _say('已完成的版本没有通过质检，等待其余版本。', 'The finished takes failed the checks; waiting for the rest.'))
         if not finished:
             return uncertain
         if _retaken(shot):
@@ -385,10 +394,10 @@ def judge(shot_view, sheets, *, ask):
             # pasted script finishes on its own; the user can still choose another take or reshoot it later.
             least = min(finished, key=lambda t: (len((t.get('qa') or {}).get('problems') or ()), t['take']))
             problems = (least.get('qa') or {}).get('problems') or ()
-            return Decision('choose', shot['id'], ('重拍后各版仍有问题，选了问题最少的一版：' + '；'.join(problems))[:120],
+            return Decision('choose', shot['id'], (_say('重拍后各版仍有问题，选了问题最少的一版：', 'Still problems after the reshoot; kept the take with the fewest: ') + _say('；', '; ').join(problems))[:120],
                             take=least['take'])
         faults = '；'.join(sorted({p for t in finished for p in t['qa']['problems']}))
-        return Decision('reshoot', shot['id'], '各版都没有通过质检。',
+        return Decision('reshoot', shot['id'], _say('各版都没有通过质检。', 'No take passed the checks.'),
                         note=('上一次的问题：' + faults)[:300], takes=_take_count(shot))
     try:
         rows = sheets['takes']
@@ -406,7 +415,7 @@ def judge(shot_view, sheets, *, ask):
                              ('take', 'score', 'reason', 'note', 'captions'))
             schema = _object(dict(ratings=dict(type='array', minItems=len(batch), maxItems=len(batch), items=rating)),
                              ('ratings',))
-            prompt = ('评价这一镜的每个版本：0–10 分，reason 用不超过30字的中文指出具体优点或问题'
+            prompt = ('评价这一镜的每个版本：0–10 分，reason 用不超过30字的' + _say('中文', '英文（English）') + '指出具体优点或问题'
                       '（多余的字、人物变形、和描述不符等）；note 给下一次生成能用的具体修正。'
                       'captions 表示有叠加字幕/文字，场景内真实招牌不算。声音由自动质检评价，这里不评价。'
                       '\n镜头描述：' + _dump({k: shot[k] for k in ('screenplay', 'characters', 'style', 'captions') if k in shot})
@@ -425,11 +434,11 @@ def judge(shot_view, sheets, *, ask):
                 row['score'] = min(row['score'], 3)
         best = max(ratings, key=lambda r: (r['score'], -r['take']))
         if best['score'] < 7 and shooting:
-            return Decision('wait', shot['id'], '已完成的版本不够好，等待其余版本。')
+            return Decision('wait', shot['id'], _say('已完成的版本不够好，等待其余版本。', 'The finished takes are not good enough; waiting for the rest.'))
         if best['score'] >= 7:
             return Decision('choose', shot['id'], best['reason'], take=best['take'])
         if _retaken(shot):
-            return Decision('choose', shot['id'], '重拍后仍不理想：' + best['reason'], take=best['take'])
+            return Decision('choose', shot['id'], _say('重拍后仍不理想：', 'Still not ideal after the reshoot: ') + best['reason'], take=best['take'])
         return Decision('reshoot', shot['id'], best['reason'], note=best['note'], takes=_take_count(shot))
     except (KeyError, TypeError, ValueError):
         return uncertain
@@ -560,7 +569,7 @@ def _with_stitch(tools, production_id, shot, sheets, decision, ask):
     if pieces is None:
         return decision, None
     parts = [dict(take=p['take'], start=p['start'], end=p['end']) for p in pieces['pieces']]
-    return replace(decision, take=parts[-1]['take'], reason=(decision.reason + '；各切镜取最好的一版拼接')[:300]), parts
+    return replace(decision, take=parts[-1]['take'], reason=(decision.reason + _say('；各切镜取最好的一版拼接', '; joined the best part of each cut'))[:300]), parts
 
 
 def run(tools, production_id, *, ask, stop, wait=25):
@@ -592,7 +601,7 @@ def run(tools, production_id, *, ask, stop, wait=25):
                     chosen = dict(snapshot)
                     # The parts of a shot are kept with its chosen take in the production.
                     tools.finish(production_id, by='builtin', ref=_ref(production_id, 'finish', snapshot))
-                    yield dict(shot=None, action='finish', reason='每镜已选定，开始接成影片。')
+                    yield dict(shot=None, action='finish', reason=_say('每镜已选定，开始接成影片。', 'Every shot is chosen; joining the film.'))
                     return
                 if action not in ('choose', 'reshoot'):
                     continue
@@ -646,12 +655,12 @@ def run(tools, production_id, *, ask, stop, wait=25):
                 conflicts += 1
                 errors, since = 0, None
                 if conflicts >= 5:
-                    yield dict(shot=None, action='error', reason='多次和已有的选择冲突，已停止：' + code)
+                    yield dict(shot=None, action='error', reason=_say('多次和已有的选择冲突，已停止：', 'Stopped: conflicts with earlier choices: ') + code)
                     return
                 continue
             errors += 1
             since = None
             if errors >= 3:
                 label = code if isinstance(code, str) and re.fullmatch(r'[a-z_]{1,80}', code) else type(error).__name__
-                yield dict(shot=None, action='error', reason='连续三次操作失败，已停止：' + label)
+                yield dict(shot=None, action='error', reason=_say('连续三次操作失败，已停止：', 'Stopped after three failed steps in a row: ') + label)
                 return

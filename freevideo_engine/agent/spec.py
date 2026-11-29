@@ -202,6 +202,8 @@ def generation_media(value):
             fail('/media/references', MESSAGES['audio_original_multiple'][0])
     if value.get('middle'):
         result['middle'] = [media_item(v, '/media/middle/%d' % i, image=True, timed=True) for i, v in enumerate(value['middle'])]
+    if value.get('model') == 'ensemble':
+        result['model'] = 'ensemble'   # the faces-held model for several cast characters (ensemble.py; no LoRAs)
     return result
 
 
@@ -381,6 +383,8 @@ def comfy_prompt(spec, node, *, prompt, assets, refine_from=''):
         inputs['upscale_factor'] = '%g' % spec['upscale_factor']
     graph = {node: {'class_type': 'FreeVideoGenerate', 'inputs': inputs,
                     '_meta': {'title': 'Eclipse · ' + (spec.get('label') or 'Agent job')}}}
+    if (spec.get('media') or {}).get('model') == 'ensemble' and not spec.get('loras'):
+        inputs['model'] = 'ensemble'
     if assets:
         graph[node + 'm'] = {'class_type': 'FreeVideoMedia', 'inputs': {'assets': json.dumps(assets)},
                              '_meta': {'title': 'Eclipse · Media'}}
