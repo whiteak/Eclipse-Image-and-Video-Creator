@@ -380,6 +380,76 @@ class TrimOpening(unittest.TestCase):
                 self.assertIs(rc.trim_opening(root, root, '2026-01-01/' + '0' * 32), late)
 
 
+class LineUpVoice(unittest.TestCase):
+    ID = '2026-01-01/' + '0' * 32
+
+    def test_shifts_from_the_original_by_the_running_total(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root, 'FreeVideo', '2026-01-01', '0' * 32)
+            folder.mkdir(parents=True)
+            (folder / 'video.mp4').write_bytes(b'old')
+            moves = []
+            def shift(source, out, seconds):
+                moves.append((Path(source).name, seconds)); Path(out).write_bytes(b'new')
+            first = dict(fps=24, faces=[], flags=[dict(check='lip_sync', frames=2, ms=83, text='late')])
+            second = dict(fps=24, faces=[], flags=[dict(check='lip_sync', frames=-1, ms=-42, text='early')])
+            with mock.patch.object(rc, 'saved', lambda o, i: first), mock.patch.object(rc, 'build', lambda o, i, t, c=(): dict(second)), \
+                    mock.patch('freevideo_engine.agent.media.shift_audio', shift):
+                out = rc.line_up_voice(root, root, self.ID)
+            self.assertEqual(out['voice_shift_ms'], -83)
+            self.assertEqual((folder / 'video.unsynced.mp4').read_bytes(), b'old')
+            self.assertEqual((folder / 'video.mp4').read_bytes(), b'new')
+            out['voice_shift_ms'] = -83
+            with mock.patch.object(rc, 'saved', lambda o, i: out), mock.patch.object(rc, 'build', lambda o, i, t, c=(): dict(fps=24, faces=[], flags=[])), \
+                    mock.patch('freevideo_engine.agent.media.shift_audio', shift):
+                again = rc.line_up_voice(root, root, self.ID)
+            self.assertEqual(moves, [('video.unsynced.mp4', -0.083), ('video.unsynced.mp4', -0.041)])
+            self.assertEqual(again['voice_shift_ms'], -41)
+            self.assertEqual((folder / 'video.unsynced.mp4').read_bytes(), b'old')
+
+    def test_nothing_to_do_without_a_sync_flag(self):
+        from unittest import mock
+        report = dict(fps=24, faces=[], flags=[dict(check='pop', frame=1, text='p')])
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(rc, 'saved', lambda o, i: report):
+            self.assertIs(rc.line_up_voice(root, root, self.ID), report)
+
+    def test_shift_audio_moves_the_sound_and_keeps_picture_and_graph(self):
+        try:
+            import av
+        except ImportError:
+            self.skipTest('PyAV is not installed')
+        from fractions import Fraction
+        from freevideo_engine.agent.media import shift_audio
+        rate = 48000
+        with tempfile.TemporaryDirectory() as folder:
+            source, out = Path(folder, 'in.mp4'), Path(folder, 'out.mp4')
+            with av.open(str(source), 'w', format='mp4', options={'movflags': 'use_metadata_tags'}) as writer:
+                writer.metadata['prompt'] = '{"1": {}}'
+                video = writer.add_stream('libx264', rate=24); video.width, video.height, video.pix_fmt = 64, 48, 'yuv420p'
+                sound = writer.add_stream('aac', rate=rate, layout='stereo')
+                for i in range(48):
+                    frame = av.VideoFrame.from_ndarray(np.full((48, 64, 3), i * 5, np.uint8), format='rgb24')
+                    writer.mux(video.encode(frame))
+                writer.mux(video.encode(None))
+                samples = np.zeros((2, 2 * rate), np.float32); samples[:, rate:rate + 2400] = .8   # a burst at 1.0 s
+                for begin in range(0, samples.shape[1], 1024):
+                    chunk = av.AudioFrame.from_ndarray(np.ascontiguousarray(samples[:, begin:begin + 1024]), format='fltp', layout='stereo')
+                    chunk.sample_rate, chunk.pts, chunk.time_base = rate, begin, Fraction(1, rate)
+                    writer.mux(sound.encode(chunk))
+                writer.mux(sound.encode(None))
+            def burst(path):
+                with av.open(str(path)) as container:
+                    resampler = av.AudioResampler(format='fltp', layout='mono', rate=rate)
+                    data = np.concatenate([c.to_ndarray()[0] for f in container.decode(audio=0) for c in resampler.resample(f)])
+                    return np.argmax(np.abs(data) > .3) / rate, container.metadata.get('prompt'), container.streams.video[0].frames
+            start, _, frames = burst(source)
+            self.assertEqual(shift_audio(source, out, -.25), -12000)
+            moved, graph, out_frames = burst(out)
+            self.assertAlmostEqual(moved, start - .25, delta=.01)
+            self.assertEqual((graph, out_frames), ('{"1": {}}', frames))
+
+
 class ExtensionGuard(unittest.TestCase):
     def test_redo_only_for_cuts_and_drift_back(self):
         from unittest import mock

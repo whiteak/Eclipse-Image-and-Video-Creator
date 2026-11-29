@@ -9,7 +9,7 @@ import random
 from pathlib import Path
 
 GENERATORS = {'FreeVideoGenerate'}
-VIDEO_NAMES = ('video.mp4', 'video.untrimmed.mp4')   # a trimmed take keeps its graph in the untrimmed copy
+VIDEO_NAMES = ('video.mp4', 'video.untrimmed.mp4', 'video.unsynced.mp4')   # a trimmed or voice-shifted take keeps its graph in its original
 
 
 def saved_graph(folder):
