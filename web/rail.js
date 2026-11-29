@@ -166,7 +166,8 @@ function makeRail({api, t, can = {}, actions = {}}) {
         if (home.parentNode !== place) place.append(home);
         root.dataset.fvRail = '';
         const view = shell()?.view?.();
-        current = homeOpen ? 'home' : VIEW_ITEM[view] || null;
+        const castOpen = place.querySelector(':scope > dialog.fv-library[open][data-tab="cast"]') || document.querySelector('dialog.fv-library[open][data-tab="cast"]');
+        current = homeOpen ? 'home' : castOpen ? 'cast' : VIEW_ITEM[view] || null;
         for (const [id, b] of buttons) { if (id === current) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
     }
     function showHome(show = true) {
@@ -206,8 +207,9 @@ function makeRail({api, t, can = {}, actions = {}}) {
     }
 
     const offView = shell()?.onView?.(() => sync()) || (() => {});
+    // A view or room opening or closing, and the library room changing shelf (Cast lights while its shelf shows).
     const observer = new MutationObserver(records => { if (records.some(r => r.target.tagName === 'DIALOG')) sync(); });
-    observer.observe(document.body, {subtree: true, attributes: true, attributeFilter: ['open']});
+    observer.observe(document.body, {subtree: true, attributes: true, attributeFilter: ['open', 'data-tab']});
     narrow.addEventListener('change', sync);
     sync();
     return {
