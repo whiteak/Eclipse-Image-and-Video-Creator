@@ -1,19 +1,26 @@
 """Shimmer check (fork addition, plan 6.6): fine detail that crawls or boils from frame to frame where the picture
-itself is still, the usual fault of an upscaled (4K) master. Pairs of neighbouring frames are compared twice a second
-on a middle crop at full size: of the fine detail in still areas, how much changed between the two frames.
+itself is still, the usual fault of an upscaled (4K) master.
+
+Twice a second a pair of neighbouring frames is compared on a middle crop: of the mid-sized detail (a band between
+two blurs, so film grain at pixel size counts little) in the still areas, how much changed between the two frames.
+The score depends on picture size and content, so an upscale is judged against its own source at the source's size:
+what the upscale added. Calibrated on 29 Nov 2026: Eclipse's 4K upscale of a take added 0.003 (median; 0.015 worst);
+detail boiling by 1 grey level added 0.12, 2 levels 0.2, 4 levels 0.35.
 """
 import numpy as np
 
-CROP = 768            # pixels, a square from the middle of the frame, at full size (shimmer is a full-size fault)
+CROP = 768            # a square from the middle of the frame
 STILL = 1.5           # grey levels: smoothed picture that moved less than this counts as still
 EVERY = .5            # seconds between measured pairs
+ADDED = .08           # an upscale adding more than this over its source shimmers
+STRONG = .2
 
 
 def pair_score(a, b):
-    """Share of fine detail (0..2) that changed between two grey frames, in the areas where the picture is still."""
+    """Share of mid-sized detail that changed between two grey frames in their still areas, or None (no still detail)."""
     from scipy.ndimage import gaussian_filter
-    la, lb = gaussian_filter(a, 3), gaussian_filter(b, 3)
-    ha, hb = a - gaussian_filter(a, 1.2), b - gaussian_filter(b, 1.2)
+    la, lb = gaussian_filter(a, 4), gaussian_filter(b, 4)
+    ha, hb = gaussian_filter(a, 1.5) - la, gaussian_filter(b, 1.5) - lb
     still = np.abs(la - lb) < STILL
     if still.mean() < .05:
         return None                                   # nothing in the crop is still: camera or subject moving
@@ -23,24 +30,47 @@ def pair_score(a, b):
     return float(np.abs(ha - hb)[still].mean() / detail)
 
 
-def measure(video):
-    """[(seconds, score)] twice a second through the video."""
+def measure(video, size=None):
+    """({seconds: score} twice a second, (width, height)); `size` scales the frames first (to compare with a source)."""
     import av
-    scores, last = [], None
+    from PIL import Image
+    scores, last = {}, None
     with av.open(str(video)) as container:
         stream = container.streams.video[0]
         fps = float(stream.average_rate or 24)
-        step = max(1, round(EVERY * fps))
+        shape = (stream.width, stream.height)
+        step = max(2, round(EVERY * fps))
         for index, frame in enumerate(container.decode(stream)):
             if index % step not in (0, 1):
                 continue
-            grey = frame.to_ndarray(format='gray').astype(np.float32)
+            image = frame.to_image().convert('L')
+            if size and image.size != tuple(size):
+                image = image.resize(tuple(size), Image.BOX)
+            grey = np.asarray(image, np.float32)
             h, w = grey.shape
-            size = min(CROP, h, w)
-            grey = grey[(h - size) // 2:(h + size) // 2, (w - size) // 2:(w + size) // 2]
+            crop = min(CROP, h, w)
+            grey = grey[(h - crop) // 2:(h + crop) // 2, (w - crop) // 2:(w + crop) // 2]
             if index % step == 1 and last is not None:
                 score = pair_score(last, grey)
                 if score is not None:
-                    scores.append((round(index / fps, 2), score))
+                    scores[round(index / fps, 1)] = score
             last = grey
-    return scores
+    return scores, shape
+
+
+def added(master, source):
+    """{seconds: what the upscale added to the source's shimmer}, both measured at the source's size."""
+    base, size = measure(source)
+    upscaled, _ = measure(master, size)
+    return {t: round(upscaled[t] - base[t], 3) for t in sorted(set(base) & set(upscaled))}
+
+
+def flags(extra):
+    """Report Card flags for seconds where an upscale shimmers."""
+    bad = [t for t, value in extra.items() if value > ADDED]
+    if not bad:
+        return []
+    worst = max(extra.values())
+    return [dict(check='shimmer', t=bad[0], passed=False,
+                 text='Shimmer: fine detail crawls in %d of %d checked moments (from %.1f s), %s. Upscale again, or keep '
+                      'the original size.' % (len(bad), len(extra), bad[0], 'strongly' if worst > STRONG else 'slightly'))]

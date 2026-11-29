@@ -422,5 +422,28 @@ class EyeLines(unittest.TestCase):
         self.assertEqual(eye_line_flags([{'Ada': .1}, {'Ben': .9}]), [])              # Ada faces the camera
         self.assertEqual(eye_line_flags([{'Ada': 1, 'Ben': -1}, {'Ben': .9}]), [])    # a two-shot, not singles
 
+
+
+class Shimmer(unittest.TestCase):
+    def test_boiling_detail_scores_higher(self):
+        from scipy.ndimage import gaussian_filter
+        from freevideo_engine.report_card.shimmer import pair_score
+        rng = np.random.default_rng(2)
+        base = gaussian_filter(rng.normal(128, 40, (200, 200)), 1).astype(np.float32)
+        def boil(amount):
+            n = rng.normal(0, 1, base.shape)
+            n = gaussian_filter(n, 1.5) - gaussian_filter(n, 4)
+            return (base + n / n.std() * amount).astype(np.float32)
+        self.assertLess(pair_score(base, base), .01)
+        self.assertGreater(pair_score(boil(4), boil(4)), pair_score(boil(1), boil(1)))
+
+    def test_flags(self):
+        from freevideo_engine.report_card.shimmer import flags
+        self.assertEqual(flags({.5: .003, 1.0: .015}), [])
+        found = flags({.5: .02, 1.0: .1, 1.5: .3})
+        self.assertEqual(len(found), 1)
+        self.assertIn('strongly', found[0]['text'])
+        self.assertIn('from 1.0 s', found[0]['text'])
+
 if __name__ == '__main__':
     unittest.main()

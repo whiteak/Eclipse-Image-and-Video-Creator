@@ -302,8 +302,21 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
             notes.append('%d face sightings were under %d px and not scored.' % (small, min_px))
     except (Unavailable, OSError, ValueError, subprocess.TimeoutExpired) as error:
         notes.append('Faces not checked: %s' % error)
+    shimmer_added = None
+    source = upscale_source(output_root, folder)
+    if source is not None:
+        # An upscale (plan 6.6): judged against its own source, at the source's size, for detail that crawls.
+        from . import shimmer
+        try:
+            shimmer_added = shimmer.added(video, source)
+            flags += shimmer.flags(shimmer_added)
+        except (OSError, ValueError) as error:
+            notes.append('Shimmer not checked: %s' % error)
     passed = all(f['passed'] is not False for f in faces) and not flags and not (cards and not faces)
     report = dict(version=1, id=identity, passed=passed, checks_passed=passed, frames=len(frames), fps=fps, faces=faces, flags=flags, notes=notes)
+    if shimmer_added:
+        report['shimmer'] = dict(added_median=round(float(sorted(shimmer_added.values())[len(shimmer_added) // 2]), 3),
+                                 added_worst=round(max(shimmer_added.values()), 3), moments=len(shimmer_added))
     (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
     return report
 
@@ -314,6 +327,19 @@ def saved(output_root, identity):
         return json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
+
+
+def upscale_source(output_root, folder):
+    """The source video of an upscaled take (comfy-request.json's upscaled_work), or None."""
+    try:
+        source = json.loads((Path(folder) / 'comfy-request.json').read_text(encoding='utf-8')).get('upscaled_work')
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not isinstance(source, str) or not source:
+        return None
+    root = Path(output_root).resolve()
+    path = (root / source).resolve()          # an absolute path stays as it is
+    return path if path.is_relative_to(root) and path.is_file() else None
 
 
 def ensemble_take(folder):
