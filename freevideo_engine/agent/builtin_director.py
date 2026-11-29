@@ -378,8 +378,15 @@ def judge(shot_view, sheets, *, ask):
     if not takes:
         if shooting:
             return Decision('wait', shot['id'], '已完成的版本没有通过质检，等待其余版本。')
-        if not finished or _retaken(shot):
+        if not finished:
             return uncertain
+        if _retaken(shot):
+            # After the one reshoot the film goes on with the take that has the fewest problems, so a film made from a
+            # pasted script finishes on its own; the user can still choose another take or reshoot it later.
+            least = min(finished, key=lambda t: (len((t.get('qa') or {}).get('problems') or ()), t['take']))
+            problems = (least.get('qa') or {}).get('problems') or ()
+            return Decision('choose', shot['id'], ('重拍后各版仍有问题，选了问题最少的一版：' + '；'.join(problems))[:120],
+                            take=least['take'])
         faults = '；'.join(sorted({p for t in finished for p in t['qa']['problems']}))
         return Decision('reshoot', shot['id'], '各版都没有通过质检。',
                         note=('上一次的问题：' + faults)[:300], takes=_take_count(shot))
