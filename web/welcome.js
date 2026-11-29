@@ -35,6 +35,15 @@ export function welcomeTiles(t, can = {}) {
     ].filter(Boolean);
 }
 
+// Home stands in for the card: the first time it opens it records the card (and this version's tour cards) as seen,
+// so neither shows over it. Resolves true that first time.
+export async function markWelcomed(api, version = null) {
+    const loaded = await readGuideRecord(api);
+    if (!loaded.ok || loaded.record?.seen.includes(WELCOME)) return false;
+    const tour = version ? unseenCards(loaded.record, {version}).map(tourKey) : [];
+    return saveGuideRecord(api, guideRecord(loaded.record, [WELCOME, ...tour]));
+}
+
 // Shown at most once: resolves true when the card was shown (the caller then skips the version tour this time).
 export async function maybeWelcome({api, t, can = {}, actions = {}, version = null}) {
     const loaded = await readGuideRecord(api);

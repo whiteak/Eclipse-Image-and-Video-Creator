@@ -1,0 +1,217 @@
+// Side menu and Home (new Eclipse look). A column of places at the left of every view (Home, Video, Pictures, Films,
+// Cast, Edit, Autopilot, Settings) and a Home page that asks what to make, shows the cast and the latest creations.
+// The menu lives inside the view dialog in front (a modal makes everything else inert) and moves with the view. Views
+// are still switched by pressing their tab, which stays in the page but is not shown while the menu is.
+// The Nodes view keeps ComfyUI's own layout: no menu there, its tabs show as before.
+import {welcomeTiles} from './welcome.js';
+import {agentGet} from './agent_session.js';
+import {savedPrompt} from './result_reuse.js';
+
+const root = document.documentElement;
+const shell = () => globalThis.FreeVideoShell;
+const el = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; };
+const ICONS = {
+    home: '<path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+    video: '<rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="M10.5 9.5v5l4.2-2.5z"/>',
+    picture: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M3.8 15.5l4.2-4 3.4 3 2.6-2.3 6.2 5.3"/><circle cx="15.5" cy="9" r="1.5"/>',
+    film: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 4.5v15M16.5 4.5v15M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4"/>',
+    cast: '<circle cx="9" cy="9" r="3.5"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="8" r="2.5"/><path d="M16 13.2c2.4.2 4.2 1.8 5 4.3"/>',
+    edit: '<path d="M4 7h16M4 12h10M4 17h13"/><circle cx="18" cy="12" r="2"/>',
+    autopilot: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
+};
+const svg = name => { const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); node.setAttribute('viewBox', '0 0 24 24'); node.setAttribute('aria-hidden', 'true'); node.innerHTML = ICONS[name]; return node; };
+// Which menu entry a view lights.
+const VIEW_ITEM = {studio: 'video', image: 'picture', editor: 'edit', autopilot: 'autopilot'};
+
+export function greeting(t, hour = new Date().getHours()) {
+    return hour < 5 ? t('Working late', '夜深了') : hour < 12 ? t('Good morning', '早上好') : hour < 18 ? t('Good afternoon', '下午好') : t('Good evening', '晚上好');
+}
+
+// The menu entries, in order; `can` leaves out what this installation cannot do.
+export function railItems(t, can = {}) {
+    return [
+        {id: 'home', name: t('Home', '首页')},
+        {id: 'video', name: t('Video', '视频'), view: 'studio'},
+        {id: 'picture', name: t('Pictures', '图片'), view: 'image'},
+        can.video !== false && {id: 'film', name: t('Films', '影片')},
+        {id: 'cast', name: t('Cast', '角色')},
+        {id: 'edit', name: t('Edit', '剪辑'), view: 'editor'},
+        can.autopilot && {id: 'autopilot', name: t('Autopilot', '全自动'), view: 'autopilot'},
+        {gap: true},
+        {id: 'settings', name: t('Settings', '设置')},
+    ].filter(Boolean);
+}
+
+// api: ComfyUI's api. actions: {video, film, cast, autopilot, tour, settings, open(row)} from Create.
+// One menu per page: a second call (Create opened again) hands it that Create's actions and returns the same menu.
+// Returns {home(show = true), sync(), setActions(actions), dispose()}.
+let installed = null;
+export function installRail(options) {
+    if (installed) { installed.setActions(options.actions || {}); return installed; }
+    installed = makeRail(options);
+    return installed;
+}
+function makeRail({api, t, can = {}, actions = {}}) {
+    if (!document.querySelector('link[data-fv-rail]')) {
+        const css = el('link'); css.rel = 'stylesheet'; css.dataset.fvRail = ''; css.href = new URL('./rail.css', import.meta.url).href; document.head.append(css);
+    }
+    const narrow = matchMedia('(max-width: 640px)');
+    const nav = el('nav', 'fv-rail'); nav.setAttribute('aria-label', 'Eclipse');
+    const mark = el('button', 'fv-rail-mark'); mark.type = 'button'; mark.setAttribute('aria-label', t('Home', '首页'));
+    nav.append(mark);
+    const buttons = new Map();
+    for (const item of railItems(t, can)) {
+        if (item.gap) { nav.append(el('span', 'fv-rail-gap')); continue; }
+        const b = el('button', 'fv-rail-item'); b.type = 'button'; b.dataset.item = item.id;
+        b.append(svg(item.id), el('span', null, item.name));
+        b.onclick = () => pick(item);
+        buttons.set(item.id, b); nav.append(b);
+    }
+    mark.onclick = () => showHome(true);
+
+    // ---------- Home ----------
+    const home = el('section', 'fv-home'); home.hidden = true; home.setAttribute('aria-label', t('Home', '首页')); home.tabIndex = -1;
+    const inner = el('div', 'fv-home-in');
+    const head = el('header', 'fv-home-head');
+    const words = el('div');
+    const hello = el('p', 'fv-home-hello');
+    words.append(hello, el('h1', null, t('What would you like to make?', '想做点什么？')));
+    const status = el('button', 'fv-home-status'); status.type = 'button'; status.hidden = true; status.setAttribute('role', 'status');
+    status.onclick = () => { showHome(false); go('studio'); };
+    head.append(words, status);
+    const tiles = el('div', 'fv-home-tiles'); tiles.setAttribute('aria-label', t('Start something', '开始创作')); tiles.setAttribute('role', 'group');
+    const TILE_ICON = {video: 'video', film: 'film', picture: 'picture', cast: 'cast', autopilot: 'autopilot'};
+    for (const tile of welcomeTiles(t, can)) {
+        const b = el('button'); b.type = 'button'; b.dataset.tile = tile.id;
+        b.append(svg(TILE_ICON[tile.id]), el('b', null, tile.name), el('span', null, tile.use));
+        b.onclick = () => run(tile.id);
+        tiles.append(b);
+    }
+    const section = (title, linkText, onLink) => {
+        const box = el('section', 'fv-home-sec'); box.hidden = true;
+        const top = el('div', 'fv-home-sechead'); top.append(el('h2', null, title));
+        if (linkText) { const link = el('button', 'fv-home-link', linkText); link.type = 'button'; link.onclick = onLink; top.append(link); }
+        box.append(top); return box;
+    };
+    const castBox = section(t('Your cast', '你的角色'), t('Manage cast', '管理角色'), () => run('cast'));
+    const castRow = el('div', 'fv-home-cast'); castBox.append(castRow);
+    const recentBox = section(t('Pick up where you left off', '继续上次的创作'), t('All creations', '全部作品'), async () => { showHome(false); (await import('./library.js')).openLibrary(t); });
+    const recentGrid = el('div', 'fv-home-recent'); recentBox.append(recentGrid);
+    const foot = el('div', 'fv-home-foot');
+    const tour = el('button', 'fv-home-link', t('Show me around', '带我看看')); tour.type = 'button'; tour.onclick = () => run('tour');
+    foot.append(tour);
+    inner.append(head, tiles, castBox, recentBox, foot); home.append(inner);
+    // Escape leaves Home for the view under it (not the view itself, which a modal's Escape would close).
+    home.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); showHome(false); } });
+    home.addEventListener('cancel', event => event.preventDefault());
+
+    async function fillCast() {
+        const cards = await agentGet(api, '/freevideo/agent/cast?kind=character&limit=12').then(r => r.ok ? r.json() : null).then(d => d?.cards || []).catch(() => []);
+        castRow.replaceChildren();
+        for (const card of cards.slice(0, 8)) {
+            const b = el('button'); b.type = 'button';
+            const face = el('i', null, (card.name || '?').trim().charAt(0).toUpperCase());
+            b.append(face, el('span', null, card.name || t('Character', '角色')));
+            b.onclick = () => run('cast');
+            castRow.append(b);
+        }
+        const add = el('button', 'fv-home-add', t('+ Add a character', '+ 添加角色')); add.type = 'button'; add.onclick = () => run('cast');
+        castRow.append(add);
+        castBox.hidden = false;
+    }
+    async function fillRecent() {
+        const {libraryPage, videoThumbnailURL, videoTimestamp} = await import('./library.js');
+        const items = await libraryPage(t, {limit: 12}).then(d => d.items || []).catch(() => []);
+        const rows = items.filter(row => row.kind !== 'image' && row.video).slice(0, 8);
+        recentGrid.replaceChildren();
+        for (const row of rows) {
+            const b = el('button'); b.type = 'button';
+            const pic = el('span', 'fv-home-pic'); const img = el('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+            img.src = videoThumbnailURL(row); img.onerror = () => { img.hidden = true; }; pic.append(img);
+            const name = el('b', null, t('Video', '视频'));
+            b.append(pic, name, el('small', null, videoTimestamp(row, t)));
+            // The work's name: the opening words of its prompt.
+            savedPrompt(api, row).then(words => {
+                const short = String(words || '').split(/[.\n]/)[0].trim();
+                if (short) { name.textContent = short.length > 60 ? short.slice(0, 58) + '…' : short; b.title = words; }
+            }).catch(() => {});
+            b.onclick = () => { showHome(false); actions.open?.(row); };
+            recentGrid.append(b);
+        }
+        recentBox.hidden = !rows.length;
+    }
+    async function fillStatus() {
+        const queue = await api.fetchApi('/queue').then(r => r.ok ? r.json() : null).catch(() => null);
+        const running = queue?.queue_running?.length || 0, waiting = queue?.queue_pending?.length || 0;
+        status.hidden = !running && !waiting;
+        status.textContent = waiting ? t('Making a video · {n} waiting', '正在生成 · {n} 个排队', {n: waiting}) : t('Making a video · see progress', '正在生成 · 查看进度');
+    }
+
+    // ---------- placing ----------
+    let homeOpen = false, current = null, disposed = false, autoShown = false;
+    function host() {
+        const view = shell()?.view?.();
+        if (!view || view === 'nodes' || narrow.matches) return null;
+        return shell()?.viewDialog?.(view) || null;
+    }
+    function sync() {
+        if (disposed) return;
+        const place = host();
+        if (!place) {
+            nav.remove(); home.remove(); delete root.dataset.fvRail;
+            return;
+        }
+        if (nav.parentNode !== place) place.append(nav);
+        if (home.parentNode !== place) place.append(home);
+        root.dataset.fvRail = '';
+        const view = shell()?.view?.();
+        current = homeOpen ? 'home' : VIEW_ITEM[view] || null;
+        for (const [id, b] of buttons) { if (id === current) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+    }
+    function showHome(show = true) {
+        homeOpen = Boolean(show) && Boolean(host());
+        home.hidden = !homeOpen;
+        if (homeOpen) {
+            hello.textContent = greeting(t);
+            void fillStatus(); void fillCast(); void fillRecent();
+            requestAnimationFrame(() => home.focus({preventScroll: true}));
+        }
+        sync();
+        return homeOpen;
+    }
+    async function go(view) {
+        if (shell()?.view?.() === view) return;
+        try { await shell()?.go?.(view); } catch (error) { console.warn('Eclipse menu:', error); }
+    }
+    async function run(id) {
+        showHome(false);
+        if (id === 'picture') return go('image');
+        if (['video', 'film', 'cast', 'tour'].includes(id)) await go('studio');
+        await actions[id]?.();
+    }
+    function pick(item) {
+        if (item.id === 'home') return showHome(!homeOpen || current !== 'home');
+        showHome(false);
+        if (item.view) {
+            if (item.id === 'video') return go('studio').then(() => actions.videoView?.());
+            return go(item.view);
+        }
+        return run(item.id);
+    }
+
+    const offView = shell()?.onView?.(() => sync()) || (() => {});
+    const observer = new MutationObserver(records => { if (records.some(r => r.target.tagName === 'DIALOG')) sync(); });
+    observer.observe(document.body, {subtree: true, attributes: true, attributeFilter: ['open']});
+    narrow.addEventListener('change', sync);
+    sync();
+    return {
+        home: showHome, sync,
+        // Whether the menu is showing (not in Nodes, not on a phone-sized window).
+        shown: () => Boolean(host()),
+        // Home by itself, once per page load: true when it opened now.
+        autoHome() { if (autoShown) return false; autoShown = true; return showHome(true); },
+        setActions(next) { actions = next; },
+        dispose() { installed = null; disposed = true; offView(); observer.disconnect(); narrow.removeEventListener('change', sync); nav.remove(); home.remove(); delete root.dataset.fvRail; },
+    };
+}

@@ -3931,25 +3931,38 @@ export function openStudio(node, {extendFrom = null} = {}) {
     cleanup.push(() => firstStart.dispose());
     const tourContext = {dialog, api, cn, onError: error => tourFault('', error), onTry: tryTourExample, onStartClip: tryStartClip, canTry: canTryTour, isBusy: () => busy || queued || capturing};
     cleanup.push(registerTourWorkspace(tourContext));
-    // The first time: Welcome asks what to make and goes there (welcome.js); it stands in for the version tour.
-    const welcomeFirst = async () => {
-        const {maybeWelcome} = await import('./welcome.js');
+    // The side menu and Home (rail.js) go in as Create opens, with Create's ways to start something. Home opens once per
+    // page load, a moment after Create (not over another dialog or a job starting); its first time also stands in for the
+    // version tour. Where the menu cannot show (an older page, a phone-sized window) the welcome card does that instead.
+    const startPoints = (async () => {
+        const {maybeWelcome, markWelcomed} = await import('./welcome.js');
         const version = await api.fetchApi('/freevideo/updates?client=1').then(r => r.ok ? r.json() : null).then(d => d?.current_release?.product_version || null).catch(() => null);
         const autopilotTab = document.querySelector('.fv-view-switch [data-view="autopilot"]');
         const video = await videoModelState((path, options) => api.fetchApi(path, options)).then(v => v?.installed !== false, () => true);
-        return maybeWelcome({api, t, version, can: {video, autopilot: Boolean(autopilotTab && !autopilotTab.hidden)}, actions: {
+        const can = {video, autopilot: Boolean(autopilotTab && !autopilotTab.hidden)};
+        const actions = {
             video: () => { firstStart?.dismiss(); prompt.focus(); recipes.scrollIntoView({block: 'nearest', behavior: 'smooth'}); },
             film: async () => (await import('./film_paste.js')).openFilmPaste(t),
             picture: () => globalThis.FreeVideoShell?.go?.('image').catch(() => {}),
             cast: () => { mediaDetails.open = true; const add = dialog.querySelector('.fv-cast-add'); add?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); add?.click(); },
             autopilot: toAutopilot,
             tour: async () => (await import('./first_run_guide.js')).showGuide(),
-        }}).catch(() => false);
+            settings: () => { const entry = globalThis.FreeVideoShell?.viewDialog?.()?.querySelector('.fv-settings-entry') || dialog.querySelector('.fv-settings-entry'); entry?.click(); },
+            open: async row => (await import('./library.js')).openLibrary(t, {selectedWork: row.id || row.video}),
+        };
+        let rail = null;
+        try { rail = (await import('./rail.js')).installRail({api, t, can, actions}); } catch (error) { console.warn('Eclipse menu:', error); }
+        return {rail, version, can, actions, maybeWelcome, markWelcomed};
+    })();
+    const welcomeFirst = async () => {
+        const {rail, version, can, actions, maybeWelcome, markWelcomed} = await startPoints;
+        if (rail?.shown()) return rail.autoHome() ? markWelcomed(api, version) : false;
+        return maybeWelcome({api, t, version, can, actions}).catch(() => false);
     };
     const tourTimer = setTimeout(async () => {
         const state = await firstStart.ready;
         if (closed || tourContext.isBusy() || document.querySelector('dialog[open]:not(.fv-studio)')) return;
-        if (await welcomeFirst()) return;
+        if (await welcomeFirst().catch(() => false)) return;
         if (!state?.firstRun) offerVersionTour(tourContext);
     }, 1400);
     cleanup.push(() => clearTimeout(tourTimer));
