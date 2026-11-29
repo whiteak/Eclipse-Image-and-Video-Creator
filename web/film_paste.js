@@ -40,6 +40,8 @@ Rules:
 - Start every "action" with where everyone is at the first frame (inside or outside, which side, how far apart), then ONE motion.
   Never ask for two states at once ("opens the door" and "stands in the doorway"): split them into two shots, or start
   with the door already open. Opening doors, sitting down and getting into cars are hard: give them their own shot.
+- Keep hands off handles, knobs, buttons and other small parts (the model grabs the wrong one): start with doors
+  already open, or frame the shot so the hand on the handle is out of view.
 - One clear action per shot. Hands: one simple, slow movement; avoid juggling, pouring, writing, typing or passing small things.
 - Describe what is there. Never write "no …" or "without …" (the video model draws what is named): write "bare wrists", not "no watch".
 - Spoken lines: short, and numbers written as words ("Seven Sins", not "7 Sins").
