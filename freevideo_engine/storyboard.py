@@ -10,7 +10,9 @@ import json
 import shutil
 from pathlib import Path
 
-PHOTO_LABELS = ('face', 'front', 'other')     # the card photos given to the picture model, in this order
+# Face photos only: a full photo brings its own background and clothes into the picture (the door shot was drawn in
+# the photo's hallway), so the set comes from the script and the clothes from the character's "look" text.
+PHOTO_LABELS = ('face', 'other')
 FOLDER = 'freevideo-image'                    # where the picture model may read references from
 KEPT = 'freevideo/storyboard'                 # approved pictures, read by the film
 
@@ -30,13 +32,6 @@ def card_photos(output_root, input_root, card_ids):
             name = ((image or {}).get('media') or {}).get('file')
             if isinstance(name, str):
                 by_label.setdefault(image.get('label'), name)
-        # The outfit a cast member wears in their films (LoRA Studio's first frames) beats the card's front photo,
-        # which may show other clothes.
-        from .lora_studio.cast_loras import read_links
-        frames = (read_links(root).get(identity) or {}).get('first_frames') or {}
-        outfit = frames.get('waist') or frames.get('default')
-        if outfit:
-            by_label['front'] = outfit
         photos = []
         for label in PHOTO_LABELS:
             name = by_label.get(label)
