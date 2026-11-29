@@ -49,7 +49,12 @@ def card_photos(output_root, input_root, card_ids):
             target = root / FOLDER / ('cast-%s-front%s' % (identity, source.suffix.lower()))
             shutil.copyfile(source, target)
             front = '%s/%s' % (FOLDER, target.name)
-        result[identity] = dict(name=card.get('name') or identity, photos=photos, front=front)
+        # A card with a LoRA Studio recipe starts its own shots from its approved still (see lora_studio.cast_loras).
+        from .lora_studio.cast_loras import read_links
+        frames = (read_links(root).get(identity) or {}).get('first_frames') or {}
+        still = frames.get('waist') or frames.get('default') if isinstance(frames, dict) else None
+        result[identity] = dict(name=card.get('name') or identity, photos=photos, front=front,
+                                still=still if isinstance(still, str) and (root / still).is_file() else None)
     return result
 
 

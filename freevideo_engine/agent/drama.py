@@ -578,9 +578,14 @@ def cast_references(play, shot, cards, *, continues=False):
         chosen.append((key, card, images, voice))
     chosen.sort(key=lambda row: keys.index(row[0]))
     subjects, clips, picture = [], [], offset
+    # One carded person: their pictures name the card, so the LoRA and recipe linked to it in LoRA Studio join the take
+    # (LoRA, trigger, wardrobe line, opening still). Films never got them before (29 Nov 2026), and that recipe held
+    # faces at 0.75-0.88 where the same shots without it drifted to about 0.6. Two or more people use no LoRA (one drags
+    # the other's face; the ensemble model holds both).
+    solo = len(chosen) == 1 and not continues
     for key, card, images, voice in chosen:
         result['cards'][card['id']] = card['revision']
-        result['references'].extend(dict(item) for item in images)
+        result['references'].extend(dict(item, cast=dict(id=card['id'])) if solo else dict(item) for item in images)
         if voice:
             clips.append(dict(card['voice']['clip']))
             result['clip_seconds'].append(card['voice'].get('end', 15.) - card['voice'].get('start', 0.))

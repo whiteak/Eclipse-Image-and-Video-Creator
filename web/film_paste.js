@@ -58,7 +58,11 @@ Rules:
 - One clear action per shot. Hands: one simple, slow movement; avoid juggling, pouring, writing, typing or passing small things.
 - Describe what is there. Never write "no …" or "without …" (the video model draws what is named): write "bare wrists", not "no watch".
 - Spoken lines: short, and numbers written as words ("Seven Sins", not "7 Sins").
-- Two people in one shot: both face the camera at a slight angle to each other, so both faces are seen. Avoid "facing each other".
+- Prefer ONE character per shot and cut between them (her walk-in, his reaction, her line): a character on my cast list
+  alone in a shot gets their own trained look and holds their face best. Put two people together only when the story
+  needs them in one frame, waist-up, both facing the camera at a slight angle so both faces are seen. Avoid "facing each other".
+- Keep the camera almost static or moving slowly; one small, natural action per shot.
+- A spoken line: "how": "says clearly and slowly", then the words in "line".
 - Keep each character's look identical in every shot unless the story changes it.
 - ${cast}
 

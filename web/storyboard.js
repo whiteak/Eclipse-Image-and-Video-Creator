@@ -85,6 +85,17 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     const present = kind === 'start' && named.length ? named : people;
                     const photos = photosFor(present), faces = present.flatMap(key => photos[key]);
                     const carded = present.filter(key => typeof play.characters?.[key]?.card === 'string');
+                    // One person with a LoRA Studio recipe: the shot starts from their own approved still, with their LoRA
+                    // (the method that held faces at 0.75-0.88 on 29 Nov 2026); no picture is drawn.
+                    const still = kind === 'start' && !ends[i] && people.length === 1 && carded.length === 1
+                        ? castPhotos[play.characters[carded[0]].card]?.still : null;
+                    if (still) {
+                        frames[i] = {own: true};
+                        img.src = api.apiURL('/view?' + new URLSearchParams({filename: still.split('/').pop(), subfolder: still.split('/').slice(0, -1).join('/'), type: 'input'}));
+                        say.textContent = t(`Starts from ${play.characters[carded[0]].name || carded[0]}'s own approved still.`, `从${play.characters[carded[0]].name || carded[0]}自己的定妆照开始。`);
+                        check();
+                        return;
+                    }
                     if (setText && present.length && carded.length === present.length) {
                         // Composite: the set drawn empty (from the words box), then the cast placed from their photos.
                         if (kind === 'end' && !frames[i]?.start) throw new Error(t('Draw the start picture first.', '请先画开始画面。'));
@@ -157,7 +168,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
         board.append(cell);
     });
     const check = () => {
-        const wanted = (play.shots || []).map((shot, i) => shot.continue ? true : Boolean(frames[i]?.start) && (!ends[i] || Boolean(frames[i]?.end)));
+        const wanted = (play.shots || []).map((shot, i) => shot.continue || frames[i]?.own ? true : Boolean(frames[i]?.start) && (!ends[i] || Boolean(frames[i]?.end)));
         if (wanted.every(Boolean)) onReady(filmWith());
     };
     // The film: each shot starts (and ends) on its approved pictures; shots with two or more cast members get three

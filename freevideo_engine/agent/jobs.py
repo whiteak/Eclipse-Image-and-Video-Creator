@@ -1945,7 +1945,7 @@ class Jobs:
                                            role='middle', seconds=item['at']))
                     for i, item in enumerate(spec['media'].get('references', []), 1):
                         asset = dict(file=self.media_file(row, item, 'reference-%02d' % i, target=target), role='reference')
-                        for key in ('early_steps', 'voice_only', 'use', 'range'):
+                        for key in ('early_steps', 'voice_only', 'use', 'range', 'cast'):
                             if key in item:
                                 asset[key] = item[key]
                         assets.append(asset)
