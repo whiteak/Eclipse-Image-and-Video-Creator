@@ -106,7 +106,7 @@
   background:var(--fv-ctl-bg);color:var(--fv-fg);font:inherit;font-size:var(--fv-fs-2,13px);font-weight:500;cursor:pointer;transition:background-color var(--fv-dur-1,160ms) var(--fv-ease-out,ease-out),scale var(--fv-dur-press,100ms)}
 :root:root .fv-whatsnew .fv-whatsnew-foot button:hover{background:var(--fv-ctl-hover)}
 :root:root .fv-whatsnew .fv-whatsnew-foot button:active{scale:.98}
-:root:root .fv-whatsnew .fv-whatsnew-foot :is(.fv-whatsnew-next,.fv-whatsnew-open){background:var(--fv-accent-fill);color:var(--fv-on-fill,#fff);font-weight:600}
+:root:root .fv-whatsnew .fv-whatsnew-foot :is(.fv-whatsnew-next,.fv-whatsnew-open){background:var(--fv-accent-fill);color:var(--fv-on-accent);font-weight:600}
 :root:root .fv-whatsnew .fv-whatsnew-foot :is(.fv-whatsnew-next,.fv-whatsnew-open):hover{background:var(--fv-accent-fill-hover,var(--fv-accent-fill))}
 :root:root .fv-whatsnew .fv-whatsnew-close{background:transparent}
 

@@ -23,8 +23,8 @@ dialog.fv-set [hidden]{display:none!important}
 @keyframes st-room-in{from{opacity:0}}
 /* The ambient light every view has behind its panels. */
 dialog.fv-set::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
-  background:radial-gradient(60% 50% at 50% 0%,rgb(27 148 252 / .07),transparent 70%),radial-gradient(40% 40% at 85% 100%,rgb(155 140 255 / .05),transparent 70%)}
-:root[data-theme=light] dialog.fv-set::after{background:radial-gradient(60% 50% at 50% 0%,rgb(27 148 252 / .06),transparent 70%)}
+  background:radial-gradient(60% 50% at 50% 0%,rgb(242 181 68 / .06),transparent 70%),radial-gradient(40% 40% at 85% 100%,rgb(155 140 255 / .05),transparent 70%)}
+:root[data-theme=light] dialog.fv-set::after{background:radial-gradient(60% 50% at 50% 0%,rgb(242 181 68 / .06),transparent 70%)}
 dialog.fv-set>.fv-header{position:absolute;top:0;left:0;right:0;z-index:var(--fv-z-bar)}
 dialog.fv-set .fv-copyable,dialog.fv-set input,dialog.fv-set textarea{-webkit-user-select:text;user-select:text}
 dialog.fv-set button{font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -157,8 +157,8 @@ dialog.fv-set .st-btn:not(:disabled):hover{background:var(--fv-ctl-hover);color:
 dialog.fv-set .st-btn:not(:disabled):active{background:var(--fv-ctl-press);scale:var(--fv-press-scale)}
 dialog.fv-set .st-btn.is-fill{background:var(--fv-ctl-bg);color:var(--fv-fg)}
 dialog.fv-set .st-btn.is-fill:not(:disabled):hover{background:var(--fv-ctl-hover)}
-dialog.fv-set .st-btn.is-primary{background:var(--fv-accent-fill);color:var(--fv-on-fill);box-shadow:inset 0 1px 0 rgb(255 255 255 / .2),0 6px 16px -6px rgb(13 109 204 / .55)}
-dialog.fv-set .st-btn.is-primary:not(:disabled):hover{background:var(--fv-accent-fill-hover);color:var(--fv-on-fill)}
+dialog.fv-set .st-btn.is-primary{background:var(--fv-accent-fill);color:var(--fv-on-accent);box-shadow:inset 0 1px 0 rgb(255 255 255 / .2),0 6px 16px -6px rgb(242 181 68 / .55)}
+dialog.fv-set .st-btn.is-primary:not(:disabled):hover{background:var(--fv-accent-fill-hover);color:var(--fv-on-accent)}
 dialog.fv-set .st-btn.is-quiet{background:none}
 dialog.fv-set .st-btn.is-icon{width:var(--fv-ctl);padding:0}
 dialog.fv-set .st-btn.is-sm{height:var(--fv-ctl-s);padding:0 var(--fv-sp-8);font-size:var(--fv-fs-1)}
@@ -384,7 +384,7 @@ dialog.fv-set .fv-update-notice.st-update>span{flex:1;min-width:200px;font-weigh
 dialog.fv-set .fv-update-notice.st-update :is(button,a){display:inline-flex;align-items:center;height:var(--fv-ctl);min-height:0;padding:0 var(--fv-sp-12);border-radius:var(--fv-rad-ctl);background:var(--fv-ctl-bg);box-shadow:none;
   color:var(--fv-fg);font:inherit;font-size:var(--fv-fs-2);font-weight:var(--fv-fw-2);text-decoration:none;opacity:1}
 dialog.fv-set .fv-update-notice.st-update :is(button,a):hover{background:var(--fv-ctl-hover)}
-dialog.fv-set .fv-update-notice.st-update .fv-update-apply{background:var(--fv-accent-fill);color:var(--fv-on-fill)}
+dialog.fv-set .fv-update-notice.st-update .fv-update-apply{background:var(--fv-accent-fill);color:var(--fv-on-accent)}
 dialog.fv-set .st-notes{padding:var(--fv-sp-8) var(--fv-sp-16) var(--fv-sp-16);-webkit-user-select:text;user-select:text}
 dialog.fv-set .st-notes section{position:relative;padding:var(--fv-sp-12) 0 var(--fv-sp-4) var(--fv-sp-24)}
 dialog.fv-set .st-notes section::before{content:"";position:absolute;left:4px;top:20px;width:8px;height:8px;border-radius:var(--fv-r-pill);background:var(--fv-ok)}

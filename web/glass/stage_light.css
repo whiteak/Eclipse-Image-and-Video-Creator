@@ -18,8 +18,8 @@
 @property --fv-amb-1{syntax:'<color>';inherits:true;initial-value:transparent}
 @property --fv-amb-2{syntax:'<color>';inherits:true;initial-value:transparent}
 @property --fv-amb-3{syntax:'<color>';inherits:true;initial-value:transparent}
-:root{--fv-light-op:.92;transition:--fv-amb-1 .6s cubic-bezier(.4,0,.2,1),--fv-amb-2 .6s cubic-bezier(.4,0,.2,1),--fv-amb-3 .6s cubic-bezier(.4,0,.2,1)}
-:root[data-theme=light]{--fv-light-op:.9}
+:root{--fv-light-op:.34;transition:--fv-amb-1 .6s cubic-bezier(.4,0,.2,1),--fv-amb-2 .6s cubic-bezier(.4,0,.2,1),--fv-amb-3 .6s cubic-bezier(.4,0,.2,1)}
+:root[data-theme=light]{--fv-light-op:.4}
 :root{--fv-light-paint:
     radial-gradient(75% 85% at 10% 10%,var(--fv-amb-1),transparent 78%),
     radial-gradient(70% 80% at 92% 25%,var(--fv-amb-2),transparent 78%),

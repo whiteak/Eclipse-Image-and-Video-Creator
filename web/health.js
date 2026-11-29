@@ -655,7 +655,7 @@ function show(problems, asked = false) {
             const link = document.createElement('a');
             link.textContent = 'GitHub issue'; link.href = 'https://github.com/FlashML-org/FreeVideo/issues';
             link.target = '_blank'; link.rel = 'noopener noreferrer';
-            Object.assign(link.style, {color: '#6db8fa', textDecoration: 'underline', font: 'inherit'});
+            Object.assign(link.style, {color: '#f2b544', textDecoration: 'underline', font: 'inherit'});
             advice.append(link);
         }
         advice.append(document.createTextNode(text));
@@ -666,7 +666,7 @@ function show(problems, asked = false) {
     const action = (label, run, primary = false) => {
         const button = document.createElement('button'); button.type = 'button'; button.textContent = label; button.onclick = run;
         Object.assign(button.style, {height: '32px', padding: '0 14px', borderRadius: '8px', cursor: 'pointer', font: 'inherit',
-            border: primary ? '0' : '1px solid #2a3443', background: primary ? '#6db8fa' : '#212a37', color: primary ? '#0d1520' : '#e7edf7',
+            border: primary ? '0' : '1px solid #2a2a35', background: primary ? '#f2b544' : '#1e1e28', color: primary ? '#1a1204' : '#f4f1ea',
             fontWeight: primary ? '600' : '400'});
         actions.append(button); return button;
     };

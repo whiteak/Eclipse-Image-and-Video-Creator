@@ -68,7 +68,7 @@ dialog.fv-book svg.fv-book-i.is-solid{fill:currentColor;stroke:none}
 .fv-book .fv-book-btn:active:not(:disabled),.fv-follow .fv-book-btn:active:not(:disabled){scale:.98}
 .fv-book .fv-book-btn[data-kind=fill],.fv-follow .fv-book-btn[data-kind=fill]{background:var(--fv-ctl-bg)}
 .fv-book .fv-book-btn[data-kind=fill]:hover:not(:disabled),.fv-follow .fv-book-btn[data-kind=fill]:hover:not(:disabled){background:var(--fv-ctl-hover)}
-.fv-book .fv-book-btn[data-kind=primary],.fv-follow .fv-book-btn[data-kind=primary]{background:var(--fv-accent-fill);color:var(--fv-on-fill,#fff);font-weight:var(--fv-fw-3,600)}
+.fv-book .fv-book-btn[data-kind=primary],.fv-follow .fv-book-btn[data-kind=primary]{background:var(--fv-accent-fill);color:var(--fv-on-accent);font-weight:var(--fv-fw-3,600)}
 .fv-book .fv-book-btn[data-kind=primary]:hover:not(:disabled),.fv-follow .fv-book-btn[data-kind=primary]:hover:not(:disabled){background:var(--fv-accent-fill);filter:brightness(1.08)}
 .fv-book .fv-book-acts .fv-book-btn{height:var(--fv-ctl-l,40px);padding:0 var(--fv-sp-16,16px)}
 /* A page */
@@ -214,7 +214,7 @@ dialog.fv-book svg.fv-book-i.is-solid{fill:currentColor;stroke:none}
 .fv-follow li.is-done .fv-follow-n{background:var(--fv-ok-soft);box-shadow:none;color:var(--fv-ok)}
 .fv-follow li.is-done .fv-follow-n svg{width:12px;height:12px}
 .fv-follow li.is-cur{background:var(--fv-accent-soft);color:var(--fv-fg)}
-.fv-follow li.is-cur .fv-follow-n{background:var(--fv-accent-fill);box-shadow:none;color:#fff}
+.fv-follow li.is-cur .fv-follow-n{background:var(--fv-accent-fill);box-shadow:none;color:var(--fv-on-accent)}
 .fv-follow .fv-follow-go{align-self:center;height:24px;padding:0 var(--fv-sp-8,8px);border-radius:var(--fv-rad-sm,8px);font-size:var(--fv-fs-1,12px);font-weight:var(--fv-fw-2,500);color:var(--fv-accent-ink);white-space:nowrap}
 .fv-follow .fv-follow-go:hover{background:var(--fv-accent-soft)}
 .fv-follow .fv-follow-f{display:flex;align-items:center;gap:var(--fv-sp-8,8px);padding:var(--fv-sp-8,8px) var(--fv-sp-8,8px) var(--fv-sp-12,12px) var(--fv-sp-16,16px)}

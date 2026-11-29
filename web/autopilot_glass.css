@@ -11,7 +11,7 @@
   --ap-fg:var(--fv-fg,#f3f5f8);--ap-fg2:var(--fv-fg2,#c3c9d3);--ap-fg3:var(--fv-fg3,#a3abb8);
   --ap-line:var(--fv-line,rgb(255 255 255 / .08));--ap-line2:var(--fv-line2,rgb(255 255 255 / .14));
   --ap-ctl:var(--fv-ctl-bg,rgb(255 255 255 / .06));--ap-ctl-h:var(--fv-ctl-hover,rgb(255 255 255 / .11));
-  --ap-accent:var(--fv-accent-ink,#66b6ff);--ap-fill:var(--fv-accent-fill,#0d6dcc);--ap-fill-h:var(--fv-accent-fill-hover,#0f78de);--ap-on-fill:var(--fv-on-fill,#fff);
+  --ap-accent:var(--fv-accent-ink,#66b6ff);--ap-fill:var(--fv-accent-fill,#0d6dcc);--ap-fill-h:var(--fv-accent-fill-hover,#0f78de);--ap-on-fill:var(--fv-on-accent,#fff);
   --ap-soft:var(--fv-accent-soft,rgb(27 148 252 / .16));--ap-warn:var(--fv-warn,#ff8f80);--ap-warn-soft:var(--fv-warn-soft,rgb(255 110 100 / .14));
   --ap-ok:var(--fv-ok,#4cd59a);--ap-ok-soft:var(--fv-ok-soft,rgb(76 213 154 / .14));
   --ap-tint:var(--fv-tint,20 23 30);--ap-a1:var(--fv-a1,.54);--ap-a2:var(--fv-a2,.66);--ap-a3:var(--fv-a3,.8);
@@ -20,8 +20,8 @@
   --ap-sh2:var(--fv-sh2,0 1px 2px rgb(0 0 0 / .3),0 22px 54px -10px rgb(0 0 0 / .55));
   --ap-sh3:var(--fv-sh3,0 2px 6px rgb(0 0 0 / .32),0 32px 80px -12px rgb(0 0 0 / .62));
   --ap-solid1:var(--fv-solid1,24 27 34);--ap-solid2:var(--fv-solid2,29 32 40);--ap-solid3:var(--fv-solid3,35 39 48);
-  --ap-card:17 20 26;--ap-me:rgb(13 109 204 / .22);
-  --ap-wash:radial-gradient(70% 60% at 18% 0%,rgb(27 148 252 / .1),transparent 70%),radial-gradient(60% 60% at 100% 100%,rgb(120 90 220 / .07),transparent 70%);
+  --ap-card:17 20 26;--ap-me:rgb(242 181 68 / .22);
+  --ap-wash:radial-gradient(70% 60% at 18% 0%,rgb(242 181 68 / .07),transparent 70%),radial-gradient(60% 60% at 100% 100%,rgb(120 90 220 / .07),transparent 70%);
   --ap-out:var(--fv-ease-out,cubic-bezier(.2,.8,.2,1));--ap-t1:var(--fv-dur-1,160ms);--ap-t2:var(--fv-dur-2,200ms);
   --ap-rail:var(--fv-panel-w,320px);--ap-col:var(--ap-rail);--ap-gap:12px;--ap-max:720px;
   /* The older tokens the conversation's sheet uses, pointed at the same palette. */
@@ -32,8 +32,8 @@
 }
 :root[data-theme=light] .fv-autopilot{
   --ap-ok:var(--fv-ok,#086b3f);--ap-ok-soft:var(--fv-ok-soft,rgb(8 107 63 / .1));--ap-fill-h:var(--fv-accent-fill-hover,#0b62b8);
-  --ap-card:255 255 255;--ap-me:rgb(13 109 204 / .1);
-  --ap-wash:radial-gradient(70% 60% at 18% 0%,rgb(27 148 252 / .09),transparent 70%),radial-gradient(60% 60% at 100% 100%,rgb(150 110 230 / .07),transparent 70%);
+  --ap-card:255 255 255;--ap-me:rgb(242 181 68 / .1);
+  --ap-wash:radial-gradient(70% 60% at 18% 0%,rgb(242 181 68 / .07),transparent 70%),radial-gradient(60% 60% at 100% 100%,rgb(150 110 230 / .07),transparent 70%);
   color-scheme:light;
 }
 
@@ -369,7 +369,7 @@ dialog.fv-studio.fv-autopilot:not([open]){display:none!important}
 .fv-studio.fv-autopilot :is(.fv-chat-whitebox,.fv-chat-scenes,.fv-chat-attach):hover:not(:disabled){background:var(--ap-ctl-h);color:var(--ap-fg)}
 .fv-studio.fv-autopilot .fv-chat-whitebox[aria-pressed=true]{background:var(--ap-soft);color:var(--ap-accent)}
 .fv-autopilot :is(.fv-chat-whitebox,.fv-chat-scenes,.fv-chat-attach) svg{width:16px;height:16px}
-.fv-studio.fv-autopilot .fv-chat-send{width:var(--fv-ctl-l,40px);height:var(--fv-ctl-l,40px);border-radius:var(--fv-r-sm);background:var(--ap-fill);color:var(--ap-on-fill);box-shadow:inset 0 1px 0 rgb(255 255 255 / .22),0 6px 16px -6px rgb(15 116 214 / .6)}
+.fv-studio.fv-autopilot .fv-chat-send{width:var(--fv-ctl-l,40px);height:var(--fv-ctl-l,40px);border-radius:var(--fv-r-sm);background:var(--ap-fill);color:var(--ap-on-fill);box-shadow:inset 0 1px 0 rgb(255 255 255 / .22),0 6px 16px -6px rgb(242 181 68 / .6)}
 .fv-studio.fv-autopilot .fv-chat-send:hover:not(:disabled){background:var(--ap-fill-h)}
 .fv-studio.fv-autopilot .fv-chat-send:disabled{background:var(--ap-ctl);color:var(--ap-fg3);box-shadow:none}
 .fv-studio.fv-autopilot .fv-chat-send:active:not(:disabled){transform:scale(.97);transition-duration:60ms}
@@ -451,7 +451,7 @@ dialog.fv-studio.fv-autopilot:not([open]){display:none!important}
 .fv-autopilot .fv-agent-connect-body>.fv-muted{margin-top:calc(-1 * var(--fv-sp-12,12px));font-size:var(--fv-fs-2,13px);color:var(--ap-fg3)}
 .fv-autopilot .fv-agent-connect-icon{background:var(--ap-soft);color:var(--ap-accent);border-radius:var(--fv-rad-ctl,12px)}
 .fv-studio.fv-autopilot .fv-agent-connect-actions button{min-height:var(--fv-ctl-l,40px);padding:0 var(--fv-sp-20,20px);border:0;border-radius:var(--fv-r-sm);font-size:var(--fv-fs-2,13px)}
-.fv-studio.fv-autopilot .fv-agent-connect-actions button.fv-primary{background:var(--ap-fill);color:var(--ap-on-fill);box-shadow:inset 0 1px 0 rgb(255 255 255 / .22),0 6px 16px -6px rgb(15 116 214 / .6)}
+.fv-studio.fv-autopilot .fv-agent-connect-actions button.fv-primary{background:var(--ap-fill);color:var(--ap-on-fill);box-shadow:inset 0 1px 0 rgb(255 255 255 / .22),0 6px 16px -6px rgb(242 181 68 / .6)}
 .fv-autopilot .fv-agent-connect-hint{font-size:var(--fv-fs-2,13px);color:var(--ap-fg3)}
 .fv-autopilot .fv-agent-connect-status{font-size:var(--fv-fs-2,13px);color:var(--ap-fg3)}
 
