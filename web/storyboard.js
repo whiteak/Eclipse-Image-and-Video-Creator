@@ -24,12 +24,13 @@ async function picture(prompt, images, [width, height], seed) {
 }
 
 // The words for one picture: the shot's look and start (or end), each person's look, and which pictures show whom.
-function describe(play, shot, people, photos, {end = null, offset = 0} = {}) {
+function describe(play, shot, people, photos, {end = null, offset = 0, moment = null} = {}) {
     const parts = ['Photoreal cinematic film still.'];
     if (end) parts.push('The same place, camera position, framing and light as <Picture 1>.');
     if (shot.framing) parts.push(shot.framing + '.');
     if (play.style) parts.push(play.style + '.');
-    parts.push(end ? 'Now: ' + end : firstSentence(shot.action || shot.idea || shot.prompt));
+    parts.push(end ? 'Now: ' + end : (moment || firstSentence(shot.action || shot.idea || shot.prompt)));
+    if (!end) parts.push('Show exactly this first moment, nothing that happens later in the shot.');
     let n = offset;
     for (const key of people) {
         const person = play.characters?.[key] || {}, name = person.name || key;
@@ -59,7 +60,11 @@ export async function storyboard(host, play, rows, ends, t, {onReady}) {
         const make = (kind) => {
             const box = el('div'); const img = el('img'); img.style.cssText = 'width:100%;border-radius:6px;display:block;margin-top:4px;background:#111;min-height:60px';
             const say = el('div', t('Waiting…', '等待中…')); const redo = el('button', kind === 'start' ? t('Redo start', '重画开始') : t('Redo end', '重画结尾'));
-            redo.disabled = true; box.append(el('b', kind === 'start' ? t('Start', '开始') : t('End', '结尾')), img, say, redo);
+            // What this picture must show, in words the user can correct before a redo ("she is outside; the door is closed").
+            const words = el('textarea'); words.rows = 3; words.style.cssText = 'width:100%;font-size:11px;margin-top:4px';
+            words.value = kind === 'start' ? firstSentence(shot.action || shot.idea || shot.prompt) : ends[i];
+            words.title = t('What this picture shows. Change it, then press Redo.', '这张画面要表现的内容。修改后点重画。');
+            redo.disabled = true; box.append(el('b', kind === 'start' ? t('Start', '开始') : t('End', '结尾')), img, words, say, redo);
             let seed = 1000 + i * 10 + (kind === 'end' ? 5 : 0);
             const draw = async () => {
                 redo.disabled = true; say.textContent = t('Drawing…', '绘制中…');
@@ -71,10 +76,10 @@ export async function storyboard(host, play, rows, ends, t, {onReady}) {
                     const present = kind === 'start' && named.length ? named : people;
                     const photos = photosFor(present), faces = present.flatMap(key => photos[key]);
                     let prompt, images;
-                    if (kind === 'start') { prompt = describe(play, shot, present, photos); images = faces; }
+                    if (kind === 'start') { prompt = describe(play, shot, present, photos, {moment: words.value.trim()}); images = faces; }
                     else {
                         if (!frames[i]?.start) throw new Error(t('Draw the start picture first.', '请先画开始画面。'));
-                        prompt = describe(play, shot, present, photos, {end: ends[i], offset: 1}); images = [frames[i].start.reference, ...faces];
+                        prompt = describe(play, shot, present, photos, {end: words.value.trim() || ends[i], offset: 1}); images = [frames[i].start.reference, ...faces];
                     }
                     const file = await picture(prompt, images, size, seed);
                     const kept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file})})).json();
