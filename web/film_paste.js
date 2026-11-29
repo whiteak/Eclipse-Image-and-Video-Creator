@@ -36,6 +36,7 @@ Reply with the JSON only: no comments, no explanation.
 Rules:
 - 3 to 15 seconds per shot, up to 40 shots. "aspect" is "9:16" (phone), "16:9" (wide) or "1:1". "quality" is "light" (quick drafts) or "medium".
 - "continue": true when a shot carries straight on from the shot before (same place and moment, no cut). Leave it out after a cut.
+  A continuing shot keeps the same "framing" as the shot before; to get closer, say it in "camera" ("the camera pushes in to a close-up").
 - One clear action per shot. Hands: one simple, slow movement; avoid juggling, pouring, writing, typing or passing small things.
 - Describe what is there. Never write "no …" or "without …" (the video model draws what is named): write "bare wrists", not "no watch".
 - Spoken lines: short, and numbers written as words ("Seven Sins", not "7 Sins").
@@ -126,9 +127,15 @@ export async function openFilmPaste(t = (en) => en) {
         (play.shots || []).forEach((shot, i) => {
             // The cast each shot carries pictures for (the plan names them by character key).
             const people = (shots[i]?.cast || []).map(p => play.characters?.[p.character]?.name || p.character || '').filter(Boolean).join(', ');
-            list.append(el('li', `${shot.seconds || play.seconds || ''} s${shot.continue ? ' · ' + t('continues', '接上一镜') : ''}${people ? ' · ' + people : ''} — ${String(shot.action || shot.idea || shot.prompt || '').slice(0, 140)}`));
+            const held = shots[i]?.ensemble ? ' · ' + t('faces held (Ensemble)', '保持人脸（多人模型）') : '';
+            list.append(el('li', `${shot.seconds || play.seconds || ''} s${shot.continue ? ' · ' + t('continues', '接上一镜') : ''}${people ? ' · ' + people : ''}${held} — ${String(shot.action || shot.idea || shot.prompt || '').slice(0, 140)}`));
         });
         result.append(list);
+        // A continuing shot that asks for a new framing is usually cut by the model instead of carried on.
+        const jumps = (play.shots || []).map((shot, i) => shot.continue && i > 0 && shot.framing && play.shots[i - 1].framing
+            && shot.framing.trim().toLowerCase() !== play.shots[i - 1].framing.trim().toLowerCase() ? i + 1 : 0).filter(Boolean);
+        if (jumps.length) result.append(el('p', t('Shot {list} continues the shot before but asks for a new framing, so the video will probably cut there. Keep the same framing and put the change in "camera" (for example "the camera pushes in to a close-up").',
+            '镜头 {list} 接续上一镜，却换了景别，视频很可能会在那里切镜。请保持同样的景别，把变化写进 "camera"（例如"镜头推近到特写"）。', {list: jumps.join(', ')}).replace('{list}', jumps.join(', ')), 'fv-rc-note'));
         if (unknown.length) result.append(el('p', t('Not in your cast (described from the script instead): ', '不在角色库中（按剧本描述生成）：') + unknown.join(', '), 'fv-rc-note'));
         request = body; make.disabled = false;
     };

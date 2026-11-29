@@ -79,6 +79,13 @@ def pictures_each(resolved):
     return resolved['pictures_each'] if resolved['people'] else None
 
 
+
+def ensemble_shot(resolved, shot, item):
+    """Whether a film shot uses the Ensemble model (faces of several cast characters held): two or more people with
+    cards, a shot that does not continue another take, and no LoRAs (the Ensemble model takes none)."""
+    return (len(resolved.get('people') or ()) >= 2 and not shot.get('continues')
+            and not (item or {}).get('loras') and bool(resolved.get('references')))
+
 class MaterialRejected(JobError):
     """External callers named material the content-only boundary does not admit: the job validation error."""
     status = 422
@@ -435,7 +442,7 @@ class Productions:
             first = next((t for s, t in self._takes(state) if s is shot), None)
             resolved = self._carry(play, source, cards, first and first['spec'], continues=shot['continues'])
             row['prompt'] = drama.with_cast(row['prompt'], resolved)
-            row.update(cast_reference=resolved['cast_reference'], cast=resolved['people'],
+            row.update(ensemble=ensemble_shot(resolved, shot, first and first['spec']), cast_reference=resolved['cast_reference'], cast=resolved['people'],
                        cast_omitted=resolved['omitted'], cast_voice_omitted=resolved['voice_omitted'],
                        cast_missing=resolved['missing'], cast_pictures_each=pictures_each(resolved),
                        references=len(resolved['references']) + resolved['own_pictures'])
@@ -1317,6 +1324,13 @@ class Productions:
             return resolved
         if resolved['references']:
             item['media'] = dict(references=self._own(item) + deepcopy(resolved['references']))
+            if ensemble_shot(resolved, shot, item):
+                try:   # made once on first use (hybrid_cache); without its model files the shot stays on the usual model
+                    from ..ensemble import build_package
+                    build_package()
+                    item['media']['model'] = 'ensemble'
+                except (ImportError, OSError, ValueError) as error:
+                    logging.getLogger(__name__).warning('Ensemble model not used for a film shot: %s', error)
         if resolved['prefix']:
             item['prompt'] = drama.with_cast(item['prompt'], resolved)
         item['metadata'] = dict(item.get('metadata') or {}, cast=dict(resolved['cards']),
