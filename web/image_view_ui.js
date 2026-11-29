@@ -44,6 +44,7 @@ const PATHS = {
     folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
     copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/>',
     edit: '<path d="M14 5.5l4.5 4.5L9 19.5H4.5V15z"/><path d="M12 7.5l4.5 4.5"/>',
+    video: '<rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="M10.5 9.5v5l4.2-2.5z"/>',
     asref: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M3.8 15.5l4.2-4 3.4 3 2.6-2.3 6.2 5.3"/><circle cx="15.5" cy="9" r="1.5"/>',
     lock: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
     unlock: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 6.8-1.2"/>',

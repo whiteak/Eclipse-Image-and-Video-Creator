@@ -36,6 +36,8 @@ import { COMPARE_MAX, compareView } from './image_view_compare.js';
 import { queuePanel } from './image_view_queue.js';
 import { createWorkColumn } from './work_column.js';
 import { pictureURL } from './picture_url.js';
+import { videoModelState } from './video_model.js';
+import { startVideoFrom } from './picture_to_video.js';
 import { isHeld, worksClient, saveToWorks } from './image_works.js';
 import { createWarmer } from './image_view_warm.js';
 import { preloadMode } from './preload_setting.js';
@@ -459,6 +461,11 @@ export function openImageView(node, {studio = null, client: given = null, poll =
     info_.append(infoBtn, infoText, doneReport);
     const editThis = button('fv-iv-text-btn fv-image-action', {iconName: 'edit', label: t('Edit', '编辑'), name: t('Edit', '编辑'), use: t('Make a new version: it becomes Image 1', '以这张为图 1，描述要改的地方')});
     const asReference = button('fv-iv-text-btn fv-image-action', {iconName: 'asref', label: t('Use as reference', '用作参考图'), name: t('Use as reference', '用作参考图'), use: t('Add it to the reference images', '加入参考图')});
+    // Make a video: Create opens with this picture as the first frame, its shape kept, and a [blank] for what happens.
+    const toVideo = button('fv-iv-text-btn fv-image-action', {iconName: 'video', label: t('Make a video', '做成视频'), name: t('Make a video', '做成视频'), use: t('Open Create with this picture as the first frame', '在创作面板里以这张图为首帧')});
+    toVideo.hidden = true;
+    void videoModelState((path, options) => api.fetchApi(path, options)).then(state => { toVideo.hidden = !state?.installed; }, () => {});
+    toVideo.addEventListener('click', () => void makeVideo(shownFile));
     const favBtn = button('fv-iv-icon-btn fv-iv-fav-btn', {iconName: 'star'});
     const save = el('a', 'fv-iv-icon-btn fv-iv-btn fv-image-action'); save.setAttribute('download', ''); save.append(icon('down'));
     tip(save, t('Download', '下载'), t('Save the full-size image', '保存原尺寸图片'));
@@ -487,7 +494,7 @@ export function openImageView(node, {studio = null, client: given = null, poll =
     inline.append(copyInline, useInline,
         inlineBtn('folder', t('Open folder', '打开文件夹'), t('Show the images on this computer', '在电脑上打开保存图片的文件夹'), () => void openFolder()),
         inlineBtn('trash', t('Delete', '删除'), t('Move to recently deleted; can be undone', '移到最近删除，可以撤销'), () => deleteFiles([shownFile]), 'fv-iv-danger'));
-    const capActions = el('div', 'fv-iv-cap-actions'); capActions.append(editThis, asReference, el('i', 'fv-iv-sep'), favBtn, save, inline, moreHost);
+    const capActions = el('div', 'fv-iv-cap-actions'); capActions.append(editThis, asReference, toVideo, el('i', 'fv-iv-sep'), favBtn, save, inline, moreHost);
     cap.append(info_, capActions);
     function paintInfo() {
         const m = meta.get(shownFile) || {}, text = promptFor(shownFile);
@@ -1596,6 +1603,16 @@ export function openImageView(node, {studio = null, client: given = null, poll =
         } catch (error) { say(isNetworkTypeError(error) ? connectionLostText(t) : t('The edited image could not be saved. Try again; if it keeps failing, report the problem.', '编辑后的图片没能保存。请重试；仍然失败时，请提交问题。')); }
     }
     asReference.addEventListener('click', () => void useAsReference(shownFile, false));
+    async function makeVideo(file) {
+        if (!file || toVideo.disabled) return;
+        const m = meta.get(file) || {};
+        const w = picture.dataset.file === file && picture.naturalWidth ? picture.naturalWidth : m.width, h = picture.dataset.file === file && picture.naturalHeight ? picture.naturalHeight : m.height;
+        toVideo.disabled = true;
+        try {
+            const result = await startVideoFrom({url: pictureURL(file), file: file.slice(file.lastIndexOf('/') + 1), ratio: w && h ? w / h : 9 / 16});
+            if (!result?.ok) say(t('Create could not take the picture. Open Create and add it as the first frame.', '创作面板没能接收这张图。请打开创作面板，把它添加为首帧。'));
+        } finally { toVideo.disabled = false; }
+    }
     // Opens downward when it fits inside the stage, otherwise upward over the picture.
     moreButton.addEventListener('click', () => {
         more.hidden = !more.hidden; if (more.hidden) return;
