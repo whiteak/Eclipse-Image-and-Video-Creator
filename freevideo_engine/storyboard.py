@@ -41,7 +41,15 @@ def card_photos(output_root, input_root, card_ids):
             target = root / FOLDER / ('cast-%s-%s%s' % (identity, label, source.suffix.lower()))
             shutil.copyfile(source, target)   # small files, and the card or its outfit picture may have changed
             photos.append('%s/%s' % (FOLDER, target.name))
-        result[identity] = dict(name=card.get('name') or identity, photos=photos)
+        # The front view, for drawing the person in the shot's pose on a studio backdrop (never for a scene picture).
+        front = None
+        name = by_label.get('front')
+        source = (root / name).resolve() if name else None
+        if source is not None and source.is_relative_to(root) and source.is_file():
+            target = root / FOLDER / ('cast-%s-front%s' % (identity, source.suffix.lower()))
+            shutil.copyfile(source, target)
+            front = '%s/%s' % (FOLDER, target.name)
+        result[identity] = dict(name=card.get('name') or identity, photos=photos, front=front)
     return result
 
 
@@ -57,6 +65,7 @@ def keep(output_root, input_root, file):
     kept.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, kept)
     reference = inputs / FOLDER / ('storyboard-' + source.name)
+    reference.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, reference)
     return dict(frame='%s/%s' % (KEPT, source.name), reference='%s/%s' % (FOLDER, reference.name))
 
@@ -234,9 +243,11 @@ def composite(scene, people, out, size=None):
     return out
 
 
-def compose_shot(output_root, input_root, scene_file, cast, framing, action, size=None):
+def compose_shot(output_root, input_root, scene_file, cast, framing, action, size=None, poses=None):
     """A composite storyboard picture: the drawn set (output/freevideo-image/...) with each cast member placed; `cast`
-    is [(card id, name)] in the order the shot names them. Returns the kept frame and reference names."""
+    is [(card id, name)] in the order the shot names them. `poses` {card id: picture in output/freevideo-image/}: the
+    person drawn in the shot's pose on a studio backdrop, used instead of their card photo (card photos stand straight,
+    arms down, which made the film stiff: "cardboard cutouts", 29 Nov 2026). Returns the kept frame and reference names."""
     root = Path(output_root).resolve()
     scene = (root / str(scene_file)).resolve()
     if not scene.is_relative_to(root / FOLDER) or not scene.is_file():
@@ -245,7 +256,13 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
     for (identity, _), (x, feet, height, crop) in zip(cast, placements(framing, action, [name for _, name in cast])):
         if not isinstance(identity, str) or not identity.isalnum():
             raise ValueError('Unknown card: %s' % identity)
-        path, use = person_photo(output_root, input_root, identity, crop)
+        pose = poses.get(identity) if isinstance(poses, dict) else None
+        if pose:
+            path, use = (root / str(pose)).resolve(), crop
+            if not path.is_relative_to(root / FOLDER) or not path.is_file():
+                raise ValueError('Unknown pose picture: %s' % pose)
+        else:
+            path, use = person_photo(output_root, input_root, identity, crop)
         people.append((path, x, feet, height, use))
     out = root / FOLDER / ('composite-%s.png' % scene.stem)
     composite(scene, people, out, size)
@@ -285,7 +302,7 @@ def register():
             body = await request.json()
             result = await asyncio.to_thread(compose_shot, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
                                              body.get('set'), [tuple(c) for c in body.get('cast') or []], body.get('framing'),
-                                             body.get('action'), body.get('size'))
+                                             body.get('action'), body.get('size'), body.get('poses'))
         except (ValueError, TypeError, KeyError, OSError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})

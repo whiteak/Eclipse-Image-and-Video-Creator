@@ -54,6 +54,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
     const size = SIZES[play.aspect] || SIZES['9:16'];
     const cardIds = [...new Set(Object.values(play.characters || {}).map(p => p?.card).filter(c => typeof c === 'string'))];
     const cast = cardIds.length ? await (await api.fetchApi('/freevideo/storyboard/cast', {method: 'POST', headers: library, body: JSON.stringify({cards: cardIds})})).json() : {};
+    const castPhotos = cast;   // (a shot's own "cast" list shadows the name below)
     const photosFor = keys => Object.fromEntries(keys.map(key => [key, (cast[play.characters?.[key]?.card]?.photos || []).slice(0, 2)]));
     const board = el('div'); board.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:52vh;overflow:auto';
     host.append(board);
@@ -100,8 +101,24 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         const setKept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file: set})})).json();
                         const cast = carded.map(key => [play.characters[key].card, play.characters[key].name || key]);
                         const placing = kind === 'start' ? firstSentence(shot.action || shot.idea || shot.prompt) : ends[i];
+                        // Each person drawn in this moment's pose from their card photos, on a studio backdrop, then
+                        // cut out: card photos stand straight with arms down, and the film kept that stiff pose.
+                        const poses = {};
+                        for (const key of carded) {
+                            const card = play.characters[key].card, mine = castPhotos[card] || {}, refs = [...(mine.photos || []).slice(0, 1), ...(mine.front ? [mine.front] : [])];
+                            if (!refs.length) continue;
+                            const name = play.characters[key].name || key;
+                            say.textContent = t(`Posing ${name}…`, `正在为${name}摆姿势…`);
+                            poses[card] = await picture(['Photoreal full-length studio photo of one person on a plain light grey backdrop, soft even light, head to shoes in the frame.',
+                                refs.length > 1 ? `<Picture 1> shows ${name}'s face, <Picture 2> their body and clothes.` : `<Picture 1> shows ${name}.`,
+                                'Exactly the same face, hair, body, clothes, shoes and accessories.',
+                                `${name}'s pose for this moment: ${placing}`,
+                                'A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. One person only.'].join(' '),
+                                refs, [832, 1472], seed);
+                        }
+                        say.textContent = t('Drawing…', '绘制中…');
                         const kept = await (await api.fetchApi('/freevideo/storyboard/compose', {method: 'POST', headers: library,
-                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size})})).json();
+                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size, poses})})).json();
                         if (!kept.frame) throw new Error(kept.error || 'The picture was not made.');
                         frames[i] = {...frames[i], [kind]: {...kept, setReference: setKept.reference}};
                         const name = kept.frame.split('/').pop();

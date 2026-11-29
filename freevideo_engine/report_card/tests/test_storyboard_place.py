@@ -43,5 +43,23 @@ class CutPerson(unittest.TestCase):
         self.assertEqual(person[70 - 20, 50 - 30], 255)       # the jacket is back
 
 
+class Poses(unittest.TestCase):
+    def test_drawn_pose_is_used(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as out, tempfile.TemporaryDirectory() as inp:
+            folder = Path(out) / 'freevideo-image'; folder.mkdir()
+            Image.new('RGB', (90, 160), (40, 60, 90)).save(folder / 'set.png')
+            pose = np.full((160, 90, 3), 210, np.uint8); pose[20:150, 30:60] = 40
+            Image.fromarray(pose).save(folder / 'pose.png')
+            with mock.patch.object(storyboard, 'depth_silhouette', return_value=None):
+                kept = storyboard.compose_shot(out, inp, 'freevideo-image/set.png', [('abc1', 'Ada')], 'wide shot', 'Ada stands',
+                                               poses={'abc1': 'freevideo-image/pose.png'})
+            self.assertTrue((Path(inp) / kept['frame']).is_file())
+            with self.assertRaises(ValueError):
+                storyboard.compose_shot(out, inp, 'freevideo-image/set.png', [('abc1', 'Ada')], 'wide shot', 'Ada stands',
+                                        poses={'abc1': '../outside.png'})
+
+
 if __name__ == '__main__':
     unittest.main()
