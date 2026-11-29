@@ -20,5 +20,14 @@ class DirectorKeepsGoing(unittest.TestCase):
         self.assertEqual((decision.action, decision.take), ('choose', 3))
 
 
+class ReaderUnavailable(unittest.TestCase):
+    def test_no_reader_answer_keeps_the_take_with_fewest_problems(self):
+        good = lambda n, problems: dict(take=n, state='succeeded', stale=False, generation=0, qa=dict(ok=True, problems=problems))
+        shot = dict(id='welcome', state='done', takes=[good(1, ['x']), good(2, []), good(3, ['x', 'y'])], decisions=[])
+        sheets = dict(takes=[dict(take=n, image=b'') for n in (1, 2, 3)])
+        decision = judge(shot, sheets, ask=lambda *a, **k: None)
+        self.assertEqual((decision.action, decision.take), ('choose', 2))
+
+
 if __name__ == '__main__':
     unittest.main()

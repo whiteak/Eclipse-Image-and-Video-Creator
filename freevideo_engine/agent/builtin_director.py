@@ -378,6 +378,16 @@ def judge(shot_view, sheets, *, ask):
         return Decision('keep', shot['id'], _say('保留已选定的版本。', 'Keeping the chosen take.'))
     shooting = shot.get('state') in ('waiting', 'shooting')
     uncertain = Decision('ask_user', shot['id'], _say('拿不准，请挑一版。', 'Not sure: please choose a take.'))
+    def fallback():
+        # The picture reader could not judge (busy, gone or unreadable): rather than stop the film, keep the finished
+        # take whose checks found the fewest problems; the user can still choose another later.
+        done = [t for t in _selectable(shot) if t.get('qa') is not None or 'qa' not in t]
+        if shooting or not done:
+            return uncertain
+        best = min(done, key=lambda t: (len((t.get('qa') or {}).get('problems') or ()), not (t.get('qa') or {}).get('ok', True), t['take']))
+        return Decision('choose', shot['id'], _say('看图模型无法判断，按质检选了问题最少的一版。',
+                                                   'The picture reader could not judge; kept the take with the fewest check problems.'),
+                        take=best['take'])
     finished = _selectable(shot)
     unchecked = any('qa' in t and t['qa'] is None for t in finished)
     if shooting and (not finished or any(t.get('qa') is None for t in finished)) or unchecked:
@@ -404,7 +414,7 @@ def judge(shot_view, sheets, *, ask):
         images = {row['take']: row['image'] for row in rows}
         numbers = [t['take'] for t in takes]
         if len(images) != len(rows) or not set(numbers) <= set(images):
-            return uncertain
+            return fallback()
         previous = sheets.get('previous')
         batch_size = 15 if previous is not None else 16
         ratings = []
@@ -425,7 +435,7 @@ def judge(shot_view, sheets, *, ask):
                       + ('；最后一张是上一镜选定版的末帧，仅供接续参考。' if previous is not None else '。'))
             reply = _ask(ask, prompt, [images[n] for n in batch] + ([previous] if previous is not None else []), schema)
             if reply is None or sorted(r['take'] for r in reply['ratings']) != sorted(batch):
-                return uncertain
+                return fallback()
             ratings.extend(reply['ratings'])
         for row in ratings:
             spec._text(row['reason'], '/reason', 30)
@@ -441,7 +451,7 @@ def judge(shot_view, sheets, *, ask):
             return Decision('choose', shot['id'], _say('重拍后仍不理想：', 'Still not ideal after the reshoot: ') + best['reason'], take=best['take'])
         return Decision('reshoot', shot['id'], best['reason'], note=best['note'], takes=_take_count(shot))
     except (KeyError, TypeError, ValueError):
-        return uncertain
+        return fallback()
 
 
 CUT_AGREE = 0.3  # seconds by which the same cut may differ between takes
