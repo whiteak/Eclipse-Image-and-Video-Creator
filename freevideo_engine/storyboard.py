@@ -166,6 +166,10 @@ def cut_person(photo, tolerance=30, smallest=.003):
         if rows.size:                                     # lowest fifth of the figure keeps the colour cut only
             body[rows[0] + int(.8 * (rows[-1] - rows[0])):] = False
         colour |= ndimage.binary_erosion(body, iterations=4)   # eroded: the depth edge is soft and carries backdrop
+    # The colour cut's mask is found on a small copy, so its edge carries a few pixels of backdrop: backdrop-coloured
+    # pixels near the edge go (they showed as a pale dotted outline once the person was darkened to the scene).
+    rim = colour & ~ndimage.binary_erosion(colour, iterations=12)
+    colour &= ~(rim & (np.abs(rgb - backdrop).sum(-1) < 3 * tolerance))
     person = photo.convert('RGBA')
     person.putalpha(Image.fromarray((colour * 255).astype(np.uint8)))
     box = person.getchannel('A').getbbox()
@@ -195,6 +199,48 @@ def depth_silhouette(photo):
     return labels == 1 + np.argmax(ndimage.sum(np.ones_like(labels), labels, range(1, count + 1)))
 
 
+def match_light(rgb, alpha, around):
+    """The person's pixels lit like the scene around them (29 Nov 2026: studio-lit people on a dusk rooftop looked
+    pasted in, "like a cutout"). `around` is the scene behind and beside them. The edge band takes its colour from just inside the person (the backdrop's pale fringe goes), the
+    brightness comes down (or up) to the scene's, the colour takes the scene's tint, and the side facing the brighter
+    half of the scene is lit warmer and brighter, the other side falls off."""
+    import numpy as np
+    from scipy import ndimage
+    inner = ndimage.binary_erosion(alpha > .5, iterations=4)
+    if not inner.any() or not around.size:
+        return rgb
+    # Everything outside the solid inside takes its nearest inside colour: the soft edge blur later reaches pixels that
+    # still held the photo's backdrop.
+    _, (iy, ix) = ndimage.distance_transform_edt(~inner, return_indices=True)
+    rgb = np.where(inner[..., None], rgb, rgb[iy, ix])
+    weights = np.array([.299, .587, .114], np.float32)
+    scene = around.reshape(-1, 3)
+    scene_lum = float((scene @ weights).mean())
+    # Brightness: the head (top third of the person) as bright as the scene's brighter quarter, a lit subject in it;
+    # never under 0.6 of the photo (a face in shadow loses its likeness) nor brighter than the photo.
+    rows = np.flatnonzero(inner.any(1))
+    head = inner.copy()
+    head[rows[0] + max(1, (rows[-1] - rows[0]) // 3):] = False
+    head_lum = float(np.median(rgb[head] @ weights))
+    rgb = rgb * float(np.clip(np.percentile(scene @ weights, 75) / max(head_lum, 1), .6, 1.0))
+    tint = scene.mean(0) / max(scene_lum, 1)
+    rgb = rgb * (1 + .2 * (tint - 1))
+    # Key light from the brighter side: the brightest tenth of the scene's half on that side gives its colour.
+    half = around.shape[1] // 2
+    left_lum, right_lum = (around[:, :half] @ weights).mean(), (around[:, half:] @ weights).mean()
+    side = around[:, half:] if right_lum > left_lum else around[:, :half]
+    lums = side.reshape(-1, 3) @ weights
+    key = side.reshape(-1, 3)[lums >= np.percentile(lums, 90)].mean(0)
+    key = key / max(float(key @ weights), 1)
+    across = np.linspace(0, 1, rgb.shape[1], dtype=np.float32)
+    if right_lum <= left_lum:
+        across = across[::-1]
+    strength = float(np.clip(abs(right_lum - left_lum) / max(scene_lum, 1) * 2, .1, .3))
+    light = (1 - strength / 2 + strength * across)[None, :, None]
+    rgb = rgb * (light * (1 + .5 * (key - 1) * across[None, :, None]))
+    return rgb
+
+
 def composite(scene, people, out, size=None):
     """Places people [(photo path, x, feet, height, crop)] on the scene picture, light-matched, with a contact shadow
     under whole figures; writes `out`."""
@@ -219,24 +265,15 @@ def composite(scene, people, out, size=None):
         alpha = np.asarray(person.getchannel('A'), np.float32) / 255
         y0, y1 = max(0, top), min(H, top + h)
         x0, x1 = max(0, left - w // 2), min(W, left + w + w // 2)
-        region = bg[y0:y1, x0:x1].reshape(-1, 3)
-        inside = alpha > .5
-        if region.size and inside.any():
-            # Light match: the person keeps most of their skin tone and takes the scene's tint and brightness.
-            for c in range(3):
-                pm, ps = rgb[..., c][inside].mean(), rgb[..., c][inside].std() + 1e-6
-                sm, ss = region[:, c].mean(), region[:, c].std() + 1e-6
-                target = pm * .55 + (pm * sm / max(region.mean(), 1)) * .45
-                rgb[..., c] = (rgb[..., c] - pm) * (.85 + .15 * min(2, ss / ps)) + target * (.75 + .25 * sm / max(pm, 1))
-            rgb *= .8 + .2 * min(1.3, (bg[y0:y1, x0:x1].mean() / 255) / .35)   # dark scenes darken a little, never to black
+        rgb = match_light(rgb, alpha, bg[y0:y1, x0:x1])
         person = Image.fromarray(np.dstack([rgb.clip(0, 255), alpha * 255]).astype(np.uint8), 'RGBA')
         if crop >= 1:
             shadow = Image.new('L', (W, H), 0)
             ImageDraw.Draw(shadow).ellipse((left + w * .1, top + h - h * .02, left + w * .9, top + h + h * .025), fill=140)
             shadow = shadow.filter(ImageFilter.GaussianBlur(12)).point(lambda v: int(v * .6))
             canvas = Image.composite(Image.new('RGBA', (W, H), (0, 0, 0, 255)), canvas, shadow)
-        # The cut edge trimmed (no backdrop fringe) and softened.
-        person.putalpha(person.getchannel('A').filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(1.2)))
+        # The cut edge trimmed and softened (its colour was already taken from inside the person, so no pale fringe).
+        person.putalpha(person.getchannel('A').filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.2)))
         canvas.alpha_composite(person, (left, top))
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     canvas.convert('RGB').save(out)
