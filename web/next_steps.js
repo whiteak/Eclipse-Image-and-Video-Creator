@@ -13,8 +13,38 @@ const css = `
 .fv-next button:disabled{opacity:.55;cursor:default}
 .fv-next .fv-next-verdict[data-state=pass]{border-color:#3d7a52;color:#8fe0a9}
 .fv-next .fv-next-verdict[data-state=look]{border-color:#8a6a2a;color:#f0c76a}
-.fv-next .fv-next-say{flex-basis:100%;text-align:center;font-size:12px;opacity:.8;min-height:0}`;
+.fv-next .fv-next-say{flex-basis:100%;text-align:center;font-size:12px;opacity:.8;min-height:0}
+.fv-next .fv-next-checks{flex-basis:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0;padding:0;list-style:none}
+.fv-next .fv-next-checks:empty{display:none}
+.fv-next .fv-next-checks li{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font:12px/1.3 system-ui,sans-serif;
+  background:rgb(var(--fv-solid2,23 23 31));border:1px solid var(--fv-line,#2a2a35);color:var(--fv-fg2,#cdc8be)}
+.fv-next .fv-next-checks li::before{content:"";width:7px;height:7px;border-radius:50%;background:#5fcf86}
+.fv-next .fv-next-checks li[data-state=look]::before{background:#f0c76a}
+.fv-next .fv-next-checks li b{color:var(--fv-fg,#f4f1ea);font-weight:600}
+.fv-next .fv-next-fix{background:var(--fv-accent-fill,#f2b544);border-color:transparent;color:var(--fv-on-accent,#1a1204);font-weight:600}
+.fv-next .fv-next-fix:hover{background:var(--fv-accent-fill-hover,#ffc65f)}`;
 let styled = false;
+
+// The checks one by one, in plain words: each face's likeness, the movement, the voice. state 'pass' or 'look'.
+const MOTION = new Set(['pop', 'end_pop', 'cut', 'flicker', 'back_to_start', 'walk_back']);
+export function checkList(card, t = (en) => en) {
+    const rows = [], flags = card?.flags || [];
+    const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key]));
+    for (const face of card?.faces || []) {
+        if (!Number.isFinite(face.median)) continue;
+        rows.push({state: face.passed === false ? 'look' : 'pass', name: face.name, value: fill(t('face {score}', '脸 {score}'), {score: Math.round(100 * face.median)})});
+    }
+    const motion = flags.filter(flag => MOTION.has(flag.check));
+    rows.push(motion.length ? {state: 'look', name: t('Movement', '动作'), value: motion.length === 1 ? (motion[0].check === 'pop' ? t('jump at the start', '开头跳帧') : t('1 problem', '1 处问题')) : fill(t('{n} problems', '{n} 处问题'), {n: motion.length})}
+        : {state: 'pass', name: t('Movement', '动作'), value: t('smooth', '流畅')});
+    const sync = flags.find(flag => flag.check === 'lip_sync');
+    const heard = (card?.notes || []).some(note => /^Heard: /.test(note));
+    if (sync) rows.push({state: 'look', name: t('Voice', '声音'), value: Number.isFinite(sync.ms) ? fill(t('{ms} ms off the lips', '与口型差 {ms} 毫秒'), {ms: Math.abs(Math.round(sync.ms))}) : t('off the lips', '没对上口型')});
+    else if (heard) rows.push({state: 'pass', name: t('Voice', '声音'), value: t('in sync', '口型对齐')});
+    const other = flags.filter(flag => !MOTION.has(flag.check) && flag.check !== 'lip_sync').length;
+    if (other) rows.push({state: 'look', name: t('Lines', '台词'), value: fill(t('{n} to check', '{n} 处要看'), {n: other})});
+    return rows;
+}
 
 const takeId = video => /^FreeVideo\/(.+)\/video\.mp4$/.exec(video || '')?.[1] || null;
 const headers = {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'};
@@ -46,8 +76,14 @@ export function nextSteps(record, t = (en) => en) {
     // A failed check: its main problem in one line, and one Fix that does the usual cure (cut an opening jump; move a
     // voice that is off the lips; for faces or anything else, another take of the same shot).
     const fix = button(t('Fix it', '修复'), '', () => {});
-    fix.hidden = true;
+    fix.hidden = true; fix.classList.add('fv-next-fix');
+    const checks = document.createElement('ul'); checks.className = 'fv-next-checks'; checks.setAttribute('aria-label', t('Checks', '检查'));
     const showCard = card => {
+        checks.replaceChildren(...checkList(card, t).map(row => {
+            const li = document.createElement('li'); li.dataset.state = row.state;
+            const name = document.createElement('b'); name.textContent = row.name;
+            li.append(name, document.createTextNode(' ' + row.value)); return li;
+        }));
         const faces = (card.faces || []).filter(f => f.passed === false), flags = card.flags || [];
         const problems = faces.length + flags.length;
         verdict.dataset.state = card.passed ? 'pass' : 'look';
@@ -119,6 +155,6 @@ export function nextSteps(record, t = (en) => en) {
     const notes = button(t('Notes & retake', '备注与重做'), t('Note what is wrong at a moment, then make a retake that fixes it', '在某一刻写下问题，再按备注重做'), () => openReviewNotes(id, t));
     const finish = button(t('Finish & share', '成片与分享'), t('Brand end card, logo, look and music, and sizes for social posts', '品牌片尾、标志、调色、配乐，以及社交平台尺寸'), () => openFinish(id, t));
     const pin = button(t('Pin a graphic', '固定图形'), t('Pin a logo, picture or screen recording onto a surface in the shot', '把标志、图片或录屏固定到画面里的平面上'), () => openTrackedGraphic(id, t));
-    bar.append(verdict, fix, another, best, notes, finish, pin, say);
+    bar.append(verdict, checks, fix, another, best, notes, finish, pin, say);
     return bar;
 }
