@@ -96,7 +96,7 @@ function makeRail({api, t, can = {}, actions = {}}) {
     };
     const castBox = section(t('Your cast', '你的角色'), t('Manage cast', '管理角色'), () => run('cast'));
     const castRow = el('div', 'fv-home-cast'); castBox.append(castRow);
-    const recentBox = section(t('Pick up where you left off', '继续上次的创作'), t('All creations', '全部作品'), async () => { showHome(false); (await import('./library.js')).openLibrary(t); });
+    const recentBox = section(t('Pick up where you left off', '继续上次的创作'), t('All creations', '全部作品'), async () => { showHome(false); (await import('./library.js')).openLibrary(t, {tab: 'works'}); });
     const recentGrid = el('div', 'fv-home-recent'); recentBox.append(recentGrid);
     const foot = el('div', 'fv-home-foot');
     const tour = el('button', 'fv-home-link', t('Show me around', '带我看看')); tour.type = 'button'; tour.onclick = () => run('tour');
@@ -187,6 +187,11 @@ function makeRail({api, t, can = {}, actions = {}}) {
     async function run(id) {
         showHome(false);
         if (id === 'picture') return go('image');
+        // Cast is its own place: the library room opened on the characters, scenes and props shelf.
+        if (id === 'cast') {
+            try { return (await import('./library.js')).openLibrary(t, {tab: 'cast', back: t('Back', '返回')}); }
+            catch (error) { console.warn('Eclipse cast:', error); }
+        }
         if (['video', 'film', 'cast', 'tour'].includes(id)) await go('studio');
         await actions[id]?.();
     }

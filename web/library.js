@@ -419,6 +419,7 @@ export async function admittedFrames(width, height) {
     return null;
 }
 // ``reuse`` is the creation panel's {now, apply}: given, Reuse settings fills that panel from a creation.
+// options.tab: 'cast' opens on the characters, scenes and props shelf, 'works' (the default) on the creations.
 export function openLibrary(t, options = {}) {
     if (parked?.dialog.isConnected !== false && parked && !parked.dialog.open) return parked.reopen(options);
     if (parked?.dialog.open) { parked.reopen(options); return; }
@@ -2633,6 +2634,8 @@ export function openLibrary(t, options = {}) {
             else { delete dialog.dataset.fvEmbedded; if (dialog.parentNode !== document.body) document.body.append(dialog); dialog.showModal(); }
         }
         host = where; opened = dialog; dialog.dataset.fvReady = 'true'; announceOpen(true);
+        // Opened on a shelf (the side menu's Cast opens the cast shelf; Home's "All creations" the creations).
+        if (next.tab === 'cast' || next.tab === 'works') void showTab(next.tab);
         dialog.focus({preventScroll: true});
         if (next.selectedWork) {
             const row = [...works.values()].find(item => item.id === next.selectedWork || item.video === next.selectedWork);
@@ -2697,7 +2700,7 @@ export function openLibrary(t, options = {}) {
     // Below 1180 px the detail floats over the shelf from the right, so the shelf keeps the middle of the window.
     const drawerChanged = () => { setLayout(preferred); if (layout !== 'stage' && !drawer.matches && selected && !narrow.matches && selecting) dialog.dataset.detail = 'true'; };
     drawer.addEventListener('change', drawerChanged);
-    clearDetail(); drawSideTagsList(); syncTools(); showTab('works');
+    clearDetail(); drawSideTagsList(); syncTools(); showTab(options.tab === 'cast' ? 'cast' : 'works');
     const cache = !selectedWork ? readCache() : null;
     if (cache) {
         fromCache = true;
