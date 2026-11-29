@@ -90,6 +90,51 @@ def line_flags(shot_sides):
     return flags
 
 
+TURNED = .45     # a face turned at least this far (about three-quarters) looks one way across the screen
+
+
+def eye_line_flags(shot_looks):
+    """Eye-lines across a cut between singles (plan step 3.3): when one shot shows only A and the next only B, two
+    people talking should look opposite ways across the screen; both looking the same way reads as both looking at
+    someone else. shot_looks: [{name: mean turn}] per shot in film order (faces.turn)."""
+    flags = []
+    for number in range(1, len(shot_looks)):
+        before, after = shot_looks[number - 1], shot_looks[number]
+        if len(before) != 1 or len(after) != 1 or set(before) == set(after):
+            continue
+        (a, look_a), (b, look_b) = next(iter(before.items())), next(iter(after.items()))
+        if abs(look_a) >= TURNED and abs(look_b) >= TURNED and look_a * look_b > 0:
+            side = 'right' if look_a > 0 else 'left'
+            flags.append(dict(check='eye_line', shot=number + 1,
+                              text='Cut %d to %d: %s and %s both look screen %s, so they do not seem to look at each other. '
+                                   'Turn one of them the other way.' % (number, number + 1, a, b, side)))
+    return flags
+
+
+def looks(output_root, input_root, identity):
+    """{name: mean turn} of each cast character seen in a take (faces.turn), or {} when faces cannot be checked."""
+    from . import Unavailable, assign, cast_cards, run_faces, take_folder
+    folder = take_folder(output_root, identity)
+    cards = cast_cards(output_root, input_root, folder)
+    if not cards:
+        return {}
+    try:
+        result = run_faces(folder / 'video.mp4', cards)
+    except (Unavailable, OSError, ValueError):
+        return {}
+    names = [c['name'] for c in cards]
+    seen = {}
+    for sample in result['samples']:
+        tracks, _ = assign([sample], names)
+        for name, points in tracks.items():
+            if points:
+                face = next((f for f in sample['faces'] if f.get('name') == name and f.get('look') is not None
+                             and abs((f['box'][0] + f['box'][2]) / 2 - points[0]['x']) < 1), None)
+                if face:
+                    seen.setdefault(name, []).append(face['look'])
+    return {name: sum(v) / len(v) for name, v in seen.items() if len(v) >= 2}
+
+
 def screen_sides(output_root, input_root, identity):
     """(start sides, end sides) of one take's cast characters, or None when faces cannot be checked."""
     from . import Unavailable, assign, cast_cards, run_faces, take_folder
@@ -135,6 +180,7 @@ def check(output_root, input_root, identities, service=None):
     # Screen direction: only takes with two or more cast characters can cross the line.
     directions = [screen_sides(output_root, input_root, identity) for identity in identities]
     flags += line_flags([d or ({}, {}) for d in directions])
+    flags += eye_line_flags([looks(output_root, input_root, identity) for identity in identities])
     if service is not None and len(identities) > 1:
         folder = Path(input_root).resolve() / 'freevideo' / 'report-card' / ('film-%d' % int(time.time()))
         folder.mkdir(parents=True, exist_ok=True)

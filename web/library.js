@@ -24,6 +24,7 @@ import { capabilityPoints } from './chain_support.js';
 import { LANGUAGE } from './i18n.js';
 import { openReportCard, openRanking, openContinuity } from './report_card.js';
 import { openReviewNotes } from './review_notes.js';
+import { openTrackedGraphic } from './tracked_graphics.js';
 import { openEnsemble } from './ensemble.js';
 
 const style = document.createElement('link');
@@ -1522,6 +1523,9 @@ export function openLibrary(t, options = {}) {
                             } catch { say(t('Could not queue the remake.', '没能加入重做。'), true); }
                         }});
                 }
+                items.push({id: 'tracked-graphic', icon: 'layers', label: ['Pin a graphic', '固定图形'],
+                    use: ['Pin a logo, picture or screen recording onto a surface that moves with the shot', '把标志、图片或录屏固定到画面里随镜头移动的平面上'],
+                    run: () => openTrackedGraphic(one.id, t)});
                 items.push({id: 'review-notes', icon: 'message', label: ['Review notes', '审片备注'],
                     use: ['Notes pinned to moments of this take, and a retake made from them', '在这条视频的某一刻写备注，并按备注重做'],
                     run: () => openReviewNotes(one.id, t)});
