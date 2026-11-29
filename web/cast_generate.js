@@ -550,7 +550,9 @@ export function mountCastGenerate({container, api, text, t = text, viewURL, onSt
     const generator = createCastGenerator({client, kind, onChange: render, beforeGenerate: query => otherUsage.check(query)});
     let last = '';
 
-    function missing() { return info && !info.installed && !info.ready; }
+    // Missing only when no picture model is ready: with H3 Image ready (and Qwen-Image not downloaded) the views are drawn
+    // with H3 Image (aiPlan names it), instead of asking for a 16 GB download first.
+    function missing() { return info && !info.installed && !info.ready && !(Array.isArray(info.models) && info.models.some(row => row?.ready === true)); }
     function render(state = generator.state()) {
         const running = state.running;
         const isMissing = missing();

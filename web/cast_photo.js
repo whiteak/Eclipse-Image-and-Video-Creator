@@ -329,7 +329,8 @@ export function mountCastPhoto({container, api, text, viewURL, onState = () => {
         }});
 
     function setWear(value) { mode = value; render(); if (value === 'text' && field) field.focus(); }
-    function missing() { return info && !info.installed && !info.ready; }
+    // Missing only when no picture model is ready (H3 Image alone is enough, as in cast_generate.js).
+    function missing() { return info && !info.installed && !info.ready && !(Array.isArray(info.models) && info.models.some(row => row?.ready === true)); }
     const pictureOf = view => generator.state().pictures[make.indexOf(view)];
     function render(state = generator.state()) {
         const running = state.running, isMissing = missing(), finished = generator.done() && !running;
