@@ -22,6 +22,8 @@ PHYSICS = [
     (r'\bti(?:e|es|ing) (?:his|her|a|the) ', 'Tying something'), (r'\bthrow|\bcatch(?:es|ing)?\b', 'Throwing or catching'),
     (r'\bpass(?:es|ing)? (?:him|her|them) (?:a|the)\b|\bhands? (?:him|her|them) (?:a|the)\b', 'Handing something over'),
     (r'\bflip(?:s|ping)?\b|\bcartwheel|\bsomersault', 'A flip'), (r'\bfingers?\b', 'Fingers in focus'),
+    (r'\bopen(?:s|ing)?\s+(?:the|a|his|her|their)\s+(?:\w+\s+){0,2}(?:door|gate)\b', 'Opening a door'),
+    (r'\b(?:sits?|sitting) down\b|\bgets? (?:into|in) (?:the|a) car\b', 'Sitting down or getting into a car'),
     (r'\bstairs?\b.*\b(?:run|runs|running)\b|\b(?:run|runs|running)\b.*\bstairs?\b', 'Running on stairs'),
 ]
 SIZES = [('close-up', r'\b(?:extreme )?close[- ]?up\b'), ('medium shot', r'\bmedium (?:shot|close)\b'),

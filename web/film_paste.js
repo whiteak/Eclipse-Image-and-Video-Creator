@@ -37,6 +37,9 @@ Rules:
 - 3 to 15 seconds per shot, up to 40 shots. "aspect" is "9:16" (phone), "16:9" (wide) or "1:1". "quality" is "light" (quick drafts) or "medium".
 - "continue": true when a shot carries straight on from the shot before (same place and moment, no cut). Leave it out after a cut.
   A continuing shot keeps the same "framing" as the shot before; to get closer, say it in "camera" ("the camera pushes in to a close-up").
+- Start every "action" with where everyone is at the first frame (inside or outside, which side, how far apart), then ONE motion.
+  Never ask for two states at once ("opens the door" and "stands in the doorway"): split them into two shots, or start
+  with the door already open. Opening doors, sitting down and getting into cars are hard: give them their own shot.
 - One clear action per shot. Hands: one simple, slow movement; avoid juggling, pouring, writing, typing or passing small things.
 - Describe what is there. Never write "no …" or "without …" (the video model draws what is named): write "bare wrists", not "no watch".
 - Spoken lines: short, and numbers written as words ("Seven Sins", not "7 Sins").
