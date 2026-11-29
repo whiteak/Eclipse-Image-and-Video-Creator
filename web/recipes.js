@@ -35,6 +35,25 @@ export const RECIPES = [
          '[哪里：黄昏的城市天际线] 的大全景，[天气和光线：晴空，玻璃大楼上暖橙色的光]。镜头缓慢向前滑行。平静、电影感，轻柔的环境声。']}},
 ];
 
+// Starting points for a picture (Images): a prompt with [parts to replace] and the shape that suits it.
+export const PICTURE_RECIPES = [
+    {id: 'portrait', name: ['Portrait', '人像'], ratio: '3:4',
+     prompt: ['Photo portrait of [who: an adult woman with long dark wavy hair], [wearing: a black evening dress], in [where: a softly lit hotel lounge at night]. Eye level, 85 mm lens, shallow depth of field, natural skin texture, cinematic warm light.',
+         '[谁：一位深色长卷发的成年女性] 的人像照片，[穿着：黑色晚礼服]，在 [哪里：夜晚灯光柔和的酒店休息厅]。平视，85 毫米镜头，浅景深，自然肤质，电影感暖光。']},
+    {id: 'character', name: ['Character sheet', '角色设定图'], ratio: '16:9',
+     prompt: ['Character sheet of [who: an adult man in a charcoal suit] on a plain light grey background: front view, three-quarter view and side view, full body, the same face, hair and outfit in every view, even studio light.',
+         '[谁：一位穿深灰西装的成年男性] 的角色设定图，纯浅灰背景：正面、四分之三侧面、侧面，全身，每个角度脸、发型和服装都一致，均匀影棚光。']},
+    {id: 'first-frame', name: ['Opening frame for a video', '视频开场画面'], ratio: '9:16',
+     prompt: ['Cinematic film still, [shot: medium shot], [who: a woman] stands in [where: a dark marble foyer] at night, [light: warm low light from wall lamps], room around her clear and uncluttered, ready to move.',
+         '电影剧照，[景别：中景]，[谁：一位女性] 站在 [哪里：夜晚深色大理石门厅]，[光线：壁灯的暖色低光]，周围空间干净整洁，准备开始动作。']},
+    {id: 'product-photo', name: ['Product photo', '产品照'], ratio: '1:1',
+     prompt: ['Studio product photo of [your product: a black leather handbag with gold clasps] on [surface: a matte black plinth], soft key light and a gentle rim light, sharp detail, premium and minimal.',
+         '[你的产品：一只带金扣的黑色皮包] 的影棚产品照，放在 [台面：哑光黑色展台] 上，柔和主光加轻微轮廓光，细节清晰，高级简洁。']},
+    {id: 'poster', name: ['Poster or thumbnail', '海报或封面'], ratio: '16:9',
+     prompt: ['Bold cinematic key art: [subject: a couple silhouetted against a city skyline at dusk], strong composition with empty space at [where the title goes: the top] for a title, rich contrast, film grain.',
+         '醒目的电影海报：[主体：黄昏城市天际线前的一对剪影]，构图有力，[标题位置：顶部] 留出放标题的空白，反差丰富，胶片颗粒。']},
+];
+
 // Each recipe's `ask` is the same starting point said as a request to Autopilot, so both views start from one list.
 
 // The first [bracketed] part of a filled prompt, selected so typing replaces it.
