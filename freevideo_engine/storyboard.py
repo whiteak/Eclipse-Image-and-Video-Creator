@@ -84,10 +84,9 @@ def placements(framing, action, names):
     for index, name in enumerate(names):
         at = low.find(name.lower())
         near = low[at:at + 80] if at >= 0 else ''
-        if 'left' in near:
-            x = .32
-        elif 'right' in near:
-            x = .68
+        sides = [(near.find(word), x) for word, x in (('left', .32), ('right', .68)) if word in near]
+        if sides:
+            x = min(sides)[1]          # the side word that comes first after the name is theirs
         elif len(names) == 1:
             x = .5
         else:
