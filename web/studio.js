@@ -86,6 +86,7 @@ import { userMessage } from './user_message.js';
 import { fieldNote } from './field_note.js';
 import { isChinese, translator } from './i18n.js';
 import { attachPromptCheck } from './prompt_check.js';
+import { nextSteps } from './next_steps.js';
 
 const cn = isChinese();
 const t = translator(cn);
@@ -1752,6 +1753,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
     // picture never moves when a video comes or goes; the browser's own controls and menu are off.
     const playerRow = el('div', null, 'fvs-player'); output.append(playerRow);
     let playerBar = null;
+    const nextRow = el('div', null, 'fv-next-row'); output.append(nextRow);   // next steps for the shown take (next_steps.js)
     output.append(stageBar.element); cleanup.push(() => stageBar.dispose()); cleanup.push(() => playerBar?.detach());
     // The list of parts sits below the picture and its bar: opening it never moves the picture.
     const partList = createChainPartList(t, (block, text) => chainController.setText(block, composePartText(chainController.state, block, text)), {
@@ -1909,12 +1911,13 @@ export function openStudio(node, {extendFrom = null} = {}) {
         // the picture takes the column's width less its own padding, and the picture, bar and actions stand in the middle.
         const columns = body.dataset.cols === '3', style = getComputedStyle(output);
         const edges = columns ? parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) : 2 * (TALL_EDGE / 2);
-        const room = output.clientHeight - edges - 40 - gap - (playerShown ? playerRoom() + gap : 0);
+        const nextRoom = nextRow.childElementCount ? nextRow.offsetHeight + gap : 0;   // the next-steps row
+        const room = output.clientHeight - edges - 40 - gap - (playerShown ? playerRoom() + gap : 0) - nextRoom;
         const gridWidth = output.clientWidth - 2 * TALL_EDGE, gridHeight = gridWidth / previewRatio;
         const grid = !columns && recentCount() > 0 && gridHeight <= room && room - gridHeight >= GRID_MIN;
         body.dataset.grid = String(grid);
         const width = columns ? output.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) : grid ? gridWidth : output.clientWidth - TALL_EDGE - TALL_RAIL;
-        return {room, width, grid, barRoom: 40 + gap + (playerShown ? playerRoom() + gap : 0)};
+        return {room, width, grid, barRoom: 40 + gap + (playerShown ? playerRoom() + gap : 0) + nextRoom};
     }
     function fitPreview() {
         const isTall = !phone?.matches && !!tall?.matches;
@@ -1928,7 +1931,8 @@ export function openStudio(node, {extendFrom = null} = {}) {
         // The play bar's row is left out while there is no video to play (glass/studio.css), and its room with it.
         const playerShown = getComputedStyle(playerRow).display !== 'none';
         const room = fit ? fit.room : output.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
-            - (phone?.matches ? 88 + toastSlot() + statusRoom() + 2 * gap : 40 + gap) - (playerShown ? playerRoom() + gap : 0);
+            - (phone?.matches ? 88 + toastSlot() + statusRoom() + 2 * gap : 40 + gap) - (playerShown ? playerRoom() + gap : 0)
+            - (nextRow.childElementCount ? nextRow.offsetHeight + gap : 0);   // the next-steps row under a finished take
         if (!(width > 0) || !(room > 0) || !Number.isFinite(previewRatio) || previewRatio <= 0) return;
         const height = Math.max(Math.min(room, 160), Math.min(room, width / previewRatio));
         const fittedWidth = Math.min(width, height * previewRatio), fittedHeight = fittedWidth / previewRatio;
@@ -2190,7 +2194,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
     cleanup.push(() => worksColumn.dispose());
     // Phones have no rail; Creations is the top bar's works entry, there at every width.
     function syncHistory() {
-        stageBar.element.dataset.empty = String(!result?.video);
+        stageBar.element.dataset.empty = String(!result?.video); if (!result?.video) nextRow.replaceChildren();
         stageBar.setHistory(worksColumn.index(), worksColumn.rows().length);
         compareButton.disabled = !result?.video || worksColumn.rows().length < 2;
         compareButton.dataset.fvTipWhy = compareButton.disabled ? t('Needs a second video in the history', '历史里还要有另一条视频') : '';
@@ -2344,6 +2348,8 @@ export function openStudio(node, {extendFrom = null} = {}) {
                                                        isCurrent: () => dialog.open && dialog.dataset.closing !== 'true' && topDialog() === dialog && result === r}),
                                                    secondPass: r.preview ? secondPass(r) : null, reuse: r.preview ? null : reuse, layout: 'stage',
                                                    favorite: worksColumn && r.video ? value => worksColumn.setFavorite(r, value).catch(error => { notify(t('The favorite was not saved. Try again.', '收藏未能保存，请重试。'), null, 'fail'); throw error; }) : null, more: [...upscaleItems(r), guideItem()]}));
+        nextRow.replaceChildren(nextSteps(r, t));   // what the checks found and what to do next, under every finished take
+        fitPreview();
         refreshUpscaleItems(r);
         if (runButtonReady) updateExtendButton();
         stageBar.sync(); syncHistory();

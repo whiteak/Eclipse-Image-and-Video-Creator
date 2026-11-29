@@ -82,8 +82,13 @@ export function openReportCard(id, t = (en) => en) {
     again.onclick = () => run(true);
     lookButton.onclick = () => run(false, true);
     run(false);
-    // Brand finisher (plan step 4.1): end card after the last spoken word, logo, the look, music ducked under speech.
-    api.fetchApi('/freevideo/brands').then(r => r.json()).then(list => {
+    finishControls(id, t, body, dialog.lastElementChild);
+}
+
+// Brand finisher (plan step 4.1) and export sizes (4.4): a brand choice, Finish with brand and Export sizes put in
+// `actions`; what happens is said in `body`.
+export function finishControls(id, t, body, actions) {
+    return api.fetchApi('/freevideo/brands').then(r => r.json()).then(list => {
         list = Array.isArray(list) ? list : [];   // Export sizes shows even with no brand preset
         const pick = el('select');
         for (const b of list) { const o = el('option', b.name); o.value = b.id; pick.append(o); }
@@ -110,8 +115,24 @@ export function openReportCard(id, t = (en) => en) {
             note.className = response.ok ? 'fv-rc-pass' : 'fv-rc-fail';
             pack.disabled = false;
         };
-        dialog.lastElementChild.prepend(...(list.length ? [pick, go] : []), pack);
+        actions.prepend(...(list.length ? [pick, go] : []), pack);
     }).catch(() => {});
+}
+
+// Finish and share on its own (the result's next steps): the brand finish and the social sizes for one take.
+export function openFinish(id, t = (en) => en) {
+    ensureStyle();
+    const dialog = el('dialog', null, 'fv-report-card');
+    const body = el('div');
+    body.append(el('p', t('Finish adds your brand: the end card after the last spoken word, the logo, the look and music under the voice. '
+        + 'Export sizes makes 9:16, 4:5, 1:1 and 16:9 versions framed on the faces, ready for social posts.',
+        '加品牌：在最后一句台词后加片尾、标志、调色和配乐。导出尺寸：按人脸取景，生成 9:16、4:5、1:1 和 16:9 版本，可直接发布。'), 'fv-rc-note'));
+    const close = el('button', t('Close', '关闭')); close.onclick = () => dialog.close();
+    dialog.addEventListener('close', () => dialog.remove());
+    const actions = el('div', null, 'fv-rc-actions'); actions.append(close);
+    dialog.append(el('h2', t('Finish and share', '成片与分享')), body, actions);
+    document.body.append(dialog); dialog.showModal();
+    finishControls(id, t, body, actions);
 }
 
 // Best take first among several (plan step 1.2): each take's Report Card is made where missing, then ranked.
