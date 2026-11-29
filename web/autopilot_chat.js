@@ -4,6 +4,7 @@ import { cutTip } from './cut_tip.js';
 import { setTip } from './tip_words.js';
 import {agentGet, agentPost, retryAgentPost} from './agent_session.js';
 import {emptyFrameIcon} from './empty_frame.js';
+import {RECIPES, selectFirstBlank} from './recipes.js';
 import {engineReason} from './other_usage.js';
 import {ATTACH, attachmentURL, pickPictures, pictureGone, picturesOf, releasePicture, releasePictures, thumbnail, uploadPicture} from './chat_attachments.js';
 import {SCENE_TEXT, pickScene, sceneList, startScene, watchScene} from './whitebox_scenes.js';
@@ -1654,13 +1655,16 @@ export function agentChat(t, api, {open, edit, shown = () => true, changed = () 
     }
     function examples() {
         const item = el('li', 'fv-chat-examples'), list = el('div');
-        const lines = [t('Make a 10-second video: a rainy night, a girl squeezes onto the last bus', '生成一段 10 秒的视频：雨夜，女孩挤上末班车'),
-            t('Make a 1-minute vertical short film: a day in a coffee shop', '做一条 1 分钟的竖屏短片：咖啡店的一天')];
-        const fill = line => { input.value = line; input.dispatchEvent(new Event('input')); input.focus(); input.setSelectionRange?.(line.length, line.length); };
-        list.append(...lines.map(line => { const b = tip(press(null, line, () => fill(line)), 'example', t); b.prepend(glyph('M4 5h16v11H9l-5 4z', 1.8)); return b; }));
-        item.append(el('p', 'fv-chat-meta', t('Try saying:', '可以这样说：')), list);
+        // Create's starting points (recipes.js), said as requests: the first [part to replace] is selected for typing.
+        const fill = line => { input.value = line; input.dispatchEvent(new Event('input')); selectFirstBlank(input);
+            if (document.activeElement !== input) { input.focus(); input.setSelectionRange?.(line.length, line.length); } };
+        list.append(...RECIPES.filter(recipe => recipe.ask).map(recipe => {
+            const line = t(...recipe.ask), b = tip(press(null, t(...recipe.name), () => fill(line)), 'example', t);
+            b.dataset.line = b.dataset.fvTipUse = line; b.prepend(glyph('M4 5h16v11H9l-5 4z', 1.8)); return b;
+        }));
+        item.append(el('p', 'fv-chat-meta', t('Start from:', '从这里开始：')), list);
         return {element: item, update() { list.querySelectorAll('button').forEach(button => { button.disabled = !composeAllowed();
-            tip(button, 'example', t, {why: button.disabled ? t(...WHY.notConnected) : ''}); }); }};
+            tip(button, 'example', t, {why: button.disabled ? t(...WHY.notConnected) : ''}); button.dataset.fvTipUse = button.dataset.line; }); }};
     }
     function dots() {
         const item = el('li', 'fv-chat-thinking'), mark = el('span', 'fv-chat-dots'); mark.append(el('i'), el('i'), el('i'));
