@@ -501,6 +501,22 @@ def register():
             return web.json_response(dict(error=str(error)), status=409)
         return web.json_response(report, headers={'Cache-Control': 'no-store'})
 
+    @server.routes.post('/freevideo/report-card/sync')
+    async def sync(request):
+        """Line a take's voice up with the lips (the lip-sync flag's offset); the original stays as video.unsynced.mp4."""
+        if request.headers.get('X-FreeVideo-Library') != '1':
+            raise web.HTTPForbidden(text='Missing header')
+        try:
+            body = await request.json()
+            async with busy:
+                report = await asyncio.to_thread(line_up_voice, folder_paths.get_output_directory(),
+                                                 folder_paths.get_input_directory(), body.get('id'))
+        except (TypeError, AttributeError) as error:
+            raise web.HTTPBadRequest(text=str(error)) from error
+        except (ValueError, Unavailable, OSError) as error:
+            return web.json_response(dict(error=str(error)), status=409)
+        return web.json_response(report, headers={'Cache-Control': 'no-store'})
+
     @server.routes.post('/freevideo/report-card/look')
     async def look(request):
         """The picture reader's questions (wardrobe, set, hands, people) on one take, added to its Report Card."""
@@ -607,6 +623,34 @@ def _trim_opening(output_root, input_root, identity):
         report['trimmed_frames'] = cut
         (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
     return report
+
+
+def line_up_voice(output_root, input_root, identity):
+    """Moves a take's sound by the Report Card's lip-sync offset, so the voice meets the lips without a new take. The
+    first original is kept as video.unsynced.mp4 and every shift starts from it (the total offset is saved as
+    voice_shift_ms), then the take is checked again. Returns the new report, or the old one when sync was not flagged."""
+    with _trim_guard:
+        lock = _trim_locks.setdefault(identity, __import__('threading').Lock())
+    with lock:
+        from ..agent.media import shift_audio
+        folder = take_folder(output_root, identity)
+        report = saved(output_root, identity) or build(output_root, input_root, identity)
+        sync = next((f for f in report.get('flags', []) if f.get('check') == 'lip_sync'), None)
+        if sync is None or not sync.get('ms'):
+            return report
+        total = report.get('voice_shift_ms', 0) - int(sync['ms'])   # voice late (ms > 0) moves it earlier
+        if abs(total) > 1000:
+            raise ValueError('The voice is more than a second away from the lips; make another take instead.')
+        video, original, moved = folder / 'video.mp4', folder / 'video.unsynced.mp4', folder / 'video.synced.mp4'
+        if not original.exists():
+            video.replace(original)
+        moved.unlink(missing_ok=True)
+        shift_audio(original, moved, total / 1000)
+        moved.replace(video)
+        report = build(output_root, input_root, identity)
+        report['voice_shift_ms'] = total
+        (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
+        return report
 
 
 def drifted(video, opening):

@@ -43,8 +43,8 @@ export function nextSteps(record, t = (en) => en) {
         } catch { /* Read again below. */ }
         if (++tries < 12) setTimeout(read, 5000); else verdict.textContent = t('Report card', '成绩单');
     };
-    // A failed check: its main problem in one line, and one Fix that does the usual cure (cut an opening jump; for faces
-    // or anything else, another take of the same shot).
+    // A failed check: its main problem in one line, and one Fix that does the usual cure (cut an opening jump; move a
+    // voice that is off the lips; for faces or anything else, another take of the same shot).
     const fix = button(t('Fix it', '修复'), '', () => {});
     fix.hidden = true;
     const showCard = card => {
@@ -56,7 +56,9 @@ export function nextSteps(record, t = (en) => en) {
         fix.hidden = card.passed;
         if (card.passed) { say.textContent = ''; return; }
         const jump = flags.find(f => f.check === 'pop');
-        const main = jump || faces[0] || flags[0];
+        // A voice off the lips is moved in seconds; it is the Fix only when no face needs a whole new take anyway.
+        const sync = !jump && !faces.length ? flags.find(f => f.check === 'lip_sync') : null;
+        const main = jump || sync || faces[0] || flags[0];
         // A face in plain words: how alike it looks on a 0-100 scale, against the 72 a good take reaches.
         say.textContent = !jump && faces[0] && Number.isFinite(faces[0].median)
             ? t("{name}'s face looks less like the cast card than it should ({score} out of 100; good takes score 72 or more).",
@@ -72,6 +74,16 @@ export function nextSteps(record, t = (en) => en) {
                 const result = await response.json().catch(() => null);
                 fix.disabled = false;
                 if (response.ok && result) showCard(result); else say.textContent = result?.error || t('Could not cut it.', '没能剪掉。');
+            };
+        } else if (sync) {
+            fix.textContent = t('Fix it: line up the voice', '修复：对齐口型');
+            fix.title = t('Moves the sound so the voice meets the lips, in a few seconds with no new take; the original is kept', '移动声音让台词对上口型，几秒完成，无需重拍；原片会保留');
+            fix.onclick = async () => {
+                fix.disabled = true; say.textContent = t('Lining up the voice and checking again…', '正在对齐口型并重新检查…');
+                const response = await api.fetchApi('/freevideo/report-card/sync', {method: 'POST', headers, body: JSON.stringify({id})});
+                const result = await response.json().catch(() => null);
+                fix.disabled = false;
+                if (response.ok && result) showCard(result); else say.textContent = result?.error || t('Could not line it up.', '没能对齐。');
             };
         } else {
             fix.textContent = t('Fix it: make another take', '修复：再来一条');

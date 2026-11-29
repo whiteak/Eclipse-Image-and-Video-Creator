@@ -507,6 +507,61 @@ def trim_audio(path, out, start, end):
     return len(samples) / rate
 
 
+def shift_audio(path, out, seconds):
+    """A copy of a video with its sound moved `seconds` later (negative: earlier), for lining a voice up with the lips.
+    The picture is copied untouched; the sound keeps its length, with silence filling the gap and sound moved past either
+    end dropped. Returns the number of samples moved."""
+    import av
+    import numpy as np
+    from ..comfy_metadata import _copy_stream
+    from ..file_ops import publish
+    path, out = _file(path), Path(out)
+    if not isinstance(seconds, (int, float, Fraction)) or isinstance(seconds, bool) or not abs(seconds) <= 2:
+        raise ValueError('seconds must be a number from -2 to 2')
+    chunks = []
+    with _reading(path) as container:
+        audio = next(iter(container.streams.audio), None)
+        if audio is None:
+            raise ValueError('%s has no sound to move' % path.name)
+        rate = audio.codec_context.sample_rate or 48000
+        resampler = av.AudioResampler(format='fltp', layout='stereo', rate=rate)
+        for frame in container.decode(audio):
+            chunks += [converted.to_ndarray() for converted in resampler.resample(frame)]
+        chunks += [converted.to_ndarray() for converted in resampler.resample(None)]
+    sound = np.concatenate(chunks, axis=1).astype(np.float32) if chunks else np.zeros((2, 0), np.float32)
+    count, moved = sound.shape[1], round(float(seconds) * rate)
+    shifted = np.zeros_like(sound)
+    if moved >= 0:
+        shifted[:, moved:] = sound[:, :max(0, count - moved)]
+    else:
+        shifted[:, :max(0, count + moved)] = sound[:, -moved:]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    temporary = out.with_name('.shift-%s.mp4' % uuid.uuid4().hex)
+    try:
+        with _reading(path) as reader, av.open(str(temporary), 'w', format='mp4',
+                                               options={'movflags': 'use_metadata_tags+faststart'}) as writer:
+            for key, value in reader.metadata.items():   # the prompt and graph ride along, so Another take still works
+                writer.metadata[key] = value
+            source = _video_stream(reader)
+            video = _copy_stream(writer, source)
+            voice = writer.add_stream('aac', rate=rate, layout='stereo')
+            for packet in reader.demux(source):
+                if packet.dts is None:
+                    continue
+                packet.stream = video
+                writer.mux(packet)
+            step = 1024
+            for begin in range(0, count, step):
+                frame = av.AudioFrame.from_ndarray(np.ascontiguousarray(shifted[:, begin:begin + step]), format='fltp', layout='stereo')
+                frame.sample_rate, frame.pts, frame.time_base = rate, begin, Fraction(1, rate)
+                writer.mux(voice.encode(frame))
+            writer.mux(voice.encode(None))
+        publish(temporary, out)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return moved
+
+
 def sharpness(frame):
     """Variance of the 4-neighbour Laplacian on a small grey copy: higher is sharper."""
     import numpy as np
