@@ -8,6 +8,9 @@ A preset is a folder under <input>/eclipse-brands/<name>/ with brand.json and it
    "skin_reference": 120.5, "skin_ratio": 0.83,      optional (plan 4.2): saturation chosen per take so the skin inside
                                                      face boxes lands at reference x ratio (HSV S 0-255, measured on
                                                      the launch film with skin_level); "saturation" is the fallback
+   "neutral_skin": {"white_balance": 0.55, "skin_saturation": 0.815, "skin_shift": 3.75},   optional: partial white
+                                                     balance from the non-skin mid-tones, the orange skin band
+                                                     desaturated and nudged off orange (7 Sins pick, 29 Nov 2026)
    "compliance": "18+ only. Made with AI.",  optional line under the card
    "loudness": -14}
 The card starts 0.3 s after the last spoken word (so it never covers speech; the last frame is held when needed), else
@@ -115,6 +118,33 @@ def look(frame, saturation, sharpen, grain, rng):
     if grain:
         image += rng.normal(0, grain, image.shape[:2])[..., None]
     return image.clip(0, 255).astype(np.uint8)
+
+
+def neutral_skin(frame, white_balance, skin_saturation, skin_shift):
+    """One RGB uint8 frame with more neutral skin: the white balance moved part of the way to grey, measured on the
+    mid-tones that are not skin (the scene, not the faces); then the skin band (hue 5-45 degrees) takes less saturation
+    and a little yellow out. Levels tried on 29 Nov 2026: light .25/.92/1.5, medium .45/.85/3, strong .65/.78/4.5
+    (strong tips pink); Jason picked halfway between medium and strong."""
+    import numpy as np
+    x = frame.astype(np.float32) / 255
+    weights = np.array([.299, .587, .114], np.float32)
+    top, low = x.max(-1), x.min(-1)
+    lum = x @ weights
+    sat = (top - low) / np.maximum(top, 1e-6)
+    span = np.maximum(top - low, 1e-6)
+    r, g, b = x[..., 0], x[..., 1], x[..., 2]
+    hue = np.where(top == r, ((g - b) / span) % 6, np.where(top == g, (b - r) / span + 2, (r - g) / span + 4)) * 60
+    skin = (hue > 5) & (hue < 45) & (sat > .15) & (sat < .75) & (lum > .2) & (lum < .9)
+    pick = ~skin & (lum > .15) & (lum < .8)
+    if pick.sum() > 1000:
+        mean = x[pick].mean(0)
+        x = x * (1 + white_balance * (mean.mean() / np.maximum(mean, 1e-6) - 1))
+    weight = np.clip(1 - np.abs(hue - 25) / 25, 0, 1) * skin
+    grey = (x @ weights)[..., None]
+    x = grey + (x - grey) * (1 - weight[..., None] * (1 - skin_saturation))
+    x[..., 1] -= weight * skin_shift / 255
+    x[..., 2] += weight * skin_shift / 510
+    return (x.clip(0, 1) * 255).astype(np.uint8)
 
 
 def compose(frame, t, start, card, logo, logo_mask):
@@ -237,6 +267,7 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
     audio = mix(voice, music, rate, words, duration, float(preset.get('loudness', -14)))
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
+    neutral = preset.get('neutral_skin') if isinstance(preset.get('neutral_skin'), dict) else None
     part = out.with_name(out.stem + '.part.mp4')
     with av.open(str(part), 'w') as container:
         vs = container.add_stream('libx264', rate=round(fps))
@@ -246,6 +277,9 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
         aus.layout = 'stereo'
         for index, frame in enumerate(frames):
             t = index / fps
+            if neutral:
+                frame = neutral_skin(frame, float(neutral.get('white_balance', 0)), float(neutral.get('skin_saturation', 1)),
+                                     float(neutral.get('skin_shift', 0)))
             finished = compose(look(frame, saturation, float(preset.get('sharpen', 0)),
                                     float(preset.get('grain', 0)), rng), t, start, card, logo, mask)
             for packet in vs.encode(av.VideoFrame.from_ndarray(finished, format='rgb24')):

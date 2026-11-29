@@ -22,5 +22,15 @@ class SkinMatchTest(unittest.TestCase):
         self.assertIsNone(skin_match(self.patches((128, 128, 128)), 100.))   # grey: nothing to scale
 
 
+class NeutralSkinTest(unittest.TestCase):
+    def test_orange_skin_loses_saturation_scene_left_alone_without_balance(self):
+        import numpy as np
+        from freevideo_engine.finish import neutral_skin
+        frame = np.zeros((64, 64, 3), np.uint8); frame[...] = (90, 90, 90); frame[20:40, 20:40] = (220, 150, 90)
+        out = neutral_skin(frame, 0, .8, 0).astype(int)
+        self.assertLess(out[30, 30, 0] - out[30, 30, 2], 220 - 90)     # skin chroma reduced
+        self.assertEqual(tuple(out[5, 5]), (90, 90, 90))                # grey scene untouched
+
+
 if __name__ == '__main__':
     unittest.main()
