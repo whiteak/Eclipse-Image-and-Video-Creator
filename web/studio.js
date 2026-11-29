@@ -3931,7 +3931,27 @@ export function openStudio(node, {extendFrom = null} = {}) {
     cleanup.push(() => firstStart.dispose());
     const tourContext = {dialog, api, cn, onError: error => tourFault('', error), onTry: tryTourExample, onStartClip: tryStartClip, canTry: canTryTour, isBusy: () => busy || queued || capturing};
     cleanup.push(registerTourWorkspace(tourContext));
-    const tourTimer = setTimeout(async () => { const state = await firstStart.ready; if (!closed && !state?.firstRun && !tourContext.isBusy()) offerVersionTour(tourContext); }, 1400);
+    // The first time: Welcome asks what to make and goes there (welcome.js); it stands in for the version tour.
+    const welcomeFirst = async () => {
+        const {maybeWelcome} = await import('./welcome.js');
+        const version = await api.fetchApi('/freevideo/updates?client=1').then(r => r.ok ? r.json() : null).then(d => d?.current_release?.product_version || null).catch(() => null);
+        const autopilotTab = document.querySelector('.fv-view-switch [data-view="autopilot"]');
+        const video = await videoModelState((path, options) => api.fetchApi(path, options)).then(v => v?.installed !== false, () => true);
+        return maybeWelcome({api, t, version, can: {video, autopilot: Boolean(autopilotTab && !autopilotTab.hidden)}, actions: {
+            video: () => { firstStart?.dismiss(); prompt.focus(); recipes.scrollIntoView({block: 'nearest', behavior: 'smooth'}); },
+            film: async () => (await import('./film_paste.js')).openFilmPaste(t),
+            picture: () => globalThis.FreeVideoShell?.go?.('image').catch(() => {}),
+            cast: () => { mediaDetails.open = true; const add = dialog.querySelector('.fv-cast-add'); add?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); add?.click(); },
+            autopilot: toAutopilot,
+            tour: async () => (await import('./first_run_guide.js')).showGuide(),
+        }}).catch(() => false);
+    };
+    const tourTimer = setTimeout(async () => {
+        const state = await firstStart.ready;
+        if (closed || tourContext.isBusy() || document.querySelector('dialog[open]:not(.fv-studio)')) return;
+        if (await welcomeFirst()) return;
+        if (!state?.firstRun) offerVersionTour(tourContext);
+    }, 1400);
     cleanup.push(() => clearTimeout(tourTimer));
     const recentLoad = worksColumn.refresh();
     if (node.freevideoProgress && !node.freevideoProgress.chain) { showProgress(node.freevideoProgress); markReady(); }

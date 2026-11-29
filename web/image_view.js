@@ -38,6 +38,7 @@ import { createWorkColumn } from './work_column.js';
 import { pictureURL } from './picture_url.js';
 import { videoModelState } from './video_model.js';
 import { startVideoFrom } from './picture_to_video.js';
+import { PICTURE_RECIPES, selectFirstBlank } from './recipes.js';
 import { isHeld, worksClient, saveToWorks } from './image_works.js';
 import { createWarmer } from './image_view_warm.js';
 import { preloadMode } from './preload_setting.js';
@@ -337,6 +338,24 @@ export function openImageView(node, {studio = null, client: given = null, poll =
     const mentions = promptMentions({prompt, host: dialog, pictures: () => references.map((r, at) => ({url: r.url, label: label(at + 1)})), onAdd: () => openRefMenu(refAdd)});
     paintMentions = () => mentions.paint();
     promptGroup.body.append(enhancer.element, promptBar);
+    // Starting points under an empty prompt (recipes.js): a prompt with [parts to replace] and its shape.
+    const pictureRecipes = el('div', 'fv-iv-recipes');
+    pictureRecipes.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0;font-size:12px';
+    pictureRecipes.append(el('span', '', t('Start from:', '从这里开始：')));
+    pictureRecipes.firstChild.style.opacity = '.75';
+    for (const recipe of PICTURE_RECIPES) {
+        const chip = el('button', 'fv-iv-recipe', t(...recipe.name)); chip.type = 'button';
+        chip.style.cssText = 'padding:3px 10px;border-radius:999px;border:1px solid var(--border-color,#555);background:transparent;color:inherit;cursor:pointer';
+        tip(chip, t(...recipe.name), t('Fill the prompt; replace the [bracketed] parts', '填入提示词，替换[方括号]里的部分'));
+        chip.addEventListener('click', () => {
+            prompt.value = t(...recipe.prompt); changeSize({ratio: recipe.ratio});
+            prompt.dispatchEvent(new Event('input', {bubbles: true})); selectFirstBlank(prompt);
+        });
+        pictureRecipes.append(chip);
+    }
+    const syncPictureRecipes = () => { pictureRecipes.hidden = Boolean(prompt.value.trim()); };
+    prompt.addEventListener('input', syncPictureRecipes); syncPictureRecipes();
+    promptGroup.body.append(pictureRecipes);
 
     // References.
     const refGroup = section('refs', {title: t('Reference images', '参考图'), iconName: 'refs'});
