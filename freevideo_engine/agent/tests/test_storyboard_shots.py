@@ -25,5 +25,13 @@ class StoryboardShots(unittest.TestCase):
             drama.check(bad)
 
 
+class StoryboardFields(unittest.TestCase):
+    def test_the_film_request_accepts_a_last_frame(self):
+        from freevideo_engine.agent import production
+        problems = []
+        production._fields(PLAY, problems)
+        self.assertEqual(problems, [])
+
+
 if __name__ == '__main__':
     unittest.main()
