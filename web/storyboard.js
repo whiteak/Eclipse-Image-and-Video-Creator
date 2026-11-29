@@ -56,14 +56,14 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
     const cast = cardIds.length ? await (await api.fetchApi('/freevideo/storyboard/cast', {method: 'POST', headers: library, body: JSON.stringify({cards: cardIds})})).json() : {};
     const castPhotos = cast;   // (a shot's own "cast" list shadows the name below)
     const photosFor = keys => Object.fromEntries(keys.map(key => [key, (cast[play.characters?.[key]?.card]?.photos || []).slice(0, 2)]));
-    const board = el('div'); board.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:52vh;overflow:auto';
+    const board = el('div'); board.className = 'fv-film-board'; board.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:52vh;overflow:auto';
     host.append(board);
     const frames = {};   // shot index -> {start: {frame, reference}, end: {frame}}
     const jobs = [];
     (play.shots || []).forEach((shot, i) => {
         if (shot.continue) return;      // a continuing shot starts from the shot before it
         const people = (rows[i]?.cast || []).map(p => p.character).filter(Boolean);
-        const cell = el('div'); cell.style.cssText = 'border:1px solid var(--border-color,#444);border-radius:8px;padding:6px;font-size:12px';
+        const cell = el('div'); cell.className = 'fv-film-shot'; cell.style.cssText = 'border:1px solid var(--border-color,#444);border-radius:8px;padding:6px;font-size:12px';
         cell.append(el('div', `${i + 1}. ${String(shot.action || shot.idea || '').slice(0, 70)}`));
         const make = (kind) => {
             const box = el('div'); const img = el('img'); img.style.cssText = 'width:100%;border-radius:6px;display:block;margin-top:4px;background:#111;min-height:60px';
