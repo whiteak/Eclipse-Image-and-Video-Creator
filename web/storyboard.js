@@ -117,6 +117,8 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                             poses[card] = await picture(['Photoreal full-length studio photo of one person on a plain light grey backdrop, soft even light, head to shoes in the frame.',
                                 refs.length > 1 ? `<Picture 1> shows ${name}'s face, <Picture 2> their body and clothes.` : `<Picture 1> shows ${name}.`,
                                 'Exactly the same face, hair, body, clothes, shoes and accessories.',
+                                // Named too: from the pictures alone a pose redraw dropped Ava's blazer (29 Nov 2026).
+                                ...(play.characters[key].look ? [`${name}: ${play.characters[key].look}; every item worn exactly as listed.`] : []),
                                 `${name}'s pose: ${mine_words}.`,
                                 `A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, standing on their own.`].join(' '),
                                 refs, [832, 1472], seed);
