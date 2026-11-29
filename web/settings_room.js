@@ -147,6 +147,19 @@ export async function openSetup(options) {
         }
         nav.append(block);
     }
+    // The node editor (ComfyUI's graph) opens from here: the side menu keeps to making things, so it has no entry for it.
+    {
+        const entry = el('button', 'st-ni st-ni-nodes'); entry.type = 'button';
+        const label = el('span', 'lbl'), word = el('span', 'w', t('Node editor', '节点编辑器')); word.dataset.t = word.textContent; label.append(word);
+        entry.append(icon('layers', 'fv-i s'), label, el('span', 'end'));
+        entry.setAttribute('aria-label', t('Node editor', '节点编辑器'));
+        tip(entry, t('Node editor', '节点编辑器'), t("Open ComfyUI's node graph behind Eclipse", '打开 Eclipse 背后的 ComfyUI 节点图'));
+        entry.onclick = () => {
+            if (current?.open) current.close();
+            setTimeout(() => globalThis.FreeVideoShell?.go?.('nodes').catch(() => {}), 300);
+        };
+        nav.lastElementChild?.append(entry);
+    }
     // Up and down move between the pages of the dock.
     listenDialogKey(nav, 'keydown', event => {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
