@@ -108,12 +108,17 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                             const card = play.characters[key].card, mine = castPhotos[card] || {}, refs = [...(mine.photos || []).slice(0, 1), ...(mine.front ? [mine.front] : [])];
                             if (!refs.length) continue;
                             const name = play.characters[key].name || key;
+                            // Only this person's part of the moment: a sentence naming both drew extra people (29 Nov 2026).
+                            const others = carded.filter(k => k !== key).map(k => String(play.characters[k].name || k).toLowerCase());
+                            const mine_words = placing.split(/[;,.]|\band\b/).map(part => part.trim()).filter(part => part
+                                && (part.toLowerCase().includes(name.toLowerCase()) || !others.some(o => part.toLowerCase().includes(o))))
+                                .join(', ').replace(/\bboth\b/gi, '').replace(/\s+/g, ' ').trim() || `${name} stands`;
                             say.textContent = t(`Posing ${name}…`, `正在为${name}摆姿势…`);
                             poses[card] = await picture(['Photoreal full-length studio photo of one person on a plain light grey backdrop, soft even light, head to shoes in the frame.',
                                 refs.length > 1 ? `<Picture 1> shows ${name}'s face, <Picture 2> their body and clothes.` : `<Picture 1> shows ${name}.`,
                                 'Exactly the same face, hair, body, clothes, shoes and accessories.',
-                                `${name}'s pose for this moment: ${placing}`,
-                                'A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. One person only.'].join(' '),
+                                `${name}'s pose: ${mine_words}.`,
+                                `A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, standing on their own.`].join(' '),
                                 refs, [832, 1472], seed);
                         }
                         say.textContent = t('Drawing…', '绘制中…');

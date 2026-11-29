@@ -170,6 +170,14 @@ def cut_person(photo, tolerance=30, smallest=.003):
     # pixels near the edge go (they showed as a pale dotted outline once the person was darkened to the scene).
     rim = colour & ~ndimage.binary_erosion(colour, iterations=12)
     colour &= ~(rim & (np.abs(rgb - backdrop).sum(-1) < 3 * tolerance))
+    # One person: pieces beside the largest one go (a drawn pose can bring a second figure or a prop standing apart);
+    # pieces above or below it (a head cut off by a pale collar) stay.
+    labels, count = ndimage.label(colour)
+    if count > 1:
+        boxes = ndimage.find_objects(labels)
+        main = boxes[int(np.argmax(ndimage.sum(np.ones_like(labels), labels, range(1, count + 1))))][1]
+        centres = [(box[1].start + box[1].stop) / 2 for box in boxes]
+        colour = np.isin(labels, [i + 1 for i, c in enumerate(centres) if main.start <= c < main.stop])
     person = photo.convert('RGBA')
     person.putalpha(Image.fromarray((colour * 255).astype(np.uint8)))
     box = person.getchannel('A').getbbox()
