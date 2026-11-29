@@ -1,0 +1,107 @@
+// Storyboard for a pasted film: a start picture for each shot that does not continue another (and an end picture
+// where the script says how the shot ends), drawn by the picture model with the cast's photos; the user redoes any,
+// then every shot starts from its picture (freevideo_engine/storyboard.py, drama shot "first" / "last").
+import { api } from '../../scripts/api.js';
+
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const library = {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'};
+const SIZES = {'9:16': [832, 1472], '16:9': [1472, 832], '1:1': [1088, 1088], '4:5': [960, 1200], '3:4': [960, 1280], '4:3': [1280, 960]};
+const firstSentence = text => (String(text || '').match(/^[^.!?]*[.!?]/) || [String(text || '')])[0].trim();
+
+let token = null;
+async function picture(prompt, images, [width, height], seed) {
+    if (!token) token = (await (await api.fetchApi('/freevideo/image-gen')).json()).token;
+    const post = (action, body) => api.fetchApi('/freevideo/image-gen/' + action, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Image': token}, body: JSON.stringify(body)})
+        .then(r => r.json().then(v => ({ok: r.ok, ...v})));
+    const job = await post('generate', {model: 'minimax-h3-image', prompt, width, height, images, seed});
+    if (!job.job) throw new Error(job.message_en || job.error || 'The picture could not start.');
+    for (;;) {
+        await new Promise(r => setTimeout(r, 2500));
+        const state = await post('status', {job: job.job});
+        if (state.phase === 'complete') return state.file;
+        if (state.phase === 'failed' || state.phase === 'cancelled') throw new Error(state.message_en || state.error || 'The picture failed.');
+    }
+}
+
+// The words for one picture: the shot's look and start (or end), each person's look, and which pictures show whom.
+function describe(play, shot, people, photos, {end = null, offset = 0} = {}) {
+    const parts = ['Photoreal cinematic film still.'];
+    if (end) parts.push('The same place, camera position, framing and light as <Picture 1>.');
+    if (shot.framing) parts.push(shot.framing + '.');
+    if (play.style) parts.push(play.style + '.');
+    parts.push(end ? 'Now: ' + end : firstSentence(shot.action || shot.idea || shot.prompt));
+    let n = offset;
+    for (const key of people) {
+        const person = play.characters?.[key] || {}, name = person.name || key;
+        const mine = photos[key] || [];
+        const tags = mine.map(() => `<Picture ${++n}>`);
+        parts.push(`${name}${person.look ? ': ' + person.look : ''}${tags.length ? `; face exactly as in ${tags.join(' and ')}` : ''}.`);
+    }
+    return parts.join(' ');
+}
+
+// Fills `host` with the storyboard and resolves with the film's screenplay using the approved pictures.
+export async function storyboard(host, play, rows, ends, t, {onReady}) {
+    host.replaceChildren(el('p', t('Drawing the storyboard: a start picture for each shot (and an end picture where the script says how it ends). Redo any that is wrong.', '正在画分镜：每个镜头一张开始画面（剧本写明结尾的再加一张结尾画面）。不满意的可以重画。'), 'fv-rc-note'));
+    const size = SIZES[play.aspect] || SIZES['9:16'];
+    const cardIds = [...new Set(Object.values(play.characters || {}).map(p => p?.card).filter(c => typeof c === 'string'))];
+    const cast = cardIds.length ? await (await api.fetchApi('/freevideo/storyboard/cast', {method: 'POST', headers: library, body: JSON.stringify({cards: cardIds})})).json() : {};
+    const photosFor = keys => Object.fromEntries(keys.map(key => [key, (cast[play.characters?.[key]?.card]?.photos || []).slice(0, 2)]));
+    const board = el('div'); board.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:52vh;overflow:auto';
+    host.append(board);
+    const frames = {};   // shot index -> {start: {frame, reference}, end: {frame}}
+    const jobs = [];
+    (play.shots || []).forEach((shot, i) => {
+        if (shot.continue) return;      // a continuing shot starts from the shot before it
+        const people = (rows[i]?.cast || []).map(p => p.character).filter(Boolean);
+        const cell = el('div'); cell.style.cssText = 'border:1px solid var(--border-color,#444);border-radius:8px;padding:6px;font-size:12px';
+        cell.append(el('div', `${i + 1}. ${String(shot.action || shot.idea || '').slice(0, 70)}`));
+        const make = (kind) => {
+            const box = el('div'); const img = el('img'); img.style.cssText = 'width:100%;border-radius:6px;display:block;margin-top:4px;background:#111;min-height:60px';
+            const say = el('div', t('Waiting…', '等待中…')); const redo = el('button', kind === 'start' ? t('Redo start', '重画开始') : t('Redo end', '重画结尾'));
+            redo.disabled = true; box.append(el('b', kind === 'start' ? t('Start', '开始') : t('End', '结尾')), img, say, redo);
+            let seed = 1000 + i * 10 + (kind === 'end' ? 5 : 0);
+            const draw = async () => {
+                redo.disabled = true; say.textContent = t('Drawing…', '绘制中…');
+                try {
+                    const photos = photosFor(people), faces = people.flatMap(key => photos[key]);
+                    let prompt, images;
+                    if (kind === 'start') { prompt = describe(play, shot, people, photos); images = faces; }
+                    else {
+                        if (!frames[i]?.start) throw new Error(t('Draw the start picture first.', '请先画开始画面。'));
+                        prompt = describe(play, shot, people, photos, {end: ends[i], offset: 1}); images = [frames[i].start.reference, ...faces];
+                    }
+                    const file = await picture(prompt, images, size, seed);
+                    const kept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file})})).json();
+                    if (!kept.frame) throw new Error(kept.error || 'The picture was not kept.');
+                    frames[i] = {...frames[i], [kind]: kept};
+                    img.src = api.apiURL('/view?' + new URLSearchParams({filename: file.split('/').pop(), subfolder: file.split('/').slice(0, -1).join('/'), type: 'output'}));
+                    say.textContent = '';
+                } catch (error) { say.textContent = error.message; }
+                redo.disabled = false; seed += 1; check();
+            };
+            redo.onclick = () => void draw();
+            jobs.push(draw);
+            return box;
+        };
+        cell.append(make('start'));
+        if (ends[i]) cell.append(make('end'));
+        board.append(cell);
+    });
+    const check = () => {
+        const wanted = (play.shots || []).map((shot, i) => shot.continue ? true : Boolean(frames[i]?.start) && (!ends[i] || Boolean(frames[i]?.end)));
+        if (wanted.every(Boolean)) onReady(filmWith());
+    };
+    // The film: each shot starts (and ends) on its approved pictures; shots with two or more cast members get three
+    // takes, so the director can keep the one whose faces come out best.
+    const filmWith = () => {
+        const film = JSON.parse(JSON.stringify(play));
+        film.shots.forEach((shot, i) => {
+            if (frames[i]?.start) shot.first = {file: frames[i].start.frame};
+            if (frames[i]?.end) shot.last = {file: frames[i].end.frame};
+            if (rows[i]?.ensemble || (rows[i]?.cast || []).length >= 2) shot.takes = Math.max(shot.takes || 0, 3);
+        });
+        return film;
+    };
+    for (const job of jobs) await job();   // one picture at a time: they share the graphics card
+}

@@ -209,6 +209,12 @@ def check(play, single_seconds=BLOCK_SECONDS):
                     '(a following shot with continue=true carries the same people further)' % single_seconds)
         if shot.get('first') is not None:
             validate(specs.media_item, shot['first'], path + '/first', image=True)
+        # The last frame (storyboard end picture): where a shot that changes something must end.
+        if shot.get('last') is not None:
+            if shot.get('continue'):
+                problem(path + '/last', 'a continuing shot cannot also have a last frame')
+            else:
+                validate(specs.media_item, shot['last'], path + '/last', image=True)
         if 'references' in shot:
             refs = shot['references']
             if not isinstance(refs, list) or len(refs) > 32:
@@ -520,6 +526,11 @@ def cast_references(play, shot, cards, *, continues=False):
         # An empty list is the shot's own choice of no pictures: no cards are added.
         result['cast_reference'] = 'own'
         return result
+    # Two or more carded people with a first frame (a storyboard picture): the Ensemble model takes the first frame and
+    # their pictures together, so the first frame is Picture 1 (the shot's own picture) and the cards follow it.
+    first_and_cast = shot.get('first') is not None and own is None and len(keys) >= 2
+    if first_and_cast:
+        own = [dict(shot['first'])]
     if shot.get('first') is not None and own is None:
         # A first frame cannot travel with reference pictures; the people still get their written descriptions.
         subjects = []
@@ -595,6 +606,10 @@ def cast_references(play, shot, cards, *, continues=False):
     if subjects:
         result['prefix'] = subject_definitions(subjects)
         result['subjects'] = subjects
+    if first_and_cast:
+        result['references'][:0] = own   # the first frame leads the pictures, as Picture 1
+        result['prefix'] = (result['prefix'] or '') + (' <Picture 1> is the first frame: the video starts exactly on '
+                            '<Picture 1>, with the same framing, set, light, clothes and faces.')
     result['cast_reference'] = ('missing' if result['missing'] else
                                 'partial' if result['omitted'] or result['voice_omitted'] else 'cards')
     return result
@@ -728,6 +743,8 @@ def shot_job(play, shot, index, ref):
         job['media'] = {'first': {'from_job': '@s%d' % (index - 1), 'frame': 'last'}}
     elif shot.get('first'):
         job['media'] = {'first': shot['first']}
+    if shot.get('last') and not shot.get('continue'):
+        job.setdefault('media', {})['last'] = shot['last']
     return job
 
 

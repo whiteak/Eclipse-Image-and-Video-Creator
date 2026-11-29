@@ -4,6 +4,7 @@
 import { api } from '../../scripts/api.js';
 import { agentGet, agentPost } from './agent_session.js';
 import { ensureStyle } from './report_card.js';
+import { storyboard } from './storyboard.js';
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
@@ -28,7 +29,8 @@ Reply with the JSON only: no comments, no explanation.
      "action": "What happens, second by second, in plain visible terms. Use the characters' names.",
      "camera": "One camera move, or a still camera",
      "lines": [{"who": "ava", "line": "Welcome to Seven Sins Entertainment.", "how": "says clearly and slowly"}],
-     "sound": "What we hear besides speech"},
+     "sound": "What we hear besides speech",
+     "end": "Only when the shot changes something: how its last frame looks, e.g. the door now open, James in the doorway"},
     {"id": "inside", "seconds": 10, "continue": true, "framing": "medium close-up", "action": "...", "camera": "..."}
   ]
 }
@@ -40,6 +42,9 @@ Rules:
 - Start every "action" with where everyone is at the first frame (inside or outside, which side, how far apart), then ONE motion.
   Never ask for two states at once ("opens the door" and "stands in the doorway"): split them into two shots, or start
   with the door already open. Opening doors, sitting down and getting into cars are hard: give them their own shot.
+- Play actions (doors, walking in, arriving) in a wider shot, then cut to a waist-up shot for faces and spoken lines:
+  faces hold their likeness best waist-up. Use "end" on a shot that changes something (the door now open) so the
+  storyboard can draw where it must finish.
 - Keep hands off handles, knobs, buttons and other small parts (the model grabs the wrong one): start with doors
   already open, or frame the shot so the hand on the handle is out of view.
 - One clear action per shot. Hands: one simple, slow movement; avoid juggling, pouring, writing, typing or passing small things.
@@ -100,15 +105,25 @@ export async function openFilmPaste(t = (en) => en) {
     const pasted = el('textarea'); pasted.rows = 10; pasted.style.width = '100%';
     pasted.placeholder = t("Paste the chatbot's reply here", '把聊天机器人的回复粘贴到这里');
     const result = el('div'), say = el('p', null, 'fv-rc-note');
-    const check = el('button', t('Check', '检查')), make = el('button', t('Make the film', '生成影片'));
-    make.disabled = true;
-    let request = null;
+    const check = el('button', t('Check', '检查')), make = el('button', t('Make the film now', '直接生成影片'));
+    const board = el('button', t('Storyboard first (recommended)', '先画分镜（推荐）'));
+    board.title = t('A start picture for each shot (and an end picture where something changes), so the staging is right before filming', '每个镜头先画开始画面（有变化的加结尾画面），开拍前确认站位和动作');
+    make.disabled = board.disabled = true;
+    let request = null, planRows = [], ends = [];
+    board.onclick = async () => {
+        if (!request) return;
+        board.disabled = make.disabled = true;
+        make.textContent = t('Make the film from these', '用这些画面生成影片');
+        await storyboard(result, request.screenplay, planRows, ends, t, {onReady: film => { request = {...request, screenplay: film}; make.disabled = false; }});
+    };
     check.onclick = async () => {
-        result.replaceChildren(); make.disabled = true; request = null;
+        result.replaceChildren(); make.disabled = board.disabled = true; request = null; make.textContent = t('Make the film now', '直接生成影片');
         let play;
         try { play = readFilm(pasted.value); } catch (error) { say.textContent = error.message; say.className = 'fv-rc-fail'; return; }
         play = play.screenplay || play;      // the full request shape is accepted too
         const unknown = linkCards(play, cards);
+        // "end" (how a shot's last frame looks) is for the storyboard's end picture; the film format has no such field.
+        ends = (play.shots || []).map(shot => { const text = typeof shot?.end === 'string' ? shot.end.trim() : ''; if (shot) delete shot.end; return text; });
         say.textContent = t('Checking…', '检查中…'); say.className = 'fv-rc-note';
         const body = {screenplay: play, director: 'builtin'};
         const response = await agentPost(api, '/freevideo/agent/drama/plan', body).catch(() => null);
@@ -142,7 +157,7 @@ export async function openFilmPaste(t = (en) => en) {
         if (jumps.length) result.append(el('p', t('Shot {list} continues the shot before but asks for a new framing, so the video will probably cut there. Keep the same framing and put the change in "camera" (for example "the camera pushes in to a close-up").',
             '镜头 {list} 接续上一镜，却换了景别，视频很可能会在那里切镜。请保持同样的景别，把变化写进 "camera"（例如"镜头推近到特写"）。', {list: jumps.join(', ')}).replace('{list}', jumps.join(', ')), 'fv-rc-note'));
         if (unknown.length) result.append(el('p', t('Not in your cast (described from the script instead): ', '不在角色库中（按剧本描述生成）：') + unknown.join(', '), 'fv-rc-note'));
-        request = body; make.disabled = false;
+        request = body; planRows = shots; make.disabled = false; board.disabled = false;
     };
     make.onclick = async () => {
         if (!request) return;
@@ -158,7 +173,7 @@ export async function openFilmPaste(t = (en) => en) {
     };
     const close = el('button', t('Close', '关闭')); close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove());
-    const actions = el('div', null, 'fv-rc-actions'); actions.append(check, make, close);
+    const actions = el('div', null, 'fv-rc-actions'); actions.append(check, board, make, close);
     dialog.append(el('h2', t('Paste a film', '粘贴影片剧本')), steps, copy, pasted, say, result, actions);
     document.body.append(dialog); dialog.showModal();
 }

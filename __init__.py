@@ -162,6 +162,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] Tracked graphics routes not registered: %s', error)
     try:
+        # Storyboard for pasted films: cast photos for the picture model and approved pictures for the film.
+        from .freevideo_engine.storyboard import register as storyboard_routes
+        storyboard_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Storyboard routes not registered: %s', error)
+    try:
         # Export pack: 9:16, 4:5, 1:1 and 16:9 framed on the faces, sound at -14 LUFS (fork addition).
         from .freevideo_engine.export_pack import register as export_pack_routes
         export_pack_routes()
