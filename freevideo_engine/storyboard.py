@@ -142,6 +142,15 @@ def cut_person(photo, tolerance=30, smallest=.003):
         sizes = ndimage.sum(np.ones_like(labels), labels, range(1, count + 1))
         gaps = np.isin(labels, 1 + np.flatnonzero(sizes >= smallest * colour.sum()))
         colour &= ~ndimage.binary_dilation(gaps, iterations=2)
+    # The studio floor shadow round the shoes: grey patches reaching the figure's lowest rows (it showed as a white
+    # blob between Marcus's shoes once light-matched).
+    rows = np.flatnonzero(colour.any(1))
+    if rows.size:
+        grey = colour & (np.ptp(rgb, -1) < 18) & (rgb.mean(-1) > 100)
+        grey[:rows[0] + int(.8 * (rows[-1] - rows[0]))] = False
+        labels, count = ndimage.label(grey)
+        floor = set(np.unique(labels[max(rows[-1] - (rows[-1] - rows[0]) // 30, 0):rows[-1] + 1])) - {0}
+        colour &= ~np.isin(labels, list(floor))
     body = depth_silhouette(photo)
     if body is not None:
         rows = np.flatnonzero(body.any(1))                # the floor: the depth model joins it to the feet, so the

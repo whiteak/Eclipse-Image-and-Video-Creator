@@ -114,9 +114,10 @@ export async function openFilmPaste(t = (en) => en) {
     const check = el('button', t('Check', '检查')), make = el('button', t('Make the film now', '直接生成影片'));
     const board = el('button', t('Storyboard first (recommended)', '先画分镜（推荐）'));
     board.title = t('A start picture for each shot (and an end picture where something changes), so the staging is right before filming', '每个镜头先画开始画面（有变化的加结尾画面），开拍前确认站位和动作');
-    make.disabled = board.disabled = true;
     let request = null, planRows = [], ends = [], sets = [];
+    // Both buttons run Check first when it was skipped (they used to sit disabled with no sign why).
     board.onclick = async () => {
+        if (!request) await check.onclick();
         if (!request) return;
         board.disabled = make.disabled = true;
         make.textContent = t('Make the film from these', '用这些画面生成影片');
@@ -169,6 +170,7 @@ export async function openFilmPaste(t = (en) => en) {
         request = body; planRows = shots; make.disabled = false; board.disabled = false;
     };
     make.onclick = async () => {
+        if (!request) await check.onclick();
         if (!request) return;
         make.disabled = true; say.textContent = t('Starting…', '正在开始…');
         const response = await agentPost(api, '/freevideo/agent/drama/start', request).catch(() => null);
