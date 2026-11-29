@@ -37,14 +37,47 @@ export function nextSteps(record, t = (en) => en) {
             const response = await api.fetchApi('/freevideo/report-card?' + new URLSearchParams({id}), {cache: 'no-store'});
             const card = response.ok ? await response.json() : null;
             if (card && typeof card.passed === 'boolean') {
-                const problems = (card.faces || []).filter(f => f.passed === false).length + (card.flags || []).length;
-                verdict.dataset.state = card.passed ? 'pass' : 'look';
-                verdict.textContent = card.passed ? t('✓ Checks passed', '✓ 检查通过')
-                    : t('⚠ {count} to look at', '⚠ {count} 处要看', {count: problems || 1}).replace('{count}', String(problems || 1));
+                showCard(card);
                 return;
             }
         } catch { /* Read again below. */ }
         if (++tries < 12) setTimeout(read, 5000); else verdict.textContent = t('Report card', '成绩单');
+    };
+    // A failed check: its main problem in one line, and one Fix that does the usual cure (cut an opening jump; for faces
+    // or anything else, another take of the same shot).
+    const fix = button(t('Fix it', '修复'), '', () => {});
+    fix.hidden = true;
+    const showCard = card => {
+        const faces = (card.faces || []).filter(f => f.passed === false), flags = card.flags || [];
+        const problems = faces.length + flags.length;
+        verdict.dataset.state = card.passed ? 'pass' : 'look';
+        verdict.textContent = card.passed ? t('✓ Checks passed', '✓ 检查通过')
+            : t('⚠ {count} to look at', '⚠ {count} 处要看', {count: problems || 1}).replace('{count}', String(problems || 1));
+        fix.hidden = card.passed;
+        if (card.passed) { say.textContent = ''; return; }
+        const jump = flags.find(f => f.check === 'pop');
+        const main = jump || faces[0] || flags[0];
+        // A face in plain words: how alike it looks on a 0-100 scale, against the 72 a good take reaches.
+        say.textContent = !jump && faces[0] && Number.isFinite(faces[0].median)
+            ? t("{name}'s face looks less like the cast card than it should ({score} out of 100; good takes score 72 or more).",
+                '{name} 的脸和角色卡不够像（{score}/100；好的版本在 72 以上）。', {name: faces[0].name, score: Math.round(100 * faces[0].median)})
+                .replace('{name}', faces[0].name).replace('{score}', String(Math.round(100 * faces[0].median)))
+            : main?.text || '';
+        if (jump) {
+            fix.textContent = t('Fix it: cut the opening jump', '修复：剪掉开头跳帧');
+            fix.title = t('Cuts the first few frames where the picture jumps; the original is kept', '剪掉开头跳帧的几帧，原片会保留');
+            fix.onclick = async () => {
+                fix.disabled = true; say.textContent = t('Cutting the jump and checking again…', '正在剪掉跳帧并重新检查…');
+                const response = await api.fetchApi('/freevideo/report-card/trim', {method: 'POST', headers, body: JSON.stringify({id})});
+                const result = await response.json().catch(() => null);
+                fix.disabled = false;
+                if (response.ok && result) showCard(result); else say.textContent = result?.error || t('Could not cut it.', '没能剪掉。');
+            };
+        } else {
+            fix.textContent = t('Fix it: make another take', '修复：再来一条');
+            fix.title = t('The same shot with a new seed; faces and movement differ from take to take', '同样的镜头换个种子；每条的人脸和动作都会不同');
+            fix.onclick = () => another.click();
+        }
     };
     void read();
     const another = button(t('Another take', '再来一条'), t('The same shot again with a new seed: same pictures, cast and settings', '同样的图片、角色和设置，换个种子再来一条'), async () => {
@@ -57,6 +90,6 @@ export function nextSteps(record, t = (en) => en) {
     const notes = button(t('Notes & retake', '备注与重做'), t('Note what is wrong at a moment, then make a retake that fixes it', '在某一刻写下问题，再按备注重做'), () => openReviewNotes(id, t));
     const finish = button(t('Finish & share', '成片与分享'), t('Brand end card, logo, look and music, and sizes for social posts', '品牌片尾、标志、调色、配乐，以及社交平台尺寸'), () => openFinish(id, t));
     const pin = button(t('Pin a graphic', '固定图形'), t('Pin a logo, picture or screen recording onto a surface in the shot', '把标志、图片或录屏固定到画面里的平面上'), () => openTrackedGraphic(id, t));
-    bar.append(verdict, another, notes, finish, pin, say);
+    bar.append(verdict, fix, another, notes, finish, pin, say);
     return bar;
 }
