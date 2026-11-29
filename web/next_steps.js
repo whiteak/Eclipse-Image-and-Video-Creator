@@ -1,7 +1,7 @@
 // Next steps under a finished take: what the automatic checks found, and the things people do next (another take,
 // notes and a retake, the brand finish and social sizes, a pinned graphic), so none of it hides in a menu.
 import { api } from '../../scripts/api.js';
-import { openReportCard, openFinish, ensureStyle } from './report_card.js';
+import { openReportCard, openFinish, openRanking, ensureStyle } from './report_card.js';
 import { openReviewNotes } from './review_notes.js';
 import { openTrackedGraphic } from './tracked_graphics.js';
 
@@ -99,9 +99,26 @@ export function nextSteps(record, t = (en) => en) {
         say.textContent = response.ok ? t('Another take is queued.', '已加入新的一条。') : (answer.error || t('Could not queue it.', '没能加入。'));
         another.disabled = false;
     });
+    // Best of 3: two more takes with new seeds, queued together; once they are made the checks rank all three.
+    const best = button(t('Best of 3', '三选一'), t('Two more takes of this shot; the checks pick the best of the three', '再做两条同样的镜头，由检查选出三条中最好的'), async () => {
+        best.disabled = true; say.textContent = t('Queuing two more takes…', '正在加入两条新版本…');
+        const response = await api.fetchApi('/freevideo/best-of', {method: 'POST', headers, body: JSON.stringify({id, takes: 3})});
+        const run = await response.json().catch(() => ({}));
+        if (!response.ok) { say.textContent = run.error || t('Could not queue them.', '没能加入。'); best.disabled = false; return; }
+        const watch = async () => {
+            let state = null;
+            try { const r = await api.fetchApi('/freevideo/best-of?' + new URLSearchParams({id: run.id}), {cache: 'no-store'}); state = r.ok ? await r.json() : null; } catch { /* Read again below. */ }
+            if (state?.phase === 'complete') { best.disabled = false; say.textContent = ''; openRanking(state.made, t); return; }
+            if (state?.phase === 'failed' || !state) { best.disabled = false; say.textContent = state?.error || t('The takes stopped.', '新版本中断了。'); return; }
+            if (bar.isConnected) say.textContent = t('Best of 3: {done} of 3 takes made; the best is picked when all are done.', '三选一：已完成 {done}/3 条，全部完成后选出最好的。', {done: state.made.length})
+                .replace('{done}', String(state.made.length));
+            setTimeout(watch, 10000);
+        };
+        void watch();
+    });
     const notes = button(t('Notes & retake', '备注与重做'), t('Note what is wrong at a moment, then make a retake that fixes it', '在某一刻写下问题，再按备注重做'), () => openReviewNotes(id, t));
     const finish = button(t('Finish & share', '成片与分享'), t('Brand end card, logo, look and music, and sizes for social posts', '品牌片尾、标志、调色、配乐，以及社交平台尺寸'), () => openFinish(id, t));
     const pin = button(t('Pin a graphic', '固定图形'), t('Pin a logo, picture or screen recording onto a surface in the shot', '把标志、图片或录屏固定到画面里的平面上'), () => openTrackedGraphic(id, t));
-    bar.append(verdict, fix, another, notes, finish, pin, say);
+    bar.append(verdict, fix, another, best, notes, finish, pin, say);
     return bar;
 }

@@ -166,7 +166,9 @@ export function openRanking(ids, t = (en) => en) {
                 const problems = [...card.flags, ...(card.look?.flags || [])].length;
                 if (problems) words.append(el('div', t('{count} flags', '{count} 个问题', { count: problems }), 'fv-rc-note'));
                 const open = el('button', t('Report card', '成绩单')); open.onclick = () => openReportCard(card.id, t);
-                row.append(image, words, open);
+                const show = el('button', t('Open', '打开'));
+                show.onclick = async () => { dialog.close(); (await import('./library.js')).openLibrary(t, {selectedWork: card.id}); };
+                row.append(image, words, show, open);
                 body.append(row);
             });
         } catch (error) { body.replaceChildren(el('p', error.message, 'fv-rc-fail')); }
