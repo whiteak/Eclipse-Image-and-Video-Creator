@@ -13,7 +13,11 @@ async function picture(prompt, images, [width, height], seed) {
     if (!token) token = (await (await api.fetchApi('/freevideo/image-gen')).json()).token;
     const post = (action, body) => api.fetchApi('/freevideo/image-gen/' + action, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Image': token}, body: JSON.stringify(body)})
         .then(r => r.json().then(v => ({ok: r.ok, ...v})));
-    const job = await post('generate', {model: 'minimax-h3-image', prompt, width, height, images, seed});
+    let job = await post('generate', {model: 'minimax-h3-image', prompt, width, height, images, seed});
+    if (job.error === 'reload') {   // Eclipse restarted and gave the picture service a new token: fetch it once and retry
+        token = (await (await api.fetchApi('/freevideo/image-gen')).json()).token;
+        job = await post('generate', {model: 'minimax-h3-image', prompt, width, height, images, seed});
+    }
     if (!job.job) throw new Error(job.message_en || job.error || 'The picture could not start.');
     for (;;) {
         await new Promise(r => setTimeout(r, 2500));
