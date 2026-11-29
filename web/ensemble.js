@@ -6,7 +6,8 @@ import { ensureStyle } from './report_card.js';
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const post = (path, body) => api.fetchApi(path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify(body)});
 
-export async function openEnsemble(t = (en) => en) {
+// preset {cards, prompt, opening}: from Create, the characters its prompt names, the prompt, and its first frame (an input name).
+export async function openEnsemble(t = (en) => en, preset = {}) {
     ensureStyle();
     const dialog = el('dialog', null, 'fv-report-card');   // the Report Card dialog's look
     const body = el('div');
@@ -23,10 +24,14 @@ export async function openEnsemble(t = (en) => en) {
 
     const cards = await agentGet(api, '/freevideo/agent/cast?kind=character&limit=200').then(r => r.json()).then(d => d.cards || []).catch(() => []);
     const picks = el('div');
-    const boxes = cards.map(card => { const label = el('label'); const box = el('input'); box.type = 'checkbox'; box.value = card.id; label.append(box, ' ' + card.name); picks.append(el('div')); picks.lastChild.append(label); return box; });
+    const boxes = cards.map(card => { const label = el('label'); const box = el('input'); box.type = 'checkbox'; box.value = card.id; box.checked = (preset.cards || []).includes(card.id); label.append(box, ' ' + card.name); picks.append(el('div')); picks.lastChild.append(label); return box; });
     if (!cards.length) picks.append(el('p', t('Make character cards in the Cast tab first.', '请先在角色页创建角色卡。'), 'fv-rc-fail'));
     const file = el('input'); file.type = 'file'; file.accept = 'image/*';
+    // Create's first frame is used as the opening picture unless another is chosen here.
+    const opening = el('div'); opening.append(file);
+    if (preset.opening) opening.prepend(el('div', t('Using the first frame from Create. Choose a file to use another.', '使用创作面板的首帧；也可另选文件。'), 'fv-rc-note'));
     const prompt = el('textarea'); prompt.rows = 7; prompt.style.width = '100%';
+    if (preset.prompt) prompt.value = String(preset.prompt).replace(/@(\S+)/g, '$1');   // names, not @ mentions
     prompt.placeholder = t('What happens: the setting, who stands where, the action second by second, and any spoken line.', '描述场景、站位、动作和台词。');
     const seconds = el('input'); seconds.type = 'number'; seconds.min = '5'; seconds.max = '15'; seconds.value = '10';
     const camera = el('select');   // camera path presets (plan 6.1): a guide clip from the opening picture, as depth
@@ -47,7 +52,7 @@ export async function openEnsemble(t = (en) => en) {
     for (const n of [1, 2, 3, 4]) { const o = el('option', n === 1 ? t('1 take', '1 个版本') : t('{n} takes, keep the best', '{n} 个版本，保留最佳', { n })); o.value = String(n); takes.append(o); }
     takes.value = '2';
     const status = el('p', null, 'fv-rc-note');
-    for (const [label, input] of [[t('Characters', '角色'), picks], [t('Opening picture (frame one)', '开场图'), file], [t('Prompt', '提示词'), prompt],
+    for (const [label, input] of [[t('Characters', '角色'), picks], [t('Opening picture (frame one)', '开场图'), opening], [t('Prompt', '提示词'), prompt],
                                   [t('Seconds', '秒数'), seconds], [t('Camera move', '运镜'), camera], [t('Interaction', '互动'), interaction], [t('Quality', '质量'), quality], [t('Takes', '版本'), takes]]) {
         body.append(el('div', label, 'fv-rc-verdict'), input);
     }
@@ -56,13 +61,16 @@ export async function openEnsemble(t = (en) => en) {
     make.onclick = async () => {
         const chosen = boxes.filter(b => b.checked).map(b => b.value);
         if (chosen.length < 2) { status.textContent = t('Pick at least two characters.', '至少选择两个角色。'); return; }
-        if (!file.files[0]) { status.textContent = t('Choose an opening picture.', '请选择开场图。'); return; }
+        if (!file.files[0] && !preset.opening) { status.textContent = t('Choose an opening picture.', '请选择开场图。'); return; }
         if (!prompt.value.trim()) { status.textContent = t('Write what happens in the shot.', '请填写提示词。'); return; }
         make.disabled = true;
         try {
-            const form = new FormData(); form.append('image', file.files[0]); form.append('subfolder', 'freevideo/ensemble'); form.append('type', 'input');
-            const uploaded = await (await api.fetchApi('/upload/image', {method: 'POST', body: form})).json();
-            const opening = (uploaded.subfolder ? uploaded.subfolder + '/' : '') + uploaded.name;
+            let opening = preset.opening;
+            if (file.files[0]) {
+                const form = new FormData(); form.append('image', file.files[0]); form.append('subfolder', 'freevideo/ensemble'); form.append('type', 'input');
+                const uploaded = await (await api.fetchApi('/upload/image', {method: 'POST', body: form})).json();
+                opening = (uploaded.subfolder ? uploaded.subfolder + '/' : '') + uploaded.name;
+            }
             setTimeout(() => globalThis.dispatchEvent(new Event('freevideo-activity')), 600);   // shows in the top bar's Tasks
             const response = await post('/freevideo/ensemble', {cards: chosen, opening, prompt: prompt.value, seconds: Number(seconds.value) || 10,
                                                                 quality: quality.value === 'draft' ? 'draft' : 'full', engine: quality.value === 'fast' ? 'fast' : 'comfy', seed: Math.floor(Math.random() * 1e9), takes: Number(takes.value), ...(camera.value ? {camera: camera.value} : {}), ...(interaction.value ? {interaction: interaction.value} : {})});

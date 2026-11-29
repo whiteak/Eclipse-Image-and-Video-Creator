@@ -30,7 +30,7 @@ import { newEngineExit, engineExitText, watchEngineExit, refreshLoopStalls } fro
 import { attachReferencePicker, referenceItems, enhancementMedia, syncReferencePrompt, referenceInputs, mentionAt, handleNames, mediaRows } from './prompt_references.js';
 import { attachTermSuggest } from './prompt_terms.js';
 import { problem as timedProblem, timedText, parse as timedParse } from './timed_prompt.js';
-import { castInRows, expandCast, mentionHandle, mentionState, mentionedIds, restoreCast, withCharacter, MAX_PICTURES_EACH } from './cast_mention.js';
+import { castInRows, expandCast, mentionHandle, mentionState, mentionedIds, mentionRanges, restoreCast, withCharacter, MAX_PICTURES_EACH } from './cast_mention.js';
 import { attachMentionOverlay } from './cast_overlay.js';
 import { openCastLibrary } from './cast_source.js';
 import { mediaName, uploadMedia } from './media_upload.js';
@@ -982,8 +982,28 @@ export function openStudio(node, {extendFrom = null} = {}) {
     const castOverlay = attachMentionOverlay(prompt, {people: () => castInRows(mediaRows(node))});
     // The library's entry row rings the characters this prompt uses.
     let castShown = '';
+    // Two or more cast members named: the Ensemble shot keeps every face (one picture per person does not), so offer it.
+    const ensembleHint = el('div', null, 'fv-ensemble-hint'); ensembleHint.hidden = true;
+    ensembleHint.style.cssText = 'margin:4px 0 0;font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+    const ensembleGo = el('button', t('Keep every face: make an Ensemble shot', '保持每张脸：做多人镜头'));
+    ensembleGo.type = 'button';
+    ensembleGo.style.cssText = 'padding:3px 10px;border-radius:999px;border:1px solid var(--border-color,#555);background:transparent;color:inherit;cursor:pointer';
+    ensembleHint.append(el('span', t('Two or more cast members in one shot.', '一个镜头里有两个以上角色。')), ensembleGo);
+    ensembleGo.onclick = async () => {
+        const first = mediaRows(node).find(row => row.role === 'first' && row.enabled !== false)?.file;
+        const {openEnsemble} = await import('./ensemble.js');
+        openEnsemble(t, {cards: namedCast(), prompt: prompt.value, opening: first || null});
+    };
+    // The characters a prompt names: picked from the @ list (their pictures are in the media) or typed as @Name of a card.
+    const namedCast = () => {
+        const picked = mentionedIds(prompt.value, mediaRows(node));
+        const typed = (castLibrary?.list() || []).filter(card => card.name && card.kind !== 'setting' && card.kind !== 'prop')
+            .filter(card => mentionRanges(prompt.value, [{name: card.name}]).length).map(card => card.id);
+        return [...new Set([...picked, ...typed])];
+    };
     const announceCast = () => {
         const ids = mentionedIds(prompt.value, mediaRows(node));
+        ensembleHint.hidden = namedCast().length < 2;
         if (ids.join() !== castShown) { castShown = ids.join(); window.dispatchEvent(new CustomEvent('freevideo-cast-mentioned', {detail: ids})); }
     };
     prompt.addEventListener('input', announceCast);
@@ -1043,6 +1063,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
     cleanup.push(() => promptExpand.dispose?.());
     promptTools.append(promptHelp, promptExpand.element);
     attachPromptCheck(prompt, promptEditor, t);   // plan 6.5: what the model often gets wrong, under the prompt
+    promptEditor.append(ensembleHint);
     promptSection.append(enhancer.element);
     const canvas = section(t('Frame & size', '画幅与尺寸'));
     const canvasLock = el('span', null, 'fv-canvas-lock'); canvasLock.hidden = true; canvasLock.append(icon('lock'));
