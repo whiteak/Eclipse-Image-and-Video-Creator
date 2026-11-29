@@ -554,7 +554,7 @@
 .fv-ed-genbar .fv-ed-pass-options{margin-left:-12px}
 .fv-editor .fv-ed-genbar .fv-ed-generate[data-hx-pass]{border-top-right-radius:0;border-bottom-right-radius:0}
 .fv-ed-genbar .fv-ed-pass-options>summary{width:36px;height:40px;border-radius:0 var(--fv-r-lg) var(--fv-r-lg) 0;border-color:transparent;border-left:1px solid rgb(255 255 255 / .28)}
-.fv-ed-genbar .fv-ed-generate.fv-primary+.fv-ed-pass-options>summary{background:var(--fv-accent-fill);color:#fff}
+.fv-ed-genbar .fv-ed-generate.fv-primary+.fv-ed-pass-options>summary{background:var(--fv-accent-fill);color:var(--fv-on-accent)}
 .fv-ed-genbar .fv-ed-generate:not(.fv-primary)+.fv-ed-pass-options>summary{background:var(--fv-accent-soft);color:var(--fv-accent-ink);border-left-color:var(--fv-accent-line)}
 /* C8: a row without its own label (rotate, flip, crop) starts on the labels' line, not 8 px in. */
 .fv-ed-adjust-row>.fv-ed-adjust-label:empty{display:none}

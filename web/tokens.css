@@ -17,7 +17,8 @@
 
 :root{
   /* ── 1 · Brand ─────────────────────────────────────────────────────────────────────────── */
-  --fv-brand:#1B94FC;                 /* logo blue; fills use --fv-accent-fill (AA with white text) */
+  --fv-brand:#F2B544;                 /* Eclipse corona gold; fills use --fv-accent-fill with --fv-on-accent text */
+  --fv-on-accent:#1A1204;             /* text and icons on accent (gold) fills: 10.9:1 */
 
   /* ── 2 · Space: 8 px grid, 4 px half step ──────────────────────────────────────────────── */
   --fv-sp-0:0px;
@@ -116,17 +117,17 @@
 
 /* ── Colour · dark (default) ───────────────────────────────────────────────────────────────── */
 :root,:root[data-theme=dark],[data-fv-theme=dark]{
-  --fv-shell-bg:#06080c;
-  --fv-fg:#f3f5f8;                    /* primary text      15.8:1 on solid1 */
-  --fv-fg2:#c3c9d3;                   /* secondary text    10.4:1 */
-  --fv-fg3:#a3abb8;                   /* ▲ changed #99a1ae→#a3abb8 · tertiary; 5.0:1 even on a hovered control */
+  --fv-shell-bg:#08080b;
+  --fv-fg:#f4f1ea;                    /* primary text      15.8:1 on solid1 */
+  --fv-fg2:#cdc8be;                   /* secondary text    10.4:1 */
+  --fv-fg3:#a8a398;                   /* ▲ changed #99a1ae→#a3abb8 · tertiary; 5.0:1 even on a hovered control */
   --fv-on-fill:#ffffff;               /* text on accent / danger fills */
 
-  --fv-accent-ink:#66b6ff;            /* links, selected text, progress, focus */
-  --fv-accent-fill:#0d6dcc;           /* primary button: white 5.15:1 */
-  --fv-accent-fill-hover:#0f78de;
-  --fv-accent-soft:rgb(27 148 252 / .16);
-  --fv-accent-line:rgb(102 182 255 / .5);
+  --fv-accent-ink:#f2b544;            /* links, selected text, progress, focus: 9.8:1 on solid1 */
+  --fv-accent-fill:#f2b544;           /* primary button: --fv-on-accent text 10.9:1 */
+  --fv-accent-fill-hover:#ffc65f;
+  --fv-accent-soft:rgb(242 181 68 / .14);
+  --fv-accent-line:rgb(242 181 68 / .5);
 
   --fv-ok:#4cd59a;    --fv-ok-soft:rgb(76 213 154 / .14);        /* done, installed, connected */
   --fv-caution:#f2b54b; --fv-caution-soft:rgb(242 181 75 / .14);  /* will download, disk nearly full, slow network */
@@ -140,20 +141,20 @@
   --fv-ctl-press:rgb(255 255 255 / .16);
   --fv-scrim:rgb(3 4 6 / .52);        /* behind modal dialogs, palette, search */
   --fv-on-pic:rgb(0 0 0 / .55);       /* chips drawn on the user's picture (duration, badge) — same in both themes */
-  --fv-focus:#66b6ff;                 /* focus ring colour, 6.4:1 against panels */
-  --fv-selection:rgb(27 148 252 / .34);
-  --fv-scroll:rgb(243 245 248 / .22);
+  --fv-focus:#f2b544;                 /* focus ring colour, gold, 9.8:1 against panels */
+  --fv-selection:rgb(242 181 68 / .32);
+  --fv-scroll:rgb(244 241 234 / .22);
   --fv-skel:rgb(255 255 255 / .06); --fv-skel-hi:rgb(255 255 255 / .11);
 
   /* glass */
-  --fv-tint:20 23 30;                 /* shell may replace with the work's softened hue (stage light) */
+  --fv-tint:16 16 21;                 /* near-black; shell may replace with the work's softened hue (stage light) */
   --fv-a1:.54; --fv-a2:.66; --fv-a3:.8;
   --fv-edge:rgb(255 255 255 / .075); --fv-edge-hi:rgb(255 255 255 / .14);
   --fv-sh1:0 1px 1px rgb(0 0 0 / .25),0 10px 30px -6px rgb(0 0 0 / .45);
   --fv-sh2:0 1px 2px rgb(0 0 0 / .3),0 22px 54px -10px rgb(0 0 0 / .55);
   --fv-sh3:0 2px 6px rgb(0 0 0 / .32),0 32px 80px -12px rgb(0 0 0 / .62);
   --fv-pic-sh:0 2px 6px rgb(0 0 0 / .35),0 40px 90px -20px rgb(0 0 0 / .7);
-  --fv-solid1:24 27 34; --fv-solid2:29 32 40; --fv-solid3:35 39 48;
+  --fv-solid1:17 17 23; --fv-solid2:23 23 31; --fv-solid3:30 30 40;
   color-scheme:dark;
 }
 
@@ -163,8 +164,8 @@
   --fv-fg:#14161b; --fv-fg2:#323844; --fv-fg3:#535a68;
   --fv-on-fill:#ffffff;
 
-  --fv-accent-ink:#0759ab; --fv-accent-fill:#0d6dcc; --fv-accent-fill-hover:#0b62b8;
-  --fv-accent-soft:rgb(15 116 214 / .1); --fv-accent-line:rgb(10 102 194 / .45);
+  --fv-accent-ink:#7a4f00; --fv-accent-fill:#f2b544; --fv-accent-fill-hover:#e6a731;
+  --fv-accent-soft:rgb(214 150 30 / .14); --fv-accent-line:rgb(160 105 0 / .45);
 
   --fv-ok:#086b3f;    --fv-ok-soft:rgb(20 160 100 / .1);
   --fv-caution:#8a5200; --fv-caution-soft:rgb(214 137 16 / .12);
@@ -175,8 +176,8 @@
   --fv-ctl-bg:rgb(20 24 32 / .05); --fv-ctl-hover:rgb(20 24 32 / .09); --fv-ctl-press:rgb(20 24 32 / .13);
   --fv-scrim:rgb(20 24 32 / .28);
   --fv-on-pic:rgb(0 0 0 / .55);
-  --fv-focus:#0a66c2;
-  --fv-selection:rgb(27 148 252 / .26);
+  --fv-focus:#8a5a00;
+  --fv-selection:rgb(242 181 68 / .3);
   --fv-scroll:rgb(20 24 32 / .24);
   --fv-skel:rgb(20 24 32 / .05); --fv-skel-hi:rgb(20 24 32 / .09);
 

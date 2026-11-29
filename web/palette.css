@@ -88,7 +88,7 @@ dialog.fv-palette::backdrop { background: var(--fv-scrim, rgb(3 4 6 / .52)); }
   transition: background-color var(--fv-dur-1, 160ms) var(--fv-ease-out, ease-out);
 }
 .fv-pal-btn:hover { background: var(--fv-ctl-hover, rgb(255 255 255 / .11)); }
-.fv-pal-btn.is-primary { background: var(--fv-accent-fill, #0d6dcc); color: #fff; }
+.fv-pal-btn.is-primary { background: var(--fv-accent-fill, #0d6dcc); color:var(--fv-on-accent); }
 .fv-pal-btn.is-primary:hover { background: color-mix(in srgb, var(--fv-accent-fill, #0d6dcc) 88%, #fff); }
 .fv-pal-btn:active { transform: scale(.98); transition-duration: 0s; }
 .fv-pal-foot {

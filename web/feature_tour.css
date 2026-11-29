@@ -69,8 +69,8 @@
 .fv-tour-layer .fv-tour-btn:active:not(:disabled){background:var(--fv-ctl-press);scale:.98;filter:none}
 .fv-tour-layer .fv-tour-btn[data-kind=fill]{background:var(--fv-ctl-bg)}
 .fv-tour-layer .fv-tour-btn[data-kind=fill]:hover:not(:disabled){background:var(--fv-ctl-hover)}
-.fv-tour-layer .fv-tour-btn[data-kind=primary]{background:var(--fv-accent-fill);color:var(--fv-on-fill,#fff);font-weight:var(--fv-fw-3,600)}
-.fv-tour-layer .fv-tour-btn[data-kind=primary]:hover:not(:disabled){background:var(--fv-accent-fill);color:var(--fv-on-fill,#fff);filter:brightness(1.08)}
+.fv-tour-layer .fv-tour-btn[data-kind=primary]{background:var(--fv-accent-fill);color:var(--fv-on-accent);font-weight:var(--fv-fw-3,600)}
+.fv-tour-layer .fv-tour-btn[data-kind=primary]:hover:not(:disabled){background:var(--fv-accent-fill);color:var(--fv-on-accent);filter:brightness(1.08)}
 .fv-tour-layer .fv-tour-btn[data-kind=link]{padding:0 var(--fv-sp-4,4px);color:var(--fv-accent-ink)}
 .fv-tour-layer .fv-tour-btn[data-kind=link]:hover:not(:disabled){background:transparent;color:var(--fv-accent-ink);text-decoration:underline;text-underline-offset:3px}
 .fv-tour-layer .fv-tour-btn:disabled{opacity:.45;cursor:default}

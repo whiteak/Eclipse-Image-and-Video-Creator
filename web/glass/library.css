@@ -33,7 +33,7 @@
   background:rgb(214 219 228 / .5)}
 /* Sticky heads inside a sheet keep the sheet's own colour, not a darker band. */
 :root:root .fv-setup .fv-setup-head{background:transparent;-webkit-backdrop-filter:blur(var(--fv-glass-blur2,30px));backdrop-filter:blur(var(--fv-glass-blur2,30px));border-bottom-color:var(--fv-line)}
-:root:root .fv-tutorial-book{--book-bg:transparent;--book-panel:var(--fv-ctl-bg);--book-backdrop:rgb(3 5 8 / .52);--book-button-ink:#fff;--book-button:var(--fv-accent-fill);--book-radius:var(--fv-r-lg)}
+:root:root .fv-tutorial-book{--book-bg:transparent;--book-panel:var(--fv-ctl-bg);--book-backdrop:rgb(3 5 8 / .52);--book-button-ink:var(--fv-on-accent);--book-button:var(--fv-accent-fill);--book-radius:var(--fv-r-lg)}
 :root[data-theme=light] .fv-tutorial-book{--book-backdrop:rgb(214 219 228 / .5)}
 /* Opening and closing: the veil and the sheet fade together, the sheet rises 1 % into place; nothing bounces. */
 :root:root :is(dialog.fv-setup,dialog.fv-release-notes,dialog.fv-whatsnew,dialog.fv-feature-tour,dialog.fv-cast-dialog,dialog.fv-failure-dialog,dialog.fv-tutorial-book,dialog.phone-confirm)[open]{
@@ -47,7 +47,7 @@
 :root:root :is(.fv-setup,.fv-release-notes,.fv-whatsnew,.fv-feature-tour,.fv-cast-dialog,.fv-failure-dialog) button:not(.fv-close):not([role=switch]):not([role=tab]):not(.fv-tour-dot):not(.fv-tour-segment){
   border-color:var(--fv-line2);border-radius:var(--fv-r-sm)}
 :root:root :is(.fv-setup,.fv-release-notes,.fv-whatsnew,.fv-feature-tour,.fv-cast-dialog,.fv-failure-dialog) :is(.fv-primary,.fv-failure-primary,.fv-cast-save,.fv-tour-use,.fv-update-apply){
-  background:var(--fv-accent-fill);border-color:transparent;color:#fff;font-weight:600}
+  background:var(--fv-accent-fill);border-color:transparent;color:var(--fv-on-accent);font-weight:600}
 :root:root :is(.fv-setup,.fv-release-notes,.fv-whatsnew,.fv-feature-tour,.fv-cast-dialog,.fv-failure-dialog) :is(.fv-primary,.fv-failure-primary,.fv-cast-save,.fv-tour-use,.fv-update-apply):hover:not(:disabled){background:#1679dd}
 :root:root :is(.fv-setup,.fv-release-notes,.fv-whatsnew,.fv-feature-tour,.fv-cast-dialog,.fv-failure-dialog) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){
   border-color:var(--fv-line2);background:var(--fv-ctl-bg);color:var(--fv-fg)}
@@ -79,7 +79,7 @@
 :root:root dialog.fv-failure-dialog>section.fv-failure{border:0;margin:0 0 var(--fv-sp-16,16px);padding:0 0 0 44px;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
 :root:root dialog.fv-failure-dialog>section.fv-failure::before{left:0;top:0}
 :root:root dialog.fv-failure-dialog .fv-failure-head>strong{font-size:var(--fv-fs-3,16px)}
-:root:root .fv-failure-dialog .fv-failure-primary,:root:root .fv-failure-footer .fv-failure-primary{background:var(--fv-accent-fill);border-color:transparent;color:#fff;font-weight:600}
+:root:root .fv-failure-dialog .fv-failure-primary,:root:root .fv-failure-footer .fv-failure-primary{background:var(--fv-accent-fill);border-color:transparent;color:var(--fv-on-accent);font-weight:600}
 
 /* ── Phone access popover ── */
 :root:root .fv-lan-panel{padding:var(--fv-sp-16,16px);width:280px}

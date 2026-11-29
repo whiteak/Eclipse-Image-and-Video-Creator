@@ -64,7 +64,7 @@
 /* The main action, placed in the dialog's button row by the host */
 .fv-cp-action{height:32px;min-height:32px;padding:0 var(--fv-sp-16,16px);border:1px solid var(--fv-line2,#ffffff24);border-radius:var(--fv-r-sm);background:transparent;color:var(--fv-fg,#e8ecf3);font:inherit;cursor:pointer}
 .fv-cp-action:hover{background:var(--fv-ctl-hover,#ffffff12)}
-.fv-cp-action[data-primary=true]{border-color:transparent;background:var(--fv-accent-fill,#1a7fe5);color:#fff;font-weight:600}
+.fv-cp-action[data-primary=true]{border-color:transparent;background:var(--fv-accent-fill,#1a7fe5);color:var(--fv-on-accent);font-weight:600}
 .fv-cp-action[aria-disabled=true]{opacity:.5;cursor:default}
 .fv-cp-action:is([hidden],[data-missing=true]){display:none}
 

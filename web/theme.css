@@ -8,13 +8,13 @@
 @font-face{font-family:"Eclipse Quotes";font-weight:600 900;unicode-range:U+2018-2019;src:local("Noto Sans Bold"),local("NotoSans-Bold"),local("DejaVu Sans Bold"),local("Liberation Sans Bold")}
 :where(.fv-phone,.fv-lan,.fv-studio,.fv-setup,.fv-panel,.fv-generation-progress,.fv-view-navigation,.fv-prompt-guide,.fv-failure-dialog,.fv-reference-picker,.fv-release-notes,.fv-whatsnew,.fv-image-editor,.fv-cast-dialog,.fv-tutorial-book,.fv-feature-tour){
   /* Surfaces, from the backdrop up to a hovered control; mirrors branding.py. */
-  --fv-bg:#111720;--fv-canvas:#161e29;--fv-card:#1a222e;--fv-raised:#212a37;--fv-hover:#2a3341;
-  --fv-border:#2a3443;--fv-sheen:#35404e;
+  --fv-bg:#0c0c10;--fv-canvas:#111117;--fv-card:#17171f;--fv-raised:#1e1e28;--fv-hover:#272732;
+  --fv-border:#2a2a35;--fv-sheen:#363642;
   /* Ink. */
-  --fv-ink:#e7edf7;--fv-muted:#a5b3c6;--fv-disabled:#7f8ea3;
+  --fv-ink:#f4f1ea;--fv-muted:#b4afa5;--fv-disabled:#86827a;
   /* One hue per meaning; a subtle value backs its own status only. */
-  --fv-accent:#6db8fa;--fv-accent-hover:#91cbff;--fv-accent-ramp:#82dcd3;
-  --fv-accent-dim:#406c93;--fv-selected:#1d3248;
+  --fv-accent:#f2b544;--fv-accent-hover:#ffc65f;--fv-accent-ramp:#f7cf7d;
+  --fv-accent-dim:#7a5c22;--fv-selected:#2a2312;
   --fv-success:#76d9b3;--fv-success-subtle:#1f3636;
   --fv-warning:#e0b062;
   --fv-danger:#f09aa2;--fv-danger-subtle:#30212a;
@@ -102,7 +102,7 @@
   --fv-bg:#e7eaef;--fv-canvas:#eef0f4;--fv-card:#ffffff;--fv-raised:#f4f6f9;--fv-hover:#e6e9ee;
   --fv-border:rgb(20 24 32 / .13);--fv-sheen:rgb(20 24 32 / .2);
   --fv-ink:#14161b;--fv-muted:#4a5160;--fv-disabled:#5f6675;
-  --fv-accent:#0759ab;--fv-accent-hover:#0b4f94;--fv-accent-ramp:#0b7f74;--fv-accent-dim:#8db8e4;--fv-selected:#dcebfb;
+  --fv-accent:#7a4f00;--fv-accent-hover:#5e3c00;--fv-accent-ramp:#a86f0c;--fv-accent-dim:#e3c27f;--fv-selected:#f6e7c6;
   --fv-success:#086b3f;--fv-success-subtle:#e2f3ea;--fv-warning:#8a5200;--fv-danger:#a82b25;--fv-danger-subtle:#fbe8e8;
   color-scheme:light;
 }
