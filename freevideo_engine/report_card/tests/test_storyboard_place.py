@@ -1,5 +1,10 @@
 import unittest
+from unittest import mock
 
+import numpy as np
+from PIL import Image
+
+from freevideo_engine import storyboard
 from freevideo_engine.storyboard import placements
 
 
@@ -14,6 +19,28 @@ class Placement(unittest.TestCase):
     def test_same_side_is_spread(self):
         spots = placements('waist up', 'Ada on the left and Ben also on the left', ['Ada', 'Ben'])
         self.assertGreater(spots[1][0] - spots[0][0], .2)
+
+
+class CutPerson(unittest.TestCase):
+    def photo(self):
+        # Grey backdrop; a dark figure with a backdrop-grey gap between the legs and a cream jacket the colour cut eats.
+        a = np.full((200, 100, 3), 210, np.uint8)
+        a[20:180, 30:70] = 40
+        a[120:180, 45:55] = 210            # the gap between the legs
+        a[40:100, 30:70] = (225, 218, 205)  # cream jacket touching the backdrop at the figure's sides
+        return Image.fromarray(a)
+
+    def test_gap_cleared(self):
+        with mock.patch.object(storyboard, 'depth_silhouette', return_value=None):
+            person = np.asarray(storyboard.cut_person(self.photo()))[..., 3]
+        self.assertEqual(person[150 - 20, 50 - 30], 0)        # the gap is see-through (crop offset: 20, 30)
+        self.assertEqual(person[150 - 20, 35 - 30], 255)      # the leg is kept
+
+    def test_depth_keeps_jacket(self):
+        body = np.zeros((200, 100), bool); body[20:180, 30:70] = True; body[120:180, 45:55] = False
+        with mock.patch.object(storyboard, 'depth_silhouette', return_value=body):
+            person = np.asarray(storyboard.cut_person(self.photo()))[..., 3]
+        self.assertEqual(person[70 - 20, 50 - 30], 255)       # the jacket is back
 
 
 if __name__ == '__main__':

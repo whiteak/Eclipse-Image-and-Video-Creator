@@ -87,11 +87,15 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     if (setText && present.length && carded.length === present.length) {
                         // Composite: the set drawn empty (from the words box), then the cast placed from their photos.
                         if (kind === 'end' && !frames[i]?.start) throw new Error(t('Draw the start picture first.', '请先画开始画面。'));
-                        const parts = ['Photoreal cinematic film still.'];
+                        // The framing's people words ("two-shot", "full figures") made the picture model draw strangers
+                        // into the set (29 Nov 2026), so only its camera distance is kept, and the set is called deserted.
+                        const camera = (shot.framing || '').replace(/\b(two[- ]shot|full[- ]figures?|figures?|waist[- ]up|over[- ]the[- ]shoulder)\b/gi, '')
+                            .replace(/\s*,(\s*,)+/g, ',').replace(/^[\s,]+|[\s,]+$/g, '');
+                        const parts = ['Photoreal cinematic film still of a deserted place, before anyone arrives.'];
                         if (kind === 'end') parts.push('The same place, camera position, framing and light as <Picture 1>.');
-                        if (shot.framing) parts.push(shot.framing + '.');
+                        if (camera) parts.push(camera + ' of the place.');
                         if (play.style) parts.push(play.style + '.');
-                        parts.push(words.value.trim(), 'An empty set: nobody is in the picture.');
+                        parts.push(words.value.trim(), 'The place is deserted and still: empty furniture, empty floor, open space ready for actors.');
                         const set = await picture(parts.join(' '), kind === 'end' ? [frames[i].start.setReference] : [], size, seed);
                         const setKept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file: set})})).json();
                         const cast = carded.map(key => [play.characters[key].card, play.characters[key].name || key]);

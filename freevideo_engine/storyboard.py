@@ -123,12 +123,65 @@ def person_photo(output_root, input_root, identity, crop):
     raise ValueError('No photo of cast member %s to place' % identity)
 
 
+def cut_person(photo, tolerance=30, smallest=.003):
+    """The person cut from their studio photo. The colour cut (cut_out) keeps hair and drops the floor but eats clothes
+    near the backdrop colour (a cream blazer on light grey, 29 Nov 2026) and keeps backdrop seen through closed gaps
+    (between the legs); the depth model's silhouette keeps the clothes and drops the gaps but loses hair and keeps the
+    floor. The person is the colour cut without its gaps, plus the depth silhouette above the shins."""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    from .image_gen.compose import cut_out
+    rgb = np.asarray(photo.convert('RGB'), np.int16)
+    border = np.concatenate([rgb[:8].reshape(-1, 3), rgb[-8:].reshape(-1, 3), rgb[:, :8].reshape(-1, 3), rgb[:, -8:].reshape(-1, 3)])
+    backdrop = np.median(border, 0)
+    colour = np.asarray(cut_out(photo, crop=False))[..., 3] > 0
+    # Gaps: patches of backdrop colour covering at least `smallest` of the person.
+    labels, count = ndimage.label(colour & (np.abs(rgb - backdrop).sum(-1) < tolerance))
+    if count:
+        sizes = ndimage.sum(np.ones_like(labels), labels, range(1, count + 1))
+        gaps = np.isin(labels, 1 + np.flatnonzero(sizes >= smallest * colour.sum()))
+        colour &= ~ndimage.binary_dilation(gaps, iterations=2)
+    body = depth_silhouette(photo)
+    if body is not None:
+        rows = np.flatnonzero(body.any(1))                # the floor: the depth model joins it to the feet, so the
+        if rows.size:                                     # lowest fifth of the figure keeps the colour cut only
+            body[rows[0] + int(.8 * (rows[-1] - rows[0])):] = False
+        colour |= ndimage.binary_erosion(body, iterations=4)   # eroded: the depth edge is soft and carries backdrop
+    person = photo.convert('RGBA')
+    person.putalpha(Image.fromarray((colour * 255).astype(np.uint8)))
+    box = person.getchannel('A').getbbox()
+    return person.crop(box) if box else person
+
+
+def depth_silhouette(photo):
+    """[h, w] bool: what the small depth model sees standing in front of the backdrop (Otsu split, largest part), on
+    the CPU; None when its weights are not installed."""
+    import numpy as np
+    import torch
+    from scipy import ndimage
+    from .depth_reference import _load_model
+    weights = Path(__file__).resolve().parents[1] / 'models' / 'depth-anything-v2-small' / 'depth_anything_v2_vits.pth'
+    if not weights.is_file():
+        return None
+    with torch.no_grad():
+        depth = _load_model(weights, 'cpu').infer_image(np.asarray(photo.convert('RGB'))[..., ::-1].copy(), 518)
+    depth = (depth - depth.min()) / (depth.max() - depth.min() + 1e-6)
+    counts, edges = np.histogram(depth, 256)
+    centres, below = (edges[:-1] + edges[1:]) / 2, np.cumsum(counts)
+    weighted = np.cumsum(counts * centres)
+    split = centres[np.argmax((weighted[-1] * below - weighted * below[-1]) ** 2 / (below * (below[-1] - below) + 1e-9))]
+    labels, count = ndimage.label(depth > split)
+    if not count:
+        return None
+    return labels == 1 + np.argmax(ndimage.sum(np.ones_like(labels), labels, range(1, count + 1)))
+
+
 def composite(scene, people, out, size=None):
     """Places people [(photo path, x, feet, height, crop)] on the scene picture, light-matched, with a contact shadow
     under whole figures; writes `out`."""
     import numpy as np
     from PIL import Image, ImageDraw, ImageFilter
-    from .image_gen.compose import cut_out
     picture = Image.open(scene).convert('RGB')
     if size:
         picture = picture.resize(tuple(size), Image.LANCZOS)
@@ -136,7 +189,7 @@ def composite(scene, people, out, size=None):
     canvas = picture.convert('RGBA')
     bg = np.asarray(picture, np.float32)
     for path, x, feet, height, crop in people:
-        person = cut_out(Image.open(path))
+        person = cut_person(Image.open(path))
         person = person.crop(person.getchannel('A').getbbox())
         if crop < 1:
             person = person.crop((0, 0, person.width, int(person.height * crop)))

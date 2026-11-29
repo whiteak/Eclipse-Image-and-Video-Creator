@@ -13,7 +13,7 @@ MAX_PEOPLE = 3  # the model takes 4 pictures: the people (or none) plus the layo
 TOLERANCE = 9
 
 
-def cut_out(picture, step=TOLERANCE):
+def cut_out(picture, step=TOLERANCE, crop=True):
     """The person on their plain backdrop as an RGBA picture.
 
     The backdrop is what the edge reaches by changing less than `step` between neighbouring pixels,
@@ -49,7 +49,7 @@ def cut_out(picture, step=TOLERANCE):
     result = rgb.convert('RGBA')
     result.putalpha(mask)
     box = mask.getbbox()
-    return result.crop(box) if box else result
+    return result.crop(box) if box and crop else result
 
 
 def collage(scene, people, width, height):
