@@ -33,39 +33,46 @@ html[data-fv-rail] dialog.fv-studio .fv-view-switch{position:absolute!important;
 .fv-home-hello{margin:0;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--fv-accent-ink);font-weight:600}
 .fv-home h1{margin:0;font-size:clamp(30px,4vw,44px);line-height:1.05;font-weight:650;letter-spacing:-.01em}
 .fv-home h2{margin:0;font-size:20px;font-weight:600}
-.fv-home-status{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 16px;border-radius:999px;background:rgb(var(--fv-solid2));
+.fv-home .fv-home-status{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 16px;border-radius:999px;background:rgb(var(--fv-solid2));
   border:1px solid var(--fv-line);color:var(--fv-fg);font:inherit;font-size:13px;cursor:pointer}
-.fv-home-status[hidden]{display:none}
-.fv-home-status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--fv-accent-fill);box-shadow:0 0 8px var(--fv-accent-fill)}
+.fv-home .fv-home-status[hidden]{display:none}
+.fv-home .fv-home-status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--fv-accent-fill);box-shadow:0 0 8px var(--fv-accent-fill)}
 .fv-home-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
-.fv-home-tiles button{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-height:160px;padding:24px;box-sizing:border-box;text-align:left;
+.fv-home .fv-home-tiles button{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-height:160px;padding:24px;box-sizing:border-box;text-align:left;
   border-radius:20px;border:1px solid var(--fv-line);background:rgb(var(--fv-solid2));color:var(--fv-fg);font:inherit;cursor:pointer;
   transition:border-color var(--fv-dur-1,.12s),background var(--fv-dur-1,.12s),transform var(--fv-dur-1,.12s)}
-.fv-home-tiles button:first-child{border-color:var(--fv-accent-line);background:var(--fv-accent-soft)}
-.fv-home-tiles button:hover{border-color:var(--fv-accent-line);transform:translateY(-1px)}
-.fv-home-tiles button:focus-visible{outline:2px solid var(--fv-focus);outline-offset:2px}
+.fv-home .fv-home-tiles button:first-child{border-color:var(--fv-accent-line);background:var(--fv-accent-soft)}
+.fv-home .fv-home-tiles button:hover{border-color:var(--fv-accent-line);transform:translateY(-1px)}
+.fv-home .fv-home-tiles button:focus-visible{outline:2px solid var(--fv-focus);outline-offset:2px}
 .fv-home-tiles svg{width:30px;height:30px;fill:none;stroke:var(--fv-accent-ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .fv-home-tiles b{font-size:21px;font-weight:600}
 .fv-home-tiles span{font-size:14px;line-height:1.45;color:var(--fv-fg2)}
 .fv-home-sec{display:flex;flex-direction:column;gap:14px}
 .fv-home-sec[hidden]{display:none}
 .fv-home-sechead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.fv-home-link{border:0;background:none;padding:4px 0;color:var(--fv-accent-ink);font:inherit;font-size:13px;cursor:pointer}
-.fv-home-link:hover{text-decoration:underline}
+.fv-home .fv-home-link{border:0;background:none;padding:4px 0;color:var(--fv-accent-ink);font:inherit;font-size:13px;cursor:pointer}
+.fv-home .fv-home-link:hover{text-decoration:underline}
 .fv-home-cast{display:flex;flex-wrap:wrap;gap:12px}
-.fv-home-cast button{display:flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;border-radius:999px;border:1px solid var(--fv-line);
+.fv-home .fv-home-cast button{display:flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;border-radius:999px;border:1px solid var(--fv-line);
   background:rgb(var(--fv-solid2));color:var(--fv-fg);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-.fv-home-cast button:hover{border-color:var(--fv-accent-line)}
+.fv-home .fv-home-cast button:hover{border-color:var(--fv-accent-line)}
 .fv-home-cast i{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgb(var(--fv-solid3));color:var(--fv-accent-ink);
   font-style:normal;font-weight:650;overflow:hidden;flex:none}
 .fv-home-cast i img{width:100%;height:100%;object-fit:cover}
 .fv-home-cast .fv-home-add{border-style:dashed;color:var(--fv-fg2);font-weight:500;padding:8px 18px}
 .fv-home-recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
-.fv-home-recent button{display:flex;flex-direction:column;gap:8px;padding:0;border:0;background:none;color:var(--fv-fg);font:inherit;text-align:left;cursor:pointer}
+.fv-home .fv-home-recent button{display:flex;flex-direction:column;gap:8px;padding:0;border:0;background:none;color:var(--fv-fg);font:inherit;text-align:left;cursor:pointer}
 .fv-home-recent .fv-home-pic{position:relative;display:block;width:100%;aspect-ratio:16/10;border-radius:14px;overflow:hidden;background:rgb(var(--fv-solid2));border:1px solid var(--fv-line)}
 .fv-home-recent img{width:100%;height:100%;object-fit:cover;display:block}
-.fv-home-recent button:hover .fv-home-pic{border-color:var(--fv-accent-line)}
+.fv-home .fv-home-recent button:hover .fv-home-pic{border-color:var(--fv-accent-line)}
 .fv-home-recent b{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fv-home-recent small{font-size:12px;color:var(--fv-fg2)}
 .fv-home-foot{display:flex;gap:16px;flex-wrap:wrap}
 @media(max-width:900px){.fv-home-in{padding:28px 24px 40px;gap:28px}}
+/* The app styles every button (fixed height, one line, a fill); the cards here are their own shape. */
+.fv-home button{height:auto;max-height:none;white-space:normal;box-shadow:none;letter-spacing:normal;text-transform:none}
+.fv-home .fv-home-link{min-height:0;min-width:0;background:none;border:0;border-radius:4px}
+.fv-home .fv-home-link:hover{background:none}
+.fv-home .fv-home-recent button{min-height:0;border-radius:0;justify-content:flex-start;align-items:stretch}
+.fv-home .fv-home-recent button:hover{background:none}
+.fv-rail button.fv-rail-item{height:auto;max-height:none;box-shadow:none;white-space:normal}
