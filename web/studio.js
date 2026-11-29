@@ -1147,7 +1147,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
     // Two-pass switched off only because first-pass steps left 8; returning to 8 restores it.
     let autoSinglePass = false;
     const twoPassLabel = el('div', null, 'fv-two-pass fv-pass-row');
-    twoPassLabel.title = t('Generates at a lower resolution, then upscales. Faster.', '先用低分辨率生成，再放大成片，更快。');
+    twoPassLabel.title = t('Makes a small draft first, then sharpens it to full size: usually faster, the same result.', '先出小尺寸草稿，再锐化成全尺寸：通常更快，效果一样。');
     const twoPassStatus = el('small', '', 'fv-two-pass-status');
     // Off, on, or on and paused after the first pass: a preview is one way to run two-pass.
     const passControl = createPassMode({t, onChoose: mode => choosePassMode(mode), listen: listenDialogKey});
@@ -1156,7 +1156,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
     const fastRowWords = () => fastParts() ? t('Each part runs a second pass', '每段使用二采') : t('Fast uses one pass', '极速档一次生成');
     const previewPassHint = t('Stops at a lower-resolution preview. Choose "Run second pass" in the result when it looks right; the video matches a direct run.',
         '先出低分辨率预览，满意后在结果里点“继续二采”，成片与直接生成一致。');
-    twoPassLabel.append(el('span', t('Second pass', '二采')), twoPassStatus, passMode);
+    twoPassLabel.append(el('span', t('Draft, then sharpen', '先草稿后精修')), twoPassStatus, passMode);
     let effortEstimate = {}, effortEstimateKey = '', effortEstimateTimer = null, effortEstimateRequest = null, lengthControl = null, chainController = null;
     // A level's step cache; custom steps and workflows without the input sample every step.
     const stepCacheNow = () => stepCacheOf(value(node, 'step_cache'));
