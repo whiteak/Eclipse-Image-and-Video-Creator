@@ -61,6 +61,136 @@ def keep(output_root, input_root, file):
     return dict(frame='%s/%s' % (KEPT, source.name), reference='%s/%s' % (FOLDER, reference.name))
 
 
+# Composite storyboard pictures (29 Nov 2026): a set drawn by the picture model with each cast member cut from their
+# own photo and placed in it held both faces at 0.72+ every second of a waist-up two-person shot (Scarlett 0.745,
+# James 0.743), where people drawn by the picture model reached 0.42-0.57 in the picture and about 0.6 on video.
+# (word in the framing, share of the person kept from the top, height in the frame): the first word found wins, so
+# "medium-wide" is wide.
+FRAMING = (('wide', 1., .66), ('full', 1., .7), ('close', .38, .78), ('waist', .52, .64), ('medium', .55, .64))
+
+
+def placements(framing, action, names):
+    """[(x centre, feet y, height, crop top share)] for each name, from the shot's framing and words. Waist-up and close
+    shots crop the person and stand them on the bottom edge; wide shots show them whole. "left" or "right" soon after a
+    name places that person; otherwise the first named stands left and the second right."""
+    low = '%s %s' % ((framing or '').lower(), (action or '').lower())
+    crop, height = .52, .64
+    for word, c, h in FRAMING:
+        if word in (framing or '').lower():
+            crop, height = c, h
+            break
+    feet = 1.0 if crop < 1 else .95
+    spots = []
+    for index, name in enumerate(names):
+        at = low.find(name.lower())
+        near = low[at:at + 80] if at >= 0 else ''
+        if 'left' in near:
+            x = .32
+        elif 'right' in near:
+            x = .68
+        elif len(names) == 1:
+            x = .5
+        else:
+            x = (.34, .66, .5)[min(index, 2)]
+        spots.append((x, feet, height, crop))
+    if len(spots) == 2 and abs(spots[0][0] - spots[1][0]) < .2:   # both said to be on one side: spread them
+        spots = [(.34,) + spots[0][1:], (.66,) + spots[1][1:]]
+    return spots
+
+
+def person_photo(output_root, input_root, identity, crop):
+    """(photo path, crop) a cast member is cut from: their saved waist-up outfit frame for cropped shots (LoRA Studio),
+    a saved full-length frame, else the card's front photo."""
+    from .lora_studio.cast_loras import read_links
+    root = Path(input_root).resolve()
+    frames = (read_links(root).get(identity) or {}).get('first_frames') or {}
+    choices = []
+    if crop < 1 and frames.get('waist'):
+        choices.append((frames['waist'], 1.0))      # already a waist-up picture
+    if frames.get('full'):
+        choices.append((frames['full'], crop))
+    store = Path(output_root) / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
+    try:
+        card = json.loads((store / (identity + '.json')).read_text(encoding='utf-8'))['card']
+        front = next((i['media']['file'] for i in card.get('images') or () if i.get('label') == 'front'), None)
+        if front:
+            choices.append((front, crop))
+    except (OSError, ValueError, KeyError):
+        pass
+    for name, use in choices:
+        path = (root / name).resolve()
+        if path.is_relative_to(root) and path.is_file():
+            return path, use
+    raise ValueError('No photo of cast member %s to place' % identity)
+
+
+def composite(scene, people, out, size=None):
+    """Places people [(photo path, x, feet, height, crop)] on the scene picture, light-matched, with a contact shadow
+    under whole figures; writes `out`."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+    from .image_gen.compose import cut_out
+    picture = Image.open(scene).convert('RGB')
+    if size:
+        picture = picture.resize(tuple(size), Image.LANCZOS)
+    W, H = picture.size
+    canvas = picture.convert('RGBA')
+    bg = np.asarray(picture, np.float32)
+    for path, x, feet, height, crop in people:
+        person = cut_out(Image.open(path))
+        person = person.crop(person.getchannel('A').getbbox())
+        if crop < 1:
+            person = person.crop((0, 0, person.width, int(person.height * crop)))
+        h = int(H * height)
+        w = int(person.width * h / person.height)
+        person = person.resize((w, h), Image.LANCZOS)
+        left, top = int(W * x - w / 2), int(H * feet - h)
+        rgb = np.asarray(person.convert('RGB'), np.float32)
+        alpha = np.asarray(person.getchannel('A'), np.float32) / 255
+        y0, y1 = max(0, top), min(H, top + h)
+        x0, x1 = max(0, left - w // 2), min(W, left + w + w // 2)
+        region = bg[y0:y1, x0:x1].reshape(-1, 3)
+        inside = alpha > .5
+        if region.size and inside.any():
+            # Light match: the person keeps most of their skin tone and takes the scene's tint and brightness.
+            for c in range(3):
+                pm, ps = rgb[..., c][inside].mean(), rgb[..., c][inside].std() + 1e-6
+                sm, ss = region[:, c].mean(), region[:, c].std() + 1e-6
+                target = pm * .55 + (pm * sm / max(region.mean(), 1)) * .45
+                rgb[..., c] = (rgb[..., c] - pm) * (.85 + .15 * min(2, ss / ps)) + target * (.75 + .25 * sm / max(pm, 1))
+            rgb *= .55 + .45 * min(1.4, (bg[y0:y1, x0:x1].mean() / 255) / .35)
+        person = Image.fromarray(np.dstack([rgb.clip(0, 255), alpha * 255]).astype(np.uint8), 'RGBA')
+        if crop >= 1:
+            shadow = Image.new('L', (W, H), 0)
+            ImageDraw.Draw(shadow).ellipse((left + w * .1, top + h - h * .02, left + w * .9, top + h + h * .025), fill=140)
+            shadow = shadow.filter(ImageFilter.GaussianBlur(12)).point(lambda v: int(v * .6))
+            canvas = Image.composite(Image.new('RGBA', (W, H), (0, 0, 0, 255)), canvas, shadow)
+        # The cut edge trimmed (no backdrop fringe) and softened.
+        person.putalpha(person.getchannel('A').filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(1.2)))
+        canvas.alpha_composite(person, (left, top))
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    canvas.convert('RGB').save(out)
+    return out
+
+
+def compose_shot(output_root, input_root, scene_file, cast, framing, action, size=None):
+    """A composite storyboard picture: the drawn set (output/freevideo-image/...) with each cast member placed; `cast`
+    is [(card id, name)] in the order the shot names them. Returns the kept frame and reference names."""
+    root = Path(output_root).resolve()
+    scene = (root / str(scene_file)).resolve()
+    if not scene.is_relative_to(root / FOLDER) or not scene.is_file():
+        raise ValueError('Unknown set picture: %s' % scene_file)
+    people = []
+    for (identity, _), (x, feet, height, crop) in zip(cast, placements(framing, action, [name for _, name in cast])):
+        if not isinstance(identity, str) or not identity.isalnum():
+            raise ValueError('Unknown card: %s' % identity)
+        path, use = person_photo(output_root, input_root, identity, crop)
+        people.append((path, x, feet, height, use))
+    out = root / FOLDER / ('composite-%s.png' % scene.stem)
+    composite(scene, people, out, size)
+    return keep(output_root, input_root, '%s/%s' % (FOLDER, out.name))
+
+
 def register():
     from aiohttp import web
     import asyncio
@@ -82,6 +212,19 @@ def register():
             body = await request.json()
             result = await asyncio.to_thread(card_photos, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
                                              list(body.get('cards') or []))
+        except (ValueError, TypeError, KeyError, OSError) as error:
+            return web.json_response(dict(error=str(error)), status=400)
+        return web.json_response(result, headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/storyboard/compose')
+    async def compose_route(request):
+        """{set, cast: [[card id, name]], framing, action, size}: the drawn set with the cast placed, kept for the film."""
+        guarded(request)
+        try:
+            body = await request.json()
+            result = await asyncio.to_thread(compose_shot, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
+                                             body.get('set'), [tuple(c) for c in body.get('cast') or []], body.get('framing'),
+                                             body.get('action'), body.get('size'))
         except (ValueError, TypeError, KeyError, OSError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})

@@ -30,7 +30,9 @@ Reply with the JSON only: no comments, no explanation.
      "camera": "One camera move, or a still camera",
      "lines": [{"who": "ava", "line": "Welcome to Seven Sins Entertainment.", "how": "says clearly and slowly"}],
      "sound": "What we hear besides speech",
-     "end": "Only when the shot changes something: how its last frame looks, e.g. the door now open, James in the doorway"},
+     "set": "The place at the start of the shot with nobody in it: e.g. the closed black front door of a modern mansion at night, black marble wall, two warm wall lamps",
+     "end": "Only when the shot changes something: how its last frame looks, e.g. the door now open, James in the doorway",
+     "end_set": "With end only: the place at the end, nobody in it, e.g. the same door now wide open, a warmly lit foyer inside"},
     {"id": "inside", "seconds": 10, "continue": true, "framing": "medium close-up", "action": "...", "camera": "..."}
   ]
 }
@@ -42,6 +44,8 @@ Rules:
 - Start every "action" with where everyone is at the first frame (inside or outside, which side, how far apart), then ONE motion.
   Never ask for two states at once ("opens the door" and "stands in the doorway"): split them into two shots, or start
   with the door already open. Opening doors, sitting down and getting into cars are hard: give them their own shot.
+- Give every shot a "set": the place at its start with nobody in it (and "end_set" with "end"). The storyboard draws the
+  set and places your cast into it from their own photos, which keeps their faces true on video.
 - Play actions (doors, walking in, arriving) in a wider shot, then cut to a waist-up shot for faces and spoken lines:
   faces hold their likeness best waist-up. Use "end" on a shot that changes something (the door now open) so the
   storyboard can draw where it must finish.
@@ -109,12 +113,12 @@ export async function openFilmPaste(t = (en) => en) {
     const board = el('button', t('Storyboard first (recommended)', '先画分镜（推荐）'));
     board.title = t('A start picture for each shot (and an end picture where something changes), so the staging is right before filming', '每个镜头先画开始画面（有变化的加结尾画面），开拍前确认站位和动作');
     make.disabled = board.disabled = true;
-    let request = null, planRows = [], ends = [];
+    let request = null, planRows = [], ends = [], sets = [];
     board.onclick = async () => {
         if (!request) return;
         board.disabled = make.disabled = true;
         make.textContent = t('Make the film from these', '用这些画面生成影片');
-        await storyboard(result, request.screenplay, planRows, ends, t, {onReady: film => { request = {...request, screenplay: film}; make.disabled = false; }});
+        await storyboard(result, request.screenplay, planRows, ends, t, {sets, onReady: film => { request = {...request, screenplay: film}; make.disabled = false; }});
     };
     check.onclick = async () => {
         result.replaceChildren(); make.disabled = board.disabled = true; request = null; make.textContent = t('Make the film now', '直接生成影片');
@@ -124,6 +128,9 @@ export async function openFilmPaste(t = (en) => en) {
         const unknown = linkCards(play, cards);
         // "end" (how a shot's last frame looks) is for the storyboard's end picture; the film format has no such field.
         ends = (play.shots || []).map(shot => { const text = typeof shot?.end === 'string' ? shot.end.trim() : ''; if (shot) delete shot.end; return text; });
+        // "set" / "end_set" (the place with nobody in it) let the storyboard place the cast from their own photos.
+        sets = (play.shots || []).map(shot => { const value = {start: typeof shot?.set === 'string' ? shot.set.trim() : '', end: typeof shot?.end_set === 'string' ? shot.end_set.trim() : ''};
+            if (shot) { delete shot.set; delete shot.end_set; } return value; });
         say.textContent = t('Checking…', '检查中…'); say.className = 'fv-rc-note';
         const body = {screenplay: play, director: 'builtin'};
         const response = await agentPost(api, '/freevideo/agent/drama/plan', body).catch(() => null);
