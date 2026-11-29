@@ -27,8 +27,9 @@ export function fillPrompt(template, files, items) {
     return template.replace(/\{(video|image|audio)(\d+)\}/g, (all, kind, n) => token(kind, Number(n)) || all);
 }
 
+// An entry with a url (a picture already in Eclipse, from Images' Make a video) is fetched from there.
 async function fetchFile(entry, fetchAsset) {
-    const reply = await fetchAsset(assetURL(entry.file));
+    const reply = await fetchAsset(entry.url || assetURL(entry.file));
     if (!reply.ok) throw new Error(`missing_example_asset:${entry.file}`);
     const blob = await reply.blob();
     if (!blob.size) throw new Error(`missing_example_asset:${entry.file}`);
@@ -54,7 +55,10 @@ export async function applyTourExample(panel, example, {upload = uploadMedia, fe
     const names = new Set(panel.rows().map(row => row.file));
     const added = uploaded.filter(({result}) => !names.has(result.file))
         .map(({role, result}) => ({file: result.file, role, enabled: true}));
-    if (uploaded.length && !panel.write([...panel.rows(), ...added])) return {ok: false, reason: 'write'};
+    // A new first (or last) frame takes over: an older one of the same role is switched off, not removed.
+    const roles = new Set(uploaded.map(({role}) => role).filter(role => role === 'first' || role === 'last'));
+    const kept = panel.rows().map(row => roles.has(row.role) && !uploaded.some(({result}) => result.file === row.file) ? {...row, enabled: false} : row);
+    if (uploaded.length && !panel.write([...kept, ...added])) return {ok: false, reason: 'write'};
     const items = referenceItems(panel.node);
     if (entry.prompt) panel.setPrompt(fillPrompt(entry.prompt[panel.cn ? 1 : 0], uploaded.map(({result}) => result.file), items));
     for (const [name, value] of Object.entries(entry.settings || {})) panel.setSetting(name, value);
