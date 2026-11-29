@@ -42,7 +42,10 @@ function describe(play, shot, people, photos, {end = null, offset = 0, moment = 
 }
 
 // Fills `host` with the storyboard and resolves with the film's screenplay using the approved pictures.
-export async function storyboard(host, play, rows, ends, t, {onReady}) {
+// sets[i] = {start, end}: the script's "set" / "end_set" lines (the place with nobody in it). With one, and every person
+// in the picture on a cast card, the picture is a composite: the set drawn empty, each person cut from their own photo
+// and placed (freevideo_engine/storyboard.py compose), which holds faces on video; otherwise the people are drawn.
+export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}) {
     host.replaceChildren(el('p', t('Drawing the storyboard: a start picture for each shot (and an end picture where the script says how it ends). Redo any that is wrong.', '正在画分镜：每个镜头一张开始画面（剧本写明结尾的再加一张结尾画面）。不满意的可以重画。'), 'fv-rc-note'));
     const size = SIZES[play.aspect] || SIZES['9:16'];
     const cardIds = [...new Set(Object.values(play.characters || {}).map(p => p?.card).filter(c => typeof c === 'string'))];
@@ -62,7 +65,8 @@ export async function storyboard(host, play, rows, ends, t, {onReady}) {
             const say = el('div', t('Waiting…', '等待中…')); const redo = el('button', kind === 'start' ? t('Redo start', '重画开始') : t('Redo end', '重画结尾'));
             // What this picture must show, in words the user can correct before a redo ("she is outside; the door is closed").
             const words = el('textarea'); words.rows = 3; words.style.cssText = 'width:100%;font-size:11px;margin-top:4px';
-            words.value = kind === 'start' ? firstSentence(shot.action || shot.idea || shot.prompt) : ends[i];
+            const setText = (sets[i] || {})[kind] || '';
+            words.value = setText || (kind === 'start' ? firstSentence(shot.action || shot.idea || shot.prompt) : ends[i]);
             words.title = t('What this picture shows. Change it, then press Redo.', '这张画面要表现的内容。修改后点重画。');
             redo.disabled = true; box.append(el('b', kind === 'start' ? t('Start', '开始') : t('End', '结尾')), img, words, say, redo);
             let seed = 1000 + i * 10 + (kind === 'end' ? 5 : 0);
@@ -75,6 +79,28 @@ export async function storyboard(host, play, rows, ends, t, {onReady}) {
                     const named = people.filter(key => opening.includes(String(play.characters?.[key]?.name || key).toLowerCase()));
                     const present = kind === 'start' && named.length ? named : people;
                     const photos = photosFor(present), faces = present.flatMap(key => photos[key]);
+                    const carded = present.filter(key => typeof play.characters?.[key]?.card === 'string');
+                    if (setText && present.length && carded.length === present.length) {
+                        // Composite: the set drawn empty (from the words box), then the cast placed from their photos.
+                        if (kind === 'end' && !frames[i]?.start) throw new Error(t('Draw the start picture first.', '请先画开始画面。'));
+                        const parts = ['Photoreal cinematic film still.'];
+                        if (kind === 'end') parts.push('The same place, camera position, framing and light as <Picture 1>.');
+                        if (shot.framing) parts.push(shot.framing + '.');
+                        if (play.style) parts.push(play.style + '.');
+                        parts.push(words.value.trim(), 'An empty set: nobody is in the picture.');
+                        const set = await picture(parts.join(' '), kind === 'end' ? [frames[i].start.setReference] : [], size, seed);
+                        const setKept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file: set})})).json();
+                        const cast = carded.map(key => [play.characters[key].card, play.characters[key].name || key]);
+                        const placing = kind === 'start' ? firstSentence(shot.action || shot.idea || shot.prompt) : ends[i];
+                        const kept = await (await api.fetchApi('/freevideo/storyboard/compose', {method: 'POST', headers: library,
+                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size})})).json();
+                        if (!kept.frame) throw new Error(kept.error || 'The picture was not made.');
+                        frames[i] = {...frames[i], [kind]: {...kept, setReference: setKept.reference}};
+                        const name = kept.frame.split('/').pop();
+                        img.src = api.apiURL('/view?' + new URLSearchParams({filename: name, subfolder: kept.frame.split('/').slice(0, -1).join('/'), type: 'input'}));
+                        say.textContent = ''; redo.disabled = false; seed += 1; check();
+                        return;
+                    }
                     let prompt, images;
                     if (kind === 'start') { prompt = describe(play, shot, present, photos, {moment: words.value.trim()}); images = faces; }
                     else {
