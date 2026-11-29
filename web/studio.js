@@ -87,6 +87,7 @@ import { fieldNote } from './field_note.js';
 import { isChinese, translator } from './i18n.js';
 import { attachPromptCheck } from './prompt_check.js';
 import { nextSteps } from './next_steps.js';
+import { readablePrompt } from './prompt_text.js';
 
 const cn = isChinese();
 const t = translator(cn);
@@ -1863,7 +1864,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
         stageBar.setSummary(facts, {parts});
         savedPrompt(api, r).then(prompt => {
             if (summaryFor !== r || disposed) return;
-            const letters = Array.from(prompt.replace(/\s+/g, ' '));
+            const letters = Array.from(readablePrompt(prompt));   // without the app's own markup (prompt_text.js)
             const name = letters.length ? letters.slice(0, 24).join('').trim() + (letters.length > 24 ? '…' : '') : t('Untitled', '未命名作品');
             stageBar.setSummary(facts, {name, full: prompt, parts});
         });

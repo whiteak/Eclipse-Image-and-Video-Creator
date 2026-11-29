@@ -25,6 +25,7 @@ import { LANGUAGE } from './i18n.js';
 import { openReportCard, openRanking, openContinuity } from './report_card.js';
 import { openReviewNotes } from './review_notes.js';
 import { openTrackedGraphic } from './tracked_graphics.js';
+import { readablePrompt } from './prompt_text.js';
 import { openEnsemble } from './ensemble.js';
 
 const style = document.createElement('link');
@@ -1096,7 +1097,7 @@ export function openLibrary(t, options = {}) {
     const snippet = text => { const first = String(text || '').replace(/\s+/g, ' ').trim(); return first.length > 40 ? first.slice(0, 40) + '…' : first; };
     const clock = row => { const value = new Date(row.created_at); return Number.isNaN(value.getTime()) ? '' : `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`; };
     // A creation is named by its words (or by what it is), never by a date or a time; the line under it is its size.
-    const workName = row => row.agent?.label || snippet(row.kind === 'image' ? picturePrompt(row) : prompts.get(row.id)) || (row.kind === 'image' ? t('Image', '图片') : t('Video', '视频'));
+    const workName = row => row.agent?.label || snippet(readablePrompt(row.kind === 'image' ? picturePrompt(row) : prompts.get(row.id))) || (row.kind === 'image' ? t('Image', '图片') : t('Video', '视频'));
     function labelCard(key) {
         const row = works.get(key), card = cards.get(key);
         if (!row || !card) return;
