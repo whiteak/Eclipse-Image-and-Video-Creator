@@ -585,7 +585,10 @@ def cast_references(play, shot, cards, *, continues=False):
             clips.append(dict(card['voice']['clip']))
             result['clip_seconds'].append(card['voice'].get('end', 15.) - card['voice'].get('start', 0.))
         person = characters[key]
-        subject = dict(name=person.get('name') or key, description=card.get('description'),
+        # With a storyboard frame the picture shows how everyone looks; the card's written description is left out so
+        # it cannot pull the look away from the approved picture (Scarlett's card text brought back a sheer panel the
+        # picture did not have). Ensemble shots, which name pictures only, kept it opaque.
+        subject = dict(name=person.get('name') or key, description=None if first_and_cast else card.get('description'),
                        pictures=(picture + 1, picture + len(images)) if images else None,
                        audio=len(clips) if voice else None)
         picture += len(images)
