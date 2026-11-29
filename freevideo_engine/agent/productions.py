@@ -1323,7 +1323,11 @@ class Productions:
         if resolved['cast_reference'] is None:
             return resolved
         if resolved['references']:
-            item['media'] = dict(references=self._own(item) + deepcopy(resolved['references']))
+            # A storyboard's first and last frames stay with the shot; a continuation's first (from_job) is not
+            # carried here, as before.
+            frames = {k: v for k, v in (item.get('media') or {}).items()
+                      if k in ('first', 'last') and not (isinstance(v, dict) and 'from_job' in v)}
+            item['media'] = dict(frames, references=self._own(item) + deepcopy(resolved['references']))
             if ensemble_shot(resolved, shot, item):
                 try:   # made once on first use (hybrid_cache); without its model files the shot stays on the usual model
                     from ..ensemble import build_package
