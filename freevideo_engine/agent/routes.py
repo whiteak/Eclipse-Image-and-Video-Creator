@@ -2395,6 +2395,9 @@ def register():
         getattr(routes, method.lower())(PREFIX + suffix)(drama_handler(operation))
     for operation in ('pause', 'resume', 'delete'):
         routes.post('/freevideo/agent/drama/{id}/' + operation)(drama_handler(operation, local=True))
+    # Paste a film: the page plans and starts a pasted screenplay as the user (schema: page-only copies of the routes).
+    routes.post('/freevideo/agent/drama/plan')(drama_handler('plan', local=True))
+    routes.post('/freevideo/agent/drama/start')(drama_handler('start', local=True))
 
     def cast_handler(operation, *, local=False):
         async def handler(request):

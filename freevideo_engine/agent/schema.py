@@ -693,6 +693,9 @@ def contracts(*, local=False):
                 ('POST', '/projects/{id}/voice/shorten'), ('POST', '/projects/{id}/voice/estimate'),
                 ('POST', '/projects/{id}/voice/say')):
         routes[key]['page_ok'] = True
+    # Paste a film (web/film_paste.js): the page previews and starts a pasted screenplay itself, as the user.
+    for page_path, source in (('/freevideo/agent/drama/plan', ('POST', '/drama/plan')), ('/freevideo/agent/drama/start', ('POST', '/drama'))):
+        routes['POST', page_path] = dict(routes[source], auth=False, local=True)
     return routes
 
 

@@ -3,6 +3,8 @@
 // (no "no …" phrases, which the model tends to draw) and keep hands and contact simple (prompt_check.py).
 
 export const RECIPES = [
+    {id: 'film', name: ['Paste a film (story to video)', '粘贴影片剧本'], film: true,
+     use: ['Tell Claude or ChatGPT your story, paste its film script here, and Eclipse makes every shot', '把故事告诉 Claude 或 ChatGPT，把它写的剧本粘贴到这里，Eclipse 会生成每个镜头']},
     {id: 'promo', name: ['Promo with a spoken line', '带台词的宣传片'],
      use: ['A person in a place says one line to camera; then Finish & share adds your end card', '一个人在场景中对镜头说一句话；之后用“成片与分享”加片尾'],
      example: {assets: [], settings: {width: 832, height: 1472, seconds: 10, quality: 'Medium'}, prompt: [
