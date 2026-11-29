@@ -64,12 +64,17 @@ export async function storyboard(host, play, rows, ends, t, {onReady}) {
             const draw = async () => {
                 redo.disabled = true; say.textContent = t('Drawing…', '绘制中…');
                 try {
-                    const photos = photosFor(people), faces = people.flatMap(key => photos[key]);
+                    // The start picture shows who is there at the first moment (named in the action's first sentence);
+                    // the end picture shows everyone in the shot.
+                    const opening = firstSentence(shot.action || shot.idea || shot.prompt).toLowerCase();
+                    const named = people.filter(key => opening.includes(String(play.characters?.[key]?.name || key).toLowerCase()));
+                    const present = kind === 'start' && named.length ? named : people;
+                    const photos = photosFor(present), faces = present.flatMap(key => photos[key]);
                     let prompt, images;
-                    if (kind === 'start') { prompt = describe(play, shot, people, photos); images = faces; }
+                    if (kind === 'start') { prompt = describe(play, shot, present, photos); images = faces; }
                     else {
                         if (!frames[i]?.start) throw new Error(t('Draw the start picture first.', '请先画开始画面。'));
-                        prompt = describe(play, shot, people, photos, {end: ends[i], offset: 1}); images = [frames[i].start.reference, ...faces];
+                        prompt = describe(play, shot, present, photos, {end: ends[i], offset: 1}); images = [frames[i].start.reference, ...faces];
                     }
                     const file = await picture(prompt, images, size, seed);
                     const kept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file})})).json();
