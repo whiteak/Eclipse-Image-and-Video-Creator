@@ -53,6 +53,8 @@ Rules:
   already open, or frame the shot so the hand on the handle is out of view.
 - Keep people alive: besides the one action, give each person a new small natural movement every two or three seconds
   (a weight shift, a glance, a smile, a hand to the hair, a breath and a nod). Never write frozen or posed stillness.
+- Keep expressions natural and understated: a soft smile, a small laugh, relaxed eyes. Never big grins, wide-open
+  laughing mouths or exaggerated reactions.
 - One clear action per shot. Hands: one simple, slow movement; avoid juggling, pouring, writing, typing or passing small things.
 - Describe what is there. Never write "no …" or "without …" (the video model draws what is named): write "bare wrists", not "no watch".
 - Spoken lines: short, and numbers written as words ("Seven Sins", not "7 Sins").
