@@ -9,12 +9,12 @@ export function createPassMode({t, onChoose, listen = plainListen}) {
     const element = document.createElement('div');
     element.className = 'fv-pass-mode'; element.dataset.tourId = 'pass-mode'; element.setAttribute('role', 'radiogroup');
     element.setAttribute('aria-label', t('Faster second pass', '二采加速'));
-    const options = [['off', t('Off', '关闭')], ['on', t('On', '开启')], ['preview', t('Preview first', '先出预览')]].map(([mode, label]) => {
+    const options = [['off', t('Off', '关闭')], ['on', t('On, faster', '开启，更快')], ['preview', t('Check a preview', '先看预览')]].map(([mode, label]) => {
         const option = document.createElement('button');
         option.type = 'button'; option.textContent = label; option.dataset.mode = mode; option.setAttribute('role', 'radio');
         option.dataset.fvTipName = label;
-        option.dataset.fvTipUse = {off: t('Sample once at full size', '直接按成片尺寸采样一遍'), on: t('Draft small, then refine: usually faster', '先小后精，通常更快'),
-            preview: t('Stop at a lower-resolution preview first', '先出低分辨率预览，满意再继续')}[mode];
+        option.dataset.fvTipUse = {off: t('Sample once at full size', '直接按成片尺寸采样一遍'), on: t('Draft small, then sharpen: usually faster, the same result', '先小后精：通常更快，效果一样'),
+            preview: t('Stop at a small preview, so you can check it before the full-size finish', '先停在小预览，确认后再出全尺寸')}[mode];
         option.onclick = () => onChoose(mode);
         return option;
     });
