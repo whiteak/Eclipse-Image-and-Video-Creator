@@ -67,8 +67,11 @@ class PiecesTest(unittest.TestCase):
             for k, (start, length) in enumerate(rows):
                 self.assertEqual((length - 1) % 8, 0)
                 self.assertLessEqual(w * h * length, effects.AREA_BUDGET)
-                self.assertLessEqual(start + length, total)
-                covered.update(range(start, start + length))
+                if len(rows) == 1:
+                    self.assertLess(start + length, total + 8)                 # one piece, padded by under 8 frames
+                else:
+                    self.assertLessEqual(start + length, total)
+                covered.update(range(start, min(total, start + length)))
                 if k:
                     before = rows[k - 1]
                     self.assertGreater(start, before[0])                        # each piece starts later
@@ -169,7 +172,8 @@ class SceneEffectsTest(unittest.TestCase):
         self.assertEqual(effects.pass_size('refine', 832, 1472), (832, 1472, 832, 1472))
         self.assertEqual(effects.pass_size('night', 832, 1472), (544, 960, 832, 1472))       # trained short side
         self.assertEqual(effects.pass_size('people', 1344, 768), (960, 544, 1344, 768))
-        self.assertEqual(effects.pass_size('expand', 832, 1472, {'shape': '16:9'}), (1280, 704, 1280, 704))
+        self.assertEqual(effects.pass_size('expand', 832, 1472, {'shape': '16:9'}), (896, 512, 896, 512))
+        self.assertEqual(len(effects.pieces(124, 896, 512)), 1)        # a 5 s take: one piece, so no ghosted sides
 
     def test_fit_box_centres_the_whole_picture(self):
         self.assertEqual(effects.fit_box(832, 1472, 1280, 704), (441, 0, 398, 704))
@@ -200,6 +204,16 @@ class SceneEffectsTest(unittest.TestCase):
         self.assertEqual(padded.shape, (704, 1280, 3))
         self.assertEqual(tuple(padded[350, 10]), effects.GREEN)
         self.assertEqual(tuple(padded[350, 640]), (90, 90, 90))
+
+    def test_a_padded_single_piece_round_trips_to_the_take_length(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            write_video(root / 'take.mp4', 20)
+            self.assertEqual(effects.pieces(20, 128, 64), [(0, 25)])
+            effects.cut(root / 'take.mp4', root / 'a.mp4', 0, 25)
+            self.assertEqual(effects.probe(root / 'a.mp4')[0], 25)
+            effects.join([root / 'a.mp4'], [(0, 25)], root / 'take.mp4', root / 'out.mp4', 128, 64)
+            self.assertEqual(effects.probe(root / 'out.mp4')[0], 20)
 
     def test_cut_for_expand_stages_the_padded_shape(self):
         import av
@@ -234,6 +248,9 @@ class SceneEffectsTest(unittest.TestCase):
             (folder / 'video.report-card.json').write_text(json.dumps({'faces': [{'name': 'Scarlett'}]}))
             self.assertEqual(effects.previous_cards(root, folder), ['c1'])
             self.assertEqual(effects.previous_cards(root, root / 'none'), [])
+            # kept beside the take, so a later effect or undo still scores her after the card lost its faces
+            (folder / 'video.report-card.json').write_text(json.dumps({'faces': []}))
+            self.assertEqual(effects.previous_cards(root, folder), ['c1'])
 
     def test_feather_mask(self):
         mask = effects.feather_mask(100, 50, (30, 0, 40, 50), edge=4)[..., 0]
@@ -250,6 +267,9 @@ class SceneEffectsTest(unittest.TestCase):
             box = effects.fit_box(64, 128, 256, 128)
             effects.join([root / 'gen.mp4'], [(0, 17)], root / 'take.mp4', root / 'out.mp4', 256, 128,
                          under=(box, box), hold=3)
+            effects.join([root / 'gen.mp4'], [(0, 17)], root / 'take.mp4', root / 'lit.mp4', 256, 128,
+                         under=((0, 0, 256, 128), (200, 8, 40, 40), True))
+            self.assertEqual(effects.probe(root / 'lit.mp4')[:3], (17, 256, 128))
             frames, width, height, _ = effects.probe(root / 'out.mp4')
             self.assertEqual((frames, width, height), (17, 256, 128))
 

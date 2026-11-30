@@ -84,8 +84,10 @@ DIRECTIONS = {'the front': 0, 'the front-right': 45, 'the right': 90, 'the back-
               'the back-left': 225, 'the left': 270, 'the front-left': 315}
 _SUN_HEIGHT = {'hard high-angle sunlight': 70, 'hard low-angle sunlight': 18, 'warm golden low front sun': 15,
                'warm golden low side sun': 15}
-# Expand frame: the new shapes, at sizes on the 32 grid near 1280x720 (EasyComfee tested 1024x576).
-SHAPES = {'16:9': (1280, 704), '9:16': (704, 1280), '1:1': (960, 960)}
+# Expand frame: the new shapes. The pass is small enough that a take up to about 5.5 s is one piece: pieces invent
+# their own sides, and cross-fading two different sides showed as ghosted furniture. The original is pasted back at
+# its own size after, so only the made-up sides come from this size.
+SHAPES = {'16:9': (896, 512), '9:16': (512, 896), '1:1': (704, 704)}
 GREEN = (102, 255, 0)
 
 # The base model's files, found by name in ComfyUI's model folders. Each row: folder, words every candidate holds
@@ -150,6 +152,9 @@ def pieces(total, width, height):
     longest = (longest - 1) // 8 * 8 + 1
     if longest < MIN_PIECE:
         raise EffectError('The take is too large for one pass on this card (%dx%d).' % (width, height))
+    whole = -(-(total - 1) // 8) * 8 + 1
+    if whole <= longest:
+        return [(0, whole)]   # one piece; cut() repeats the last frame to fill it and join() drops the extra
     longest = min(longest, (total - 1) // 8 * 8 + 1)
     overlap = OVERLAP if longest >= 3 * OVERLAP else 0
     rows, start = [(0, longest)], longest - overlap
@@ -202,8 +207,28 @@ def expanded_size(width, height, w, h, box):
     return out_w, out_h, (x, y, bw, bh)
 
 
+CAST = 'effect-cast.json'   # the cast the original take's Report Card scored; kept through every effect and undo
+
+
 def previous_cards(output_root, folder):
-    """The cast card ids the take's last Report Card scored, so its faces are still scored after the effect."""
+    """The cast card ids the take's Report Card scored before its first effect, so its faces are still scored after
+    an effect or an undo. Saved beside the take the first time it is read."""
+    try:
+        saved = json.loads((folder / CAST).read_text(encoding='utf-8'))
+        if isinstance(saved, list):
+            return saved
+    except (OSError, ValueError):
+        pass
+    ids = _scored_cards(output_root, folder)
+    if ids:
+        try:
+            (folder / CAST).write_text(json.dumps(ids), encoding='utf-8')
+        except OSError:
+            pass
+    return ids
+
+
+def _scored_cards(output_root, folder):
     try:
         from .report_card import FILE
         names = {face.get('name') for face in json.loads((folder / FILE).read_text(encoding='utf-8')).get('faces') or ()}
@@ -368,7 +393,14 @@ def cut(source, out, start, length, size=None, prepare=None, scaled=True):
         picture = writer.add_stream('libx264', rate=rate)
         picture.width, picture.height, picture.pix_fmt = width, height, 'yuv420p'
         picture.options = {'crf': '8', 'preset': 'fast'}
-        index = 0
+        index, image = 0, None
+
+        def write(image):
+            nonlocal index
+            image.pts, image.time_base = index, Fraction(1) / Fraction(rate)
+            index += 1
+            for packet in picture.encode(image):
+                writer.mux(packet)
         for number, frame in enumerate(reader.decode(stream)):
             if number < start:
                 continue
@@ -379,10 +411,10 @@ def cut(source, out, start, length, size=None, prepare=None, scaled=True):
                          else frame.to_ndarray(format='rgb24'))
                 frame = av.VideoFrame.from_ndarray(np.ascontiguousarray(prepare(array)), format='rgb24')
             image = frame.reformat(width=width, height=height, format='yuv420p', interpolation='LANCZOS')
-            image.pts, image.time_base = index, Fraction(1) / Fraction(rate)
-            index += 1
-            for packet in picture.encode(image):
-                writer.mux(packet)
+            write(image)
+        while image is not None and index < length and index >= 1:   # a padded last piece: hold the last frame
+            last = av.VideoFrame.from_ndarray(image.to_ndarray(format='rgb24'), format='rgb24').reformat(format='yuv420p')
+            write(last)
         for packet in picture.encode(None):
             writer.mux(packet)
     if index != length:
@@ -438,6 +470,12 @@ def feather_mask(w, h, box, edge=6):
     return mask[..., None]
 
 
+def probe_count(path):
+    import av
+    with av.open(str(path)) as container:
+        return sum(1 for _ in container.decode(container.streams.video[0]))
+
+
 def join(parts, rows, source, out, width, height, under=None, hold=0):
     """The pieces at width x height, seams cross-faded (blend_plan), with the take's sound and saved tags copied
     as is. `parts` lists each piece's file, in the order of `rows` (start, length). `under` is (box, keep): the
@@ -448,7 +486,7 @@ def join(parts, rows, source, out, width, height, under=None, hold=0):
     import numpy as np
     from .comfy_metadata import _copy_stream
     out = Path(out)
-    total = rows[-1][0] + rows[-1][1]
+    total = probe_count(source)
     plan = blend_plan(rows, total)
     temporary = out.with_name('.effect-%s.mp4' % uuid.uuid4().hex)
     loaded = {}
@@ -480,10 +518,17 @@ def join(parts, rows, source, out, width, height, under=None, hold=0):
             originals, mask = None, None
             if under is not None:
                 original_reader = stack.enter_context(av.open(str(source)))
-                box, keep = under
+                box, keep = under[:2]
+                match = len(under) > 2 and under[2]
                 originals = (f.to_ndarray(width=box[2], height=box[3], format='rgb24', interpolation='LANCZOS')
                              for f in original_reader.decode(original_reader.streams.video[0]))
-                mask = feather_mask(width, height, keep)
+                edge = max(6, min(keep[2], keep[3]) // 4) if match else 6
+                mask = feather_mask(width, height, keep, edge=edge)
+                ring = None
+                if match:   # the generated picture just around the patch, where the original's colours are matched to it
+                    grown = feather_mask(width, height, (max(0, keep[0] - edge), max(0, keep[1] - edge),
+                                                         keep[2] + 2 * edge, keep[3] + 2 * edge), edge=1)[..., 0]
+                    ring = (grown > 0) & (mask[..., 0] == 0)
             for index, mix in enumerate(plan):
                 if index < hold < len(plan):
                     mix = plan[hold]
@@ -496,6 +541,9 @@ def join(parts, rows, source, out, width, height, under=None, hold=0):
                     x, y, bw, bh = box
                     picture_under = np.zeros_like(array)
                     picture_under[y:y + bh, x:x + bw] = next(originals)
+                    if ring is not None and ring.any():
+                        gain = (array[ring].astype(np.float32).mean(0) + 1) / (picture_under[ring].astype(np.float32).mean(0) + 1)
+                        picture_under = np.clip(picture_under * np.clip(gain, .25, 4), 0, 255)
                     array = np.clip(array * (1 - mask) + picture_under * mask + .5, 0, 255).astype(np.uint8)
                 image = av.VideoFrame.from_ndarray(np.ascontiguousarray(array), format='rgb24').reformat(format='yuv420p')
                 image.pts, image.time_base = index, Fraction(1) / Fraction(rate)
@@ -582,7 +630,7 @@ def apply(url, output_root, input_root, identity, effect, listing, update=lambda
         pad = 4
         keep = (int((w - margin - side - pad) * scale_x), int(max(0, margin - pad) * scale_y),
                 int((side + 2 * pad) * scale_x) + 1, int((side + 2 * pad) * scale_y) + 1)
-        under = ((0, 0, out_w, out_h), keep)
+        under = ((0, 0, out_w, out_h), keep, True)
     cards = previous_cards(output_root, folder)
     prepare = preparer(effect, width, height, w, h, options)
     text = prompt_text(effect, options, options.get('text'))
@@ -646,9 +694,10 @@ def undo(output_root, input_root, identity):
     original = folder / ORIGINAL
     if not original.is_file():
         raise EffectError('This take has no effect to undo')
+    cards = previous_cards(output_root, folder)
     original.replace(folder / 'video.mp4')
     (folder / STATE).unlink(missing_ok=True)
-    report = build(output_root, input_root, identity)
+    report = build(output_root, input_root, identity, cards)
     (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
     return report
 
