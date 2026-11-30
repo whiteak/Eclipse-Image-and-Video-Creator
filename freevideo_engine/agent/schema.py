@@ -26,6 +26,9 @@ MAX_JSON_UPLOAD_BYTES = 96 * 1024 ** 2
 MAX_BODY_BYTES = 1024 * 1024
 MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 ** 2
 MAX_CHAT_ATTACHMENTS = 4
+# How one shot hands over to the next, and the film looks; film_look.py does them (a test keeps these the same).
+TRANSITIONS = ('cut', 'crossfade', 'fade_black', 'luma', 'whip', 'zoom', 'flash')
+LOOKS = ('none', 'cinema', 'warm', 'cool', 'noir', 'vintage', 'dream')
 
 
 def obj(properties=None, required=(), **kw):
@@ -266,7 +269,9 @@ def generate(*, local=False):
 def assemble(*, local=False):
     return obj(dict(kind={'const': 'assemble', 'type': 'string'},
         clips=array({'anyOf': [JOB, SAVED, media(local=local, clip=True)]}, 1, 200),
-        transition=enum(('cut', 'crossfade'), default='cut'), transition_seconds=number(1 / 24, 3, default=.5),
+        transition=enum(TRANSITIONS, default='cut'), transition_seconds=number(1 / 24, 3, default=.5),
+        transitions=nullable(array(enum(TRANSITIONS), 0, 199, description='One kind per join; overrides transition')),
+        look=enum(LOOKS, default='none'), letterbox={'type': 'boolean', 'default': False},
         width=nullable(number(64, 4096, integer=True, multipleOf=2)), height=nullable(number(64, 4096, integer=True, multipleOf=2)),
         audio={'type': 'boolean', 'default': True}, name=SLUG, **common()), ('kind', 'clips'),
         **{'x-job-kind': 'assemble'})
@@ -760,7 +765,8 @@ def drama_schema(name):
         changes.update(seconds=number(1.625, 60), lines=dict(type='array', items={'type': 'object'}))
         return obj(dict(note=string(20000), changes=obj(changes), takes=number(1, 8, integer=True, default=1),
                         reason=string(20000), ref=REF))
-    return obj(dict(ref=REF, **({'transition': enum(('cut', 'crossfade')), 'pieces': FINISH_PIECES} if name == 'finish' else {})))
+    return obj(dict(ref=REF, **({'transition': enum(TRANSITIONS), 'look': enum(LOOKS), 'letterbox': {'type': 'boolean'},
+                                 'pieces': FINISH_PIECES} if name == 'finish' else {})))
 
 
 CAST_OPERATIONS = {

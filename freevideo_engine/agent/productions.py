@@ -41,6 +41,25 @@ _GOT = re.compile(r'missing|None|True|False|-?\d{1,20}(?:\.\d{1,20})?(?:e[+-]?\d
 _ROW_KEYS = frozenset(('path', 'field', 'allowed', 'got', 'message', 'next'))
 
 
+def join_finish(state, join):
+    """The look of a join, and one transition per join of its clips when it uses a styled move: a shot that
+    continues the shot before it (the same moment, no cut in the story) is joined with a plain cut, so a whip or a
+    flash lands only where the story cuts. A crossfade or a cut stays the same everywhere, as before."""
+    extra = {}
+    if join.get('look', 'none') != 'none':
+        extra['look'] = join['look']
+    if join.get('letterbox'):
+        extra['letterbox'] = True
+    kind = join['transition']
+    if kind in ('cut', 'crossfade') or join.get('pieces'):
+        return extra
+    shots = state['shots']
+    if len(shots) < 2 or len(join.get('takes') or ()) != len(shots):
+        return extra
+    extra['transitions'] = ['cut' if shot.get('continues') else kind for shot in shots[1:]]
+    return extra
+
+
 def _quoted(title):
     return '"%s"' % title if title else 'the film'
 
@@ -513,7 +532,8 @@ class Productions:
         current = next((j for j in state['joins'] if j['ref'] == state['current_join']), None)
         transition = current['transition'] if current else state['screenplay'].get('transition', 'cut')
         seconds = state['screenplay'].get('transition_seconds', .5)
-        signature = dict(shapes=shapes, transition=transition, transition_seconds=seconds)
+        look = current.get('look', 'none') if current else state['screenplay'].get('look', 'none')
+        signature = dict(shapes=shapes, transition=transition, transition_seconds=seconds, look=look)
         if previous and previous.get('signature') == signature and previous.get('ref') == state['current_join']:
             return previous
         samples = []
@@ -523,8 +543,10 @@ class Productions:
             saved = row['spec']
             if saved.get('transition', 'cut') != transition or saved.get('width') or saved.get('height'):
                 continue
+            if (saved.get('look') or 'none') != look:   # a look grades every frame, which takes longer
+                continue
             if saved.get('audio', True) is not True or (
-                    transition == 'crossfade' and saved.get('transition_seconds', .5) != seconds):
+                    transition != 'cut' and saved.get('transition_seconds', .5) != seconds):
                 continue
             if any(set(clip) != {'from_job'} for clip in saved['clips']):
                 continue
@@ -1268,7 +1290,8 @@ class Productions:
                         clips += ([dict(from_job=children[x['job']]['id'], **_on_frames(x['start'], x['end'])) for x in rows]
                                   if rows else [children[r]['id']])
                     item = dict(kind='assemble', clips=clips, transition=item['transition'],
-                                transition_seconds=record['state']['screenplay'].get('transition_seconds', .5))
+                                transition_seconds=record['state']['screenplay'].get('transition_seconds', .5),
+                                **join_finish(record['state'], item))
                 else:
                     take = next(t for s in record['state']['shots'] for t in s['takes'] if t['job'] == ref)
                     if take['generation'] > MAX_GENERATION:

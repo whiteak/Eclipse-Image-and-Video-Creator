@@ -9,6 +9,8 @@ Checks, all on the CPU and none of them downloading anything:
 - back to the start: the picture drifts away from the opening frame and then returns to it;
 - walking back: a character moves one way and then comes back (from the face boxes).
 - speech: the prompt's spoken lines heard (faster-whisper), digits in lines, and the lip-sync offset (speech.py).
+- exposure: blown-out white, murky dark, washed-out blacks, flat contrast or grey colour across most of the take
+  (film_look.exposure). These are advice: they never fail a take, since a dark or pale picture may be the style.
 """
 import json
 import os
@@ -312,8 +314,16 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
             flags += shimmer.flags(shimmer_added)
         except (OSError, ValueError) as error:
             notes.append('Shimmer not checked: %s' % error)
+    exposure = None
+    try:
+        from ..film_look import exposure as measure_exposure
+        exposure = measure_exposure(video)
+    except Exception as error:   # advice only: an unreadable frame never stops the other checks
+        notes.append('Exposure not checked: %s' % error)
     passed = all(f['passed'] is not False for f in faces) and not flags and not (cards and not faces)
     report = dict(version=1, id=identity, passed=passed, checks_passed=passed, frames=len(frames), fps=fps, faces=faces, flags=flags, notes=notes)
+    if exposure is not None:
+        report['exposure'] = exposure
     if shimmer_added:
         report['shimmer'] = dict(added_median=round(float(sorted(shimmer_added.values())[len(shimmer_added) // 2]), 3),
                                  added_worst=round(max(shimmer_added.values()), 3), moments=len(shimmer_added))
@@ -562,6 +572,8 @@ def take_qa_part(report):
             notes.append("%s's face %.2f" % (face['name'], face['median']))
     for flag in (report.get('flags') or []) + ((report.get('look') or {}).get('flags') or []):
         (problems if flag.get('check') in PROBLEMS else notes).append(flag['text'].rstrip('.'))
+    for flag in (report.get('exposure') or {}).get('flags') or []:
+        notes.append(flag['text'].rstrip('.'))
     return problems, notes
 
 

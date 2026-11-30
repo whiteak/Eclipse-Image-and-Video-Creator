@@ -281,7 +281,7 @@ def capabilities(port, jobs):
         device=dict(backend=machine.get('device_backend', 'cuda') if machine else None,
                     vram_limit_gib=machine.get('vram_gib'), ram_limit_gib=machine.get('ram_gib')),
         kinds={'generate': 'Video from a prompt and optional keyframes or references',
-               'assemble': 'Join finished clips into one video (cut or crossfade)',
+               'assemble': 'Join finished clips into one video (cut, crossfade or a styled transition; optional film look)',
                'vlm': 'Ask the local vision-language model about images or sampled video frames',
                'image': 'Generate a picture from text or change input pictures with the local image model',
                'enhance': 'Rewrite a rough idea into a full H3 prompt with the local VLM',

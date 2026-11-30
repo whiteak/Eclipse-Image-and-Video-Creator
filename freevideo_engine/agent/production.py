@@ -15,6 +15,7 @@ import math
 import re
 
 from . import drama, spec
+from .schema import LOOKS, TRANSITIONS
 
 ACTIVE = ('waiting', 'queued', 'running', 'cancelling')
 TERMINAL = ('succeeded', 'failed', 'cancelled', 'interrupted')
@@ -487,7 +488,8 @@ def advance(state, children, *, now):
         if join.get('cancel_requested'):
             actions.append({'cancel': join['ref']})
         elif not state.get('paused') and join['ref'] not in children:
-            actions.append({'join': {key: deepcopy(join[key]) for key in ('ref', 'takes', 'transition', 'pieces') if key in join}})
+            actions.append({'join': {key: deepcopy(join[key]) for key in ('ref', 'takes', 'transition', 'look', 'letterbox', 'pieces')
+                                     if key in join}})
     return actions
 
 
@@ -692,18 +694,26 @@ def _kept_standing(shot):
         any(t['take'] == r['take'] and t['state'] == 'succeeded' and not t['stale'] for t in shot['takes']) for r in rows)
 
 
-def finish(state, *, by, transition=None, pieces=None, now):
+def finish(state, *, by, transition=None, look=None, letterbox=None, pieces=None, now):
     """Snapshot the chosen refs for a new join, retaining every previous output.
 
-    `pieces` maps a shot id to [{take, start, end}] to join those parts of its takes instead of the chosen take."""
+    `pieces` maps a shot id to [{take, start, end}] to join those parts of its takes instead of the chosen take.
+    `look` and `letterbox` finish every frame (film_look); left out, the screenplay's own are used."""
     _editable(state, by)
     missing = _missing(state)
     if missing:
         raise ProductionError('not_ready', 'Every shot needs a succeeded, non-stale chosen take.',
                               details={'shots': missing})
     transition = transition if transition is not None else state['screenplay'].get('transition', 'cut')
-    if transition not in ('cut', 'crossfade'):
-        _invalid([dict(path='/transition', message='must be "cut" or "crossfade"')])
+    if transition not in TRANSITIONS:
+        _invalid([dict(path='/transition', message='must be one of: %s' % ', '.join(TRANSITIONS))])
+    look = look if look is not None else state['screenplay'].get('look', 'none')
+    if look not in LOOKS:
+        _invalid([dict(path='/look', message='must be one of: %s' % ', '.join(LOOKS))])
+    letterbox = letterbox if letterbox is not None else state['screenplay'].get('letterbox', False)
+    if type(letterbox) is not bool:
+        _invalid([dict(path='/letterbox', message='must be true or false')])
+    finish_look = dict(look=look, letterbox=True) if letterbox else ({'look': look} if look != 'none' else {})
     refs = [_chosen(shot)['job'] for shot in state['shots']]
     # A crossfade overlaps every neighbouring clip, which would dissolve the cuts inside a shot too.
     # Parts kept with a chosen take stand while their takes do; parts given now replace them for that shot.
@@ -714,13 +724,15 @@ def finish(state, *, by, transition=None, pieces=None, now):
     kept = {shot['id']: shot['pieces'] for shot in state['shots'] if _kept_standing(shot)}
     parts = _pieces(state, {**kept, **(pieces or {})}) if transition == 'cut' else None
     current = next((j for j in state['joins'] if j['ref'] == state['current_join']), None)
-    if current and current['state'] in ACTIVE and current['takes'] == refs and current['transition'] == transition and current.get('pieces') == parts:
+    if (current and current['state'] in ACTIVE and current['takes'] == refs and current['transition'] == transition
+            and current.get('pieces') == parts and current.get('look', 'none') == look
+            and current.get('letterbox', False) == letterbox):
         return
     draft = deepcopy(state)
     ref = '%s:join%d' % (state['id'], len(state['joins']) + 1)
     draft['joins'].append(dict(ref=ref, takes=refs, transition=transition, state='waiting', by=by,
                                revision=state['revision'] + 1, library_id=None, seconds=None, error=None,
-                               **({'pieces': parts} if parts else {})))
+                               **finish_look, **({'pieces': parts} if parts else {})))
     draft['current_join'], draft['cancelled'] = ref, False
     _commit(state, draft, now)
 

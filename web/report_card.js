@@ -74,6 +74,12 @@ export function openReportCard(id, t = (en) => en) {
         const list = el('ul');
         for (const row of [...card.faces, ...card.flags, ...(card.look?.flags || [])]) list.append(el('li', row.text));
         if (list.children.length) body.append(list);
+        // Exposure is advice: it never fails a take, since a dark or pale picture may be the style.
+        const light = card.exposure?.flags || [];
+        if (light.length) {
+            body.append(el('p', t('Light and colour (advice):', '光线和色彩（建议）：'), 'fv-rc-note'));
+            const tips = el('ul'); for (const row of light) tips.append(el('li', row.text)); body.append(tips);
+        }
         for (const note of [...(card.notes || []), ...(card.look?.notes || [])]) body.append(el('p', note, 'fv-rc-note'));
         if (!card.look) body.append(el('p', t('Wardrobe, set, hands and people not checked yet: use "Ask the picture reader".', '服装、场景、手和人数尚未检查。'), 'fv-rc-note'));
         if (card.trimmed_frames) body.append(el('p', t('The opening jump was cut ({count} frames); the original is kept beside the take.', '已剪掉开头跳帧。', { count: card.trimmed_frames }), 'fv-rc-note'));

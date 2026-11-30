@@ -2514,7 +2514,9 @@ class Jobs:
             row['_detail'] = value if isinstance(value, str) else json.dumps(value)[:200]
         with self.cpu:
             made = self.port.assemble(clips, out, transition=spec['transition'],
-                                      transition_seconds=spec['transition_seconds'], width=spec.get('width'),
+                                      transition_seconds=spec['transition_seconds'], transitions=spec.get('transitions'),
+                                      look=spec.get('look') or 'none', letterbox=bool(spec.get('letterbox')),
+                                      width=spec.get('width'),
                                       height=spec.get('height'), audio=spec['audio'], progress=progress,
                                       cancelled=lambda: bool(row.get('_cancel')))
         if row.get('_cancel'):
@@ -2523,7 +2525,8 @@ class Jobs:
                         project=spec.get('project'), created_at=iso(self.clock()),
                         clips=[dict(source={k: v for k, v in item.items() if k in ('from_job', 'library', 'file')},
                                     start=item.get('start', 0.), end=item.get('end')) for item in spec['clips']],
-                        transition=spec['transition'], transition_seconds=spec['transition_seconds'])
+                        transition=spec['transition'], transition_seconds=spec['transition_seconds'],
+                        transitions=made.get('transitions'), look=made.get('look', 'none'), letterbox=made.get('letterbox', False))
         out.with_suffix('.json').write_text(json.dumps(manifest, indent=1), encoding='utf-8')
         out.with_suffix('.request.json').write_text(json.dumps(dict(success=True, geometry={
             k: made.get(k) for k in ('seconds', 'frames', 'width', 'height')}, sequence=manifest)), encoding='utf-8')
