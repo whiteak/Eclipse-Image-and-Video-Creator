@@ -28,7 +28,7 @@ Reply with the JSON only: no comments, no explanation.
     {"id": "arrival", "seconds": 8, "framing": "medium shot, waist up",
      "action": "What happens, second by second, in plain visible terms. Use the characters' names.",
      "camera": "One camera move, or a still camera",
-     "lines": [{"who": "ava", "line": "Welcome to Seven Sins Entertainment.", "how": "says clearly and slowly"}],
+     "lines": [{"who": "ava", "line": "Welcome to the opening night.", "how": "says clearly and slowly"}],
      "sound": "What we hear besides speech",
      "set": "The place at the start of the shot with nobody in it: e.g. the closed black front door of a modern mansion at night, black marble wall, two warm wall lamps",
      "end": "Only when the shot changes something: how its last frame looks, e.g. the door now open, James in the doorway",
@@ -57,7 +57,7 @@ Rules:
   laughing mouths or exaggerated reactions.
 - One clear action per shot. Hands: one simple, slow movement; avoid juggling, pouring, writing, typing or passing small things.
 - Describe what is there. Never write "no …" or "without …" (the video model draws what is named): write "bare wrists", not "no watch".
-- Spoken lines: short, and numbers written as words ("Seven Sins", not "7 Sins").
+- Spoken lines: short, and numbers written as words ("seven", not "7"), so the voice reads them right.
 - Prefer ONE character per shot and cut between them (her walk-in, his reaction, her line): a character on my cast list
   alone in a shot gets their own trained look and holds their face best. Put two people together only when the story
   needs them in one frame, waist-up, both facing the camera at a slight angle so both faces are seen. Avoid "facing each other".

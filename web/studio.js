@@ -3942,6 +3942,14 @@ export function openStudio(node, {extendFrom = null} = {}) {
         const can = {video, autopilot: Boolean(autopilotTab && !autopilotTab.hidden)};
         const actions = {
             video: () => { firstStart?.dismiss(); prompt.focus(); recipes.scrollIntoView({block: 'nearest', behavior: 'smooth'}); },
+            // Home's box: the words go into the prompt and, with start, the take begins as if Generate were pressed.
+            write: (text, {start = false} = {}) => {
+                firstStart?.dismiss();
+                if (linked(node, 'text') || extension.source || !String(text || '').trim()) { prompt.focus(); return false; }
+                prompt.value = String(text).trim(); prompt.dispatchEvent(new Event('input', {bubbles: true})); updateRunButton();
+                if (start && !generate.disabled && !busy && !queued) { generate.click(); return true; }
+                prompt.focus(); return false;
+            },
             film: async () => (await import('./film_paste.js')).openFilmPaste(t),
             picture: () => globalThis.FreeVideoShell?.go?.('image').catch(() => {}),
             cast: () => { mediaDetails.open = true; const add = dialog.querySelector('.fv-cast-add'); add?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); add?.click(); },

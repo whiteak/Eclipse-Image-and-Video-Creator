@@ -351,7 +351,7 @@ test('main browser entry registers both views and preserves node hooks', async t
         assert.equal(dependencies.collapsed, collapsed + 1); assert.deepEqual(opened, [node, node]);
         // The menu entry opens the workspace of the workflow in front, or FreeVideo's own workflow when it has no node.
         const entry = extension.commands.find(row => row.id === 'FreeVideo.Open');
-        assert.equal(entry.label, 'FreeVideo'); assert.deepEqual(extension.menuCommands[0].commands, ['FreeVideo.Open']);
+        assert.equal(entry.label, 'Eclipse Image and Video Creator'); assert.deepEqual(extension.menuCommands[0].commands, ['FreeVideo.Open']);
         let workflows = 0;
         dependencies.openFreeVideoWorkflow = async () => { workflows++; return node; };
         const before = opened.length;

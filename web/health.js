@@ -426,8 +426,12 @@ function sheetLoaded(name) {
 
 // The shell is between pictures: a view switch or a held panel (holdWhile), the first-open cover, or a view
 // dialog fading out. Nothing is judged then.
+// A view leaving or arriving: for a moment after, the old view has gone and the next one is still fading in.
+let viewMoved = 0;
+for (const name of ['freevideo-view', 'freevideo-view-leave']) globalThis.addEventListener?.(name, () => { viewMoved = performance.now(); });
+const VIEW_SETTLE = 2000;
 function inTransition() {
-    return !!(window.FreeVideoShell?.switching?.() || document.documentElement.dataset.fvSwitching
+    return !!(window.FreeVideoShell?.switching?.() || performance.now() - viewMoved < VIEW_SETTLE || document.documentElement.dataset.fvSwitching
         || document.querySelector('.fv-shell-cover') || document.querySelector('dialog[open][data-closing="true"]'));
 }
 // A Eclipse surface is in front: any view (kept-alive ones underneath do not matter), Settings, Creations or another

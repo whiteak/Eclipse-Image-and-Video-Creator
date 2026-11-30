@@ -22,6 +22,19 @@ const css = `
 .fv-report-card button.fv-rc-primary:hover:not(:disabled){background:var(--fv-accent-fill-hover,#ffc65f)}
 .fv-report-card textarea{box-sizing:border-box;border:1px solid var(--fv-line,#2a2a35);border-radius:12px;background:var(--fv-shell-bg,#08080b);color:inherit;font:inherit;padding:10px 12px}
 .fv-report-card textarea:focus{outline:2px solid var(--fv-focus,#f2b544);outline-offset:0}
+.fv-report-card select{appearance:none;-webkit-appearance:none;min-height:36px;padding:6px 34px 6px 12px;border:1px solid var(--fv-line,#2a2a35);border-radius:12px;
+  background:rgb(var(--fv-solid2,23 23 31)) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23f2b544' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center/14px;
+  color:inherit;font:inherit;cursor:pointer}
+.fv-report-card select:hover{border-color:var(--fv-accent-line,#8a6a2a)}
+.fv-report-card select:focus-visible{outline:2px solid var(--fv-focus,#f2b544);outline-offset:0}
+.fv-report-card select option{background:rgb(var(--fv-solid1,17 17 23));color:var(--fv-fg,#f4f1ea)}
+.fv-report-card input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:20px;height:20px;margin:0;border:1px solid var(--fv-line,#2a2a35);border-radius:6px;
+  background:rgb(var(--fv-solid2,23 23 31));display:inline-grid;place-items:center;cursor:pointer}
+.fv-report-card input[type=checkbox]:hover{border-color:var(--fv-accent-line,#8a6a2a)}
+.fv-report-card input[type=checkbox]:checked{background:var(--fv-accent-fill,#f2b544);border-color:transparent}
+.fv-report-card input[type=checkbox]:checked::after{content:"";width:5px;height:10px;margin-top:-2px;border:solid var(--fv-on-accent,#1a1204);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.fv-report-card input[type=checkbox]:focus-visible{outline:2px solid var(--fv-focus,#f2b544);outline-offset:2px}
+.fv-report-card label{cursor:pointer}
 /* Film: the story-to-cut room, wide, with its steps along the top. */
 .fv-report-card.fv-film{max-width:1120px;width:calc(100vw - 48px);max-height:calc(100vh - 48px);padding:28px 32px}
 .fv-film .fv-film-kicker{margin:0;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--fv-accent-ink,#f2b544);font-weight:600}

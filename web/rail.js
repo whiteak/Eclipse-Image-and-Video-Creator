@@ -20,6 +20,11 @@ const ICONS = {
     autopilot: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
 };
+const until = async (test, ms) => {
+    for (const end = Date.now() + ms; ; await new Promise(resolve => setTimeout(resolve, 80))) {
+        const hit = test(); if (hit || Date.now() > end) return hit || null;
+    }
+};
 const svg = name => { const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); node.setAttribute('viewBox', '0 0 24 24'); node.setAttribute('aria-hidden', 'true'); node.innerHTML = ICONS[name]; return node; };
 // Which menu entry a view lights.
 const VIEW_ITEM = {studio: 'video', image: 'picture', editor: 'edit', autopilot: 'autopilot'};
@@ -80,6 +85,62 @@ function makeRail({api, t, can = {}, actions = {}}) {
     const status = el('button', 'fv-home-status'); status.type = 'button'; status.hidden = true; status.setAttribute('role', 'status');
     status.onclick = () => { showHome(false); go('studio'); };
     head.append(words, status);
+
+    // The box: say what to make, pick a video or a picture, and Make it starts it in that view.
+    const MODE_KEY = 'eclipse.home.mode';
+    const modes = [can.video !== false && {id: 'video', name: t('Video', '视频')}, {id: 'picture', name: t('Picture', '图片')}].filter(Boolean);
+    let mode = (() => { try { return localStorage.getItem(MODE_KEY); } catch { return null; } })();
+    if (!modes.some(row => row.id === mode)) mode = modes[0].id;
+    const make = el('form', 'fv-home-make'); make.setAttribute('aria-label', t('Describe what to make', '描述要做的内容'));
+    const ask = el('textarea', 'fv-home-ask'); ask.rows = 3; ask.maxLength = 2000;
+    ask.setAttribute('aria-label', t('What should it show?', '画面里有什么？'));
+    const placeholders = {
+        video: t('Describe a video… e.g. A lighthouse at dusk, waves breaking on the rocks, the camera slowly pushes in', '描述一段视频…… 例如：黄昏的灯塔，海浪拍打礁石，镜头缓缓推近'),
+        picture: t('Describe a picture… e.g. A cosy reading corner by a rainy window, warm lamp light, photo', '描述一张图片…… 例如：雨天窗边的阅读角，暖色台灯，照片质感'),
+    };
+    const makeBar = el('div', 'fv-home-makebar');
+    const modeGroup = el('div', 'fv-home-modes'); modeGroup.setAttribute('role', 'radiogroup'); modeGroup.setAttribute('aria-label', t('Make a', '要做'));
+    const modeButtons = modes.map(row => {
+        const b = el('button'); b.type = 'button'; b.dataset.mode = row.id; b.setAttribute('role', 'radio');
+        b.append(svg(row.id), el('span', null, row.name));
+        b.onclick = () => setMode(row.id, true);
+        modeGroup.append(b); return b;
+    });
+    modeGroup.addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || modes.length < 2) return;
+        event.preventDefault();
+        const at = modes.findIndex(row => row.id === mode), next = modes[(at + (event.key === 'ArrowRight' ? 1 : modes.length - 1)) % modes.length];
+        setMode(next.id, true); modeButtons.find(b => b.dataset.mode === next.id)?.focus();
+    });
+    const keyHint = el('small', 'fv-home-keyhint', t('Enter to make · Shift+Enter for a new line', 'Enter 开始 · Shift+Enter 换行'));
+    const makeGo = el('button', 'fv-home-go'); makeGo.type = 'submit';
+    const makeLabel = el('span');
+    makeGo.append(makeLabel, el('span', 'fv-home-go-arrow', '→'));
+    makeBar.append(modeGroup, el('span', 'fv-home-grow'), keyHint, makeGo);
+    make.append(ask, makeBar);
+    function setMode(id, remember = false) {
+        mode = id;
+        for (const b of modeButtons) b.setAttribute('aria-checked', String(b.dataset.mode === id));
+        for (const b of modeButtons) b.tabIndex = b.dataset.mode === id ? 0 : -1;
+        ask.placeholder = placeholders[id];
+        makeLabel.textContent = id === 'picture' ? t('Make the picture', '生成图片') : t('Make the video', '生成视频');
+        if (remember) { try { localStorage.setItem(MODE_KEY, id); } catch { /* Not kept: the default next time. */ } }
+    }
+    setMode(mode);
+    const syncGo = () => { make.dataset.empty = String(!ask.value.trim()); };
+    ask.addEventListener('input', syncGo); syncGo();
+    ask.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+        event.preventDefault(); make.requestSubmit();
+    });
+    make.addEventListener('submit', event => {
+        event.preventDefault();
+        const text = ask.value.trim();
+        if (!text) { ask.focus(); return; }
+        ask.value = ''; syncGo();
+        void makeFrom(text, mode);
+    });
+
     const tiles = el('div', 'fv-home-tiles'); tiles.setAttribute('aria-label', t('Start something', '开始创作')); tiles.setAttribute('role', 'group');
     const TILE_ICON = {video: 'video', film: 'film', picture: 'picture', cast: 'cast', autopilot: 'autopilot'};
     for (const tile of welcomeTiles(t, can)) {
@@ -101,7 +162,8 @@ function makeRail({api, t, can = {}, actions = {}}) {
     const foot = el('div', 'fv-home-foot');
     const tour = el('button', 'fv-home-link', t('Show me around', '带我看看')); tour.type = 'button'; tour.onclick = () => run('tour');
     foot.append(tour);
-    inner.append(head, tiles, castBox, recentBox, foot); home.append(inner);
+    const startHead = el('h2', 'fv-home-or', t('Or start from', '或者从这里开始'));
+    inner.append(head, make, startHead, tiles, castBox, recentBox, foot); home.append(inner);
     // Escape leaves Home for the view under it (not the view itself, which a modal's Escape would close).
     home.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); showHome(false); } });
     home.addEventListener('cancel', event => event.preventDefault());
@@ -155,19 +217,30 @@ function makeRail({api, t, can = {}, actions = {}}) {
         if (!view || view === 'nodes' || narrow.matches) return null;
         return shell()?.viewDialog?.(view) || null;
     }
+    // Settings is a room over the view (a modal): the menu goes into it while it is open, so it stays in place.
+    const settingsRoom = () => [...document.querySelectorAll('dialog.fv-set[open]')].find(dialog => dialog.dataset.closing !== 'true') || null;
+    async function leaveSettings() {
+        const room = settingsRoom();
+        if (!room) return;
+        room.querySelector('.st-close')?.click();
+        for (const end = Date.now() + 1500; room.open && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 40));
+    }
     function sync() {
         if (disposed) return;
-        const place = host();
+        const below = host(), room = below && settingsRoom();
+        const place = room || below;
         if (!place) {
-            nav.remove(); home.remove(); delete root.dataset.fvRail;
+            nav.remove(); home.remove(); delete root.dataset.fvRail; root.removeAttribute('data-fv-home');
             return;
         }
         if (nav.parentNode !== place) place.append(nav);
-        if (home.parentNode !== place) place.append(home);
+        if (home.parentNode !== below) below.append(home);
         root.dataset.fvRail = '';
+        root.toggleAttribute('data-fv-home', homeOpen);
         const view = shell()?.view?.();
         const castOpen = place.querySelector(':scope > dialog.fv-library[open][data-tab="cast"]') || document.querySelector('dialog.fv-library[open][data-tab="cast"]');
-        current = homeOpen ? 'home' : castOpen ? 'cast' : VIEW_ITEM[view] || null;
+        const filmOpen = document.querySelector('dialog.fv-film[open]');
+        current = room ? 'settings' : homeOpen ? 'home' : filmOpen ? 'film' : castOpen ? 'cast' : VIEW_ITEM[view] || null;
         for (const [id, b] of buttons) { if (id === current) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
     }
     function showHome(show = true) {
@@ -176,7 +249,7 @@ function makeRail({api, t, can = {}, actions = {}}) {
         if (homeOpen) {
             hello.textContent = greeting(t);
             void fillStatus(); void fillCast(); void fillRecent();
-            requestAnimationFrame(() => home.focus({preventScroll: true}));
+            requestAnimationFrame(() => (ask.isConnected ? ask : home).focus({preventScroll: true}));
         }
         sync();
         return homeOpen;
@@ -184,6 +257,21 @@ function makeRail({api, t, can = {}, actions = {}}) {
     async function go(view) {
         if (shell()?.view?.() === view) return;
         try { await shell()?.go?.(view); } catch (error) { console.warn('Eclipse menu:', error); }
+    }
+    // Fills the view's prompt with the words and starts it (a picture through Images' own Generate button).
+    async function makeFrom(text, kind) {
+        showHome(false);
+        if (kind === 'picture') {
+            await go('image');
+            const box = await until(() => shell()?.viewDialog?.('image')?.querySelector('textarea.fv-iv-prompt'), 5000);
+            if (!box) return;
+            box.value = text; box.dispatchEvent(new Event('input', {bubbles: true}));
+            const start = await until(() => { const b = box.closest('dialog')?.querySelector('.fv-iv-go'); return b && !b.disabled && b.dataset.state === 'ready' ? b : null; }, 1500);
+            if (start) start.click(); else box.focus();
+            return;
+        }
+        await go('studio');
+        if (!actions.write?.(text, {start: true})) actions.video?.();
     }
     async function run(id) {
         showHome(false);
@@ -196,7 +284,9 @@ function makeRail({api, t, can = {}, actions = {}}) {
         if (['video', 'film', 'cast', 'tour'].includes(id)) await go('studio');
         await actions[id]?.();
     }
-    function pick(item) {
+    async function pick(item) {
+        if (item.id === 'settings' && settingsRoom()) return;
+        await leaveSettings();
         if (item.id === 'home') return showHome(!homeOpen || current !== 'home');
         showHome(false);
         if (item.view) {
@@ -209,7 +299,7 @@ function makeRail({api, t, can = {}, actions = {}}) {
     const offView = shell()?.onView?.(() => sync()) || (() => {});
     // A view or room opening or closing, and the library room changing shelf (Cast lights while its shelf shows).
     const observer = new MutationObserver(records => { if (records.some(r => r.target.tagName === 'DIALOG')) sync(); });
-    observer.observe(document.body, {subtree: true, attributes: true, attributeFilter: ['open', 'data-tab']});
+    observer.observe(document.body, {subtree: true, attributes: true, attributeFilter: ['open', 'data-tab', 'data-closing']});
     narrow.addEventListener('change', sync);
     sync();
     return {
