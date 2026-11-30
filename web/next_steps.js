@@ -166,7 +166,7 @@ export function nextSteps(record, t = (en) => en) {
         video.src = url.toString();
         tries = 0; void read();
     };
-    const effects = button(t('Effects', '效果'), t('Refine details, unblur, remove compression or restore this take; the original is kept', '细化细节、去模糊、去压缩或修复这条视频；原片会保留'),
+    const effects = button(t('Effects', '效果'), t('Clean up the picture, remove people, day to night, relight or expand the frame; the original is kept', '清理画面、去掉行人、白天变夜晚、重新布光或扩展画面；原片会保留'),
         () => openEffects(id, t, {onChange: reloadVideo}));
     bar.append(verdict, checks, fix, another, best, notes, effects, finish, pin, say);
     return bar;

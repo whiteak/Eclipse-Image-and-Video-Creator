@@ -1,7 +1,11 @@
-"""Effects on a finished take (fork addition): clean-up passes that run on LTX 2.5 with Lightricks' IC-LoRAs.
+"""Effects on a finished take (fork addition): passes that run on LTX 2.5 with Lightricks' IC-LoRAs.
 
-The picture of the take is the guide of an IC-LoRA (refine details, restore, unblur, remove compression), so the
-shot, the movement and the faces stay where they were and only the look changes. The take's own sound is kept as is.
+The picture of the take is the guide of an IC-LoRA, so the shot and the movement stay where they were and only what
+the effect changes moves. Clean-up (refine details, unblur, remove compression, restore) runs at the take's own size;
+scene changes (remove people, day to night, relight, expand frame) run at the size the add-ons were trained at (short
+side 544) and are scaled back up. Relight draws the light-direction ball its model card asks for into the corner of
+every frame; expand frame pads the picture with the green key (#66FF00) the in/outpainting add-on was trained on and
+pastes the original picture back over the centre after. The take's own sound is kept as is.
 
 The graph is the single-stage distilled video-to-video recipe that EasyComfee (MIT, (c) 2026 Eduardo Philipy
 Bombilio, github.com/sintetizacom/easycomfee) sends to ComfyUI, after Lightricks' LTX-2.5_V2V_ICLoRA example, moved
@@ -22,7 +26,6 @@ from pathlib import Path
 
 ORIGINAL = 'video.before-effect.mp4'
 STATE = 'effect.json'
-LORA_SUBFOLDER = ('LTX', '2.5')
 # One piece holds at most this much frame area: what EasyComfee measured at 14.8-15.6 GiB peak on a 16 GB card.
 AREA_BUDGET = 960 * 544 * 121
 MAX_PIECE = 193          # 8 s at 24 fps, the longest piece measured
@@ -50,7 +53,39 @@ EFFECTS = {
                     tip='For very poor footage. It invents detail and can change small things in the scene.',
                     file='ltx-2.5-22b-ic-lora-restore-1.0.safetensors',
                     repo='Lightricks/LTX-2.5-22b-IC-LoRA-Restore', bytes=1711643914, text=''),
+    'people': dict(label='Remove people', zh='去掉行人', group='scene', short=544,
+                   tip='Takes out people and vehicles that move through the shot and rebuilds the place behind them. '
+                       'It fails when they fill most of the frame.',
+                   file='ltx-2.5-22b-ic-lora-clean-plate-1.0.safetensors',
+                   repo='Lightricks/LTX-2.5-22b-IC-LoRA-Clean-Plate', bytes=327318439,
+                   text='The same place, empty, no people, no vehicles'),
+    'night': dict(label='Day to night', zh='白天变夜晚', group='scene', short=544,
+                  tip='The same shot at night: dark sky, street lights and windows lit.',
+                  file='ltx-2.5-22b-ic-lora-day-to-night-0.9.safetensors',
+                  repo='Lightricks/LTX-2.5-22b-IC-LoRA-Day-To-Night', bytes=327318440,
+                  text='The same scene at night, streetlights and lit windows, dark sky'),
+    'relight': dict(label='Relight', zh='重新布光', group='scene', short=544, prep='relight', version='2.3',
+                    tip='Changes the light of an outdoor shot: the kind of light and where it comes from.',
+                    file='ltx-2.3-22b-ic-lora-relight-1.0.safetensors',
+                    repo='Lightricks/LTX-2.3-22b-IC-LoRA-Relight', bytes=327309305, text=''),
+    'expand': dict(label='Expand frame', zh='扩展画面', group='scene', prep='expand', version='2.3',
+                   tip='Changes the shape of the shot by making up what is past the edges; the original stays in '
+                       'the middle. A description is optional.',
+                   file='ltx-2.3-22b-ic-lora-in-outpainting-0.9.safetensors',
+                   repo='Lightricks/LTX-2.3-22b-IC-LoRA-In-Outpainting', bytes=1308778338, text='',
+                   negative='pc game, console game, video game, cartoon, childish, ugly'),
 }
+# Relight: the kinds of light and the directions its model card lists (EasyComfee's tested lists).
+LIGHTS = ['hard directional sunlight', 'hard high-angle sunlight', 'hard low-angle sunlight', 'soft diffused daylight',
+          'soft warm afternoon light', 'cool soft daylight', 'dim overcast light', 'strong backlight with rim light',
+          'soft hazy backlight', 'warm golden low front sun', 'warm golden low side sun', 'frontal sunlight']
+DIRECTIONS = {'the front': 0, 'the front-right': 45, 'the right': 90, 'the back-right': 135, 'behind': 180,
+              'the back-left': 225, 'the left': 270, 'the front-left': 315}
+_SUN_HEIGHT = {'hard high-angle sunlight': 70, 'hard low-angle sunlight': 18, 'warm golden low front sun': 15,
+               'warm golden low side sun': 15}
+# Expand frame: the new shapes, at sizes on the 32 grid near 1280x720 (EasyComfee tested 1024x576).
+SHAPES = {'16:9': (1280, 704), '9:16': (704, 1280), '1:1': (960, 960)}
+GREEN = (102, 255, 0)
 
 # The base model's files, found by name in ComfyUI's model folders. Each row: folder, words every candidate holds
 # (lower case), words none may hold.
@@ -134,7 +169,101 @@ def size(width, height):
     return max(32, width // 32 * 32), max(32, height // 32 * 32)
 
 
-def graph(base, lora, text, video, start, length, width, height, prefix, seed=SEED):
+def pass_size(effect, width, height, options=None):
+    """(pass width, pass height, output width, output height) for an effect on a take of this size."""
+    row = EFFECTS[effect]
+    if row.get('prep') == 'expand':
+        w, h = SHAPES[(options or {}).get('shape')]
+        return w, h, w, h
+    if row.get('short'):
+        scale = row['short'] / min(width, height)
+        w, h = (max(32, round(n * scale / 32) * 32) for n in (width, height))
+        return w, h, width, height
+    return size(width, height) + (width, height)
+
+
+def fit_box(width, height, w, h):
+    """Where a width x height picture sits, whole and centred, inside w x h: (x, y, box width, box height), even."""
+    scale = min(w / width, h / height)
+    bw, bh = min(w, round(width * scale / 2) * 2), min(h, round(height * scale / 2) * 2)
+    return (w - bw) // 2, (h - bh) // 2, bw, bh
+
+
+def light_ball(side, direction, light):
+    """Relight's light-direction ball (its model card): a neutral grey square (RGB 173) with a matte sphere in its
+    upper half, lit from the asked direction, its shadow on the opposite side. Ported from EasyComfee's relight.py."""
+    import math
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+    n = side * 4
+    image = Image.new('RGB', (n, n), (173, 173, 173))
+    azimuth, elevation = math.radians(DIRECTIONS[direction]), math.radians(_SUN_HEIGHT.get(light, 45))
+    lx, ly, lz = math.sin(azimuth) * math.cos(elevation), math.sin(elevation), math.cos(azimuth) * math.cos(elevation)
+    r, cx, cy = n / 6, n / 2, n * .36
+    reach = r * (.6 + 1.6 * math.cos(elevation))
+    sx, sy = cx - math.sin(azimuth) * reach, cy + r * .9 - math.cos(azimuth) * reach * .45
+    shadow = Image.new('L', (n, n), 0)
+    ImageDraw.Draw(shadow).ellipse((sx - r * 1.1, sy - r * .35, sx + r * 1.1, sy + r * .35), fill=120)
+    image = Image.composite(Image.new('RGB', (n, n), (110, 110, 110)), image, shadow.filter(ImageFilter.GaussianBlur(r * .25)))
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+    nx, ny = (xx - cx) / r, -(yy - cy) / r
+    inside = nx ** 2 + ny ** 2 <= 1
+    nz = np.sqrt(np.clip(1 - nx ** 2 - ny ** 2, 0, 1))
+    shade = np.clip(nx * lx + ny * ly + nz * lz, 0, 1) * .85 + .12
+    array = np.asarray(image).astype(np.float32)
+    array[inside] = (shade[inside] * 235)[:, None]
+    return np.asarray(Image.fromarray(array.clip(0, 255).astype(np.uint8)).resize((side, side), Image.LANCZOS))
+
+
+def preparer(effect, width, height, w, h, options=None):
+    """The change made to every staged frame (an RGB array already at w x h, or at the take's size for expand), or None."""
+    import numpy as np
+    prep = EFFECTS[effect].get('prep')
+    if prep == 'relight':
+        side, margin = max(48, round(143 * w / 1280)), max(8, round(22 * w / 1280))
+        ball = light_ball(side, options['direction'], options['light'])
+
+        def relight(array):
+            array = array.copy()
+            array[margin:margin + side, w - margin - side:w - margin] = ball
+            return array
+        return relight
+    if prep == 'expand':
+        x, y, bw, bh = fit_box(width, height, w, h)
+
+        def expand(array):
+            from PIL import Image
+            canvas = np.empty((h, w, 3), np.uint8)
+            canvas[:] = GREEN
+            canvas[y:y + bh, x:x + bw] = np.asarray(Image.fromarray(array).resize((bw, bh), Image.LANCZOS))
+            return canvas
+        return expand
+    return None
+
+
+def prompt_text(effect, options=None, extra=''):
+    row, options = EFFECTS[effect], options or {}
+    if row.get('prep') == 'relight':
+        text = 'relight the video to match the light-direction ball. %s from %s' % (options['light'], options['direction'])
+    else:
+        text = row['text']
+    return ' '.join(part for part in ((extra or '').strip(), text) if part)
+
+
+def check_options(effect, options):
+    options = options if isinstance(options, dict) else {}
+    prep = EFFECTS[effect].get('prep')
+    if prep == 'relight' and (options.get('light') not in LIGHTS or options.get('direction') not in DIRECTIONS):
+        raise EffectError('Pick the kind of light and where it comes from.')
+    if prep == 'expand' and options.get('shape') not in SHAPES:
+        raise EffectError('Pick the new shape: %s.' % ', '.join(SHAPES))
+    extra = options.get('text') or ''
+    if not isinstance(extra, str) or len(extra) > 400:
+        raise EffectError('Keep the description under 400 characters.')
+    return options
+
+
+def graph(base, lora, text, video, start, length, width, height, prefix, seed=SEED, negative=''):
     """One pass as a ComfyUI API graph (see the module note)."""
     def encode(key, value):
         return {key: {'class_type': 'CLIPTextEncode', 'inputs': {'clip': ['clip', 0], 'text': value}}}
@@ -155,7 +284,7 @@ def graph(base, lora, text, video, start, length, width, height, prefix, seed=SE
             'resize_type.height': height, 'resize_type.crop': 'center', 'scale_method': 'lanczos'}},
     }
     g.update(encode('pos', text))
-    g.update(encode('neg', ''))
+    g.update(encode('neg', negative))
     g['cond'] = {'class_type': 'LTXVConditioning', 'inputs': {
         'positive': ['pos', 0], 'negative': ['neg', 0], 'frame_rate': ['parts', 2]}}
     g['empty'] = {'class_type': 'EmptyLTXVLatentVideo', 'inputs': {
@@ -188,15 +317,18 @@ def graph(base, lora, text, video, start, length, width, height, prefix, seed=SE
     return g
 
 
-def cut(source, out, start, length):
+def cut(source, out, start, length, size=None, prepare=None, scaled=True):
     """Frames start..start+length of a take as their own nearly lossless clip, so ComfyUI loads one piece, not the
-    whole take, for each pass."""
+    whole take, for each pass. Frames come out at `size` (lanczos). `prepare` changes each RGB array: one already at
+    `size` when `scaled`, else one at the take's own size that it turns into `size` itself (expand frame)."""
     import av
+    import numpy as np
     with av.open(str(source)) as reader, av.open(str(out), 'w', format='mp4') as writer:
         stream = reader.streams.video[0]
         rate = stream.average_rate or 24
+        width, height = size or (stream.codec_context.width, stream.codec_context.height)
         picture = writer.add_stream('libx264', rate=rate)
-        picture.width, picture.height, picture.pix_fmt = stream.codec_context.width, stream.codec_context.height, 'yuv420p'
+        picture.width, picture.height, picture.pix_fmt = width, height, 'yuv420p'
         picture.options = {'crf': '8', 'preset': 'fast'}
         index = 0
         for number, frame in enumerate(reader.decode(stream)):
@@ -204,7 +336,11 @@ def cut(source, out, start, length):
                 continue
             if number >= start + length:
                 break
-            image = frame.reformat(format='yuv420p')
+            if prepare is not None:
+                array = (frame.to_ndarray(width=width, height=height, format='rgb24', interpolation='LANCZOS') if scaled
+                         else frame.to_ndarray(format='rgb24'))
+                frame = av.VideoFrame.from_ndarray(np.ascontiguousarray(prepare(array)), format='rgb24')
+            image = frame.reformat(width=width, height=height, format='yuv420p', interpolation='LANCZOS')
             image.pts, image.time_base = index, Fraction(1) / Fraction(rate)
             index += 1
             for packet in picture.encode(image):
@@ -243,9 +379,31 @@ def blend_plan(rows, total):
     return plan
 
 
-def join(parts, rows, source, out, width, height):
-    """The pieces at the take's own size, seams cross-faded (blend_plan), with the take's sound and saved tags copied
-    as is. `parts` lists each piece's file, in the order of `rows` (start, length)."""
+def feather_mask(w, h, box, edge=6):
+    """1 inside `box` (x, y, width, height) fading to 0 over `edge` pixels at its inner border, 0 outside."""
+    import numpy as np
+    x, y, bw, bh = box
+    mask = np.zeros((h, w), np.float32)
+    ys = np.minimum(np.arange(bh) + 1, np.arange(bh)[::-1] + 1)
+    xs = np.minimum(np.arange(bw) + 1, np.arange(bw)[::-1] + 1)
+    inner = np.minimum.outer(ys, xs).astype(np.float32)
+    # a side that touches the frame's own edge needs no fade there
+    if y == 0:
+        inner[:edge] = np.maximum(inner[:edge], edge)
+    if y + bh == h:
+        inner[-edge:] = np.maximum(inner[-edge:], edge)
+    if x == 0:
+        inner[:, :edge] = np.maximum(inner[:, :edge], edge)
+    if x + bw == w:
+        inner[:, -edge:] = np.maximum(inner[:, -edge:], edge)
+    mask[y:y + bh, x:x + bw] = np.clip(inner / edge, 0, 1)
+    return mask[..., None]
+
+
+def join(parts, rows, source, out, width, height, under=None):
+    """The pieces at width x height, seams cross-faded (blend_plan), with the take's sound and saved tags copied
+    as is. `parts` lists each piece's file, in the order of `rows` (start, length). `under` (x, y, w, h) puts the
+    take's own picture back over that box, its border feathered (expand frame keeps the original exact)."""
     import av
     import numpy as np
     from .comfy_metadata import _copy_stream
@@ -260,14 +418,17 @@ def join(parts, rows, source, out, width, height):
             for old in [key for key in loaded if key < k - 1]:
                 del loaded[old]
             with av.open(str(parts[k])) as piece:
-                loaded[k] = [f.to_ndarray(width=width, height=height, format='rgb24')
+                loaded[k] = [f.to_ndarray(width=width, height=height, format='rgb24', interpolation='LANCZOS')
                              for f in piece.decode(piece.streams.video[0])]
             if len(loaded[k]) < rows[k][1]:
                 raise EffectError('A piece of the effect came back short (%d of %d frames)' % (len(loaded[k]), rows[k][1]))
         return loaded[k]
+    import contextlib
     try:
-        with av.open(str(source)) as reader, av.open(str(temporary), 'w', format='mp4',
-                                                     options={'movflags': 'use_metadata_tags+faststart'}) as writer:
+        with contextlib.ExitStack() as stack:
+            reader = stack.enter_context(av.open(str(source)))
+            writer = stack.enter_context(av.open(str(temporary), 'w', format='mp4',
+                                                 options={'movflags': 'use_metadata_tags+faststart'}))
             for key, value in reader.metadata.items():   # the take's graph rides along, so Another take still works
                 writer.metadata[key] = value
             rate = reader.streams.video[0].average_rate or 24
@@ -276,12 +437,23 @@ def join(parts, rows, source, out, width, height):
             picture.options = {'crf': '16', 'preset': 'medium'}
             sound_in = next(iter(reader.streams.audio), None)
             sound_out = _copy_stream(writer, sound_in) if sound_in is not None else None
+            originals, mask = None, None
+            if under is not None:
+                original_reader = stack.enter_context(av.open(str(source)))
+                originals = (f.to_ndarray(width=under[2], height=under[3], format='rgb24', interpolation='LANCZOS')
+                             for f in original_reader.decode(original_reader.streams.video[0]))
+                mask = feather_mask(width, height, under)
             for index, mix in enumerate(plan):
                 if len(mix) == 1:
                     array = frames(mix[0][0])[mix[0][1]]
                 else:
                     array = sum(frames(k)[i].astype(np.float32) * w for k, i, w in mix)
                     array = np.clip(array + .5, 0, 255).astype(np.uint8)
+                if originals is not None:
+                    x, y, bw, bh = under
+                    picture_under = np.zeros_like(array)
+                    picture_under[y:y + bh, x:x + bw] = next(originals)
+                    array = np.clip(array * (1 - mask) + picture_under * mask + .5, 0, 255).astype(np.uint8)
                 image = av.VideoFrame.from_ndarray(np.ascontiguousarray(array), format='rgb24').reformat(format='yuv420p')
                 image.pts, image.time_base = index, Fraction(1) / Fraction(rate)
                 for packet in picture.encode(image):
@@ -328,11 +500,13 @@ def _saved_video(history, output_root):
 
 
 def apply(url, output_root, input_root, identity, effect, listing, update=lambda **values: None,
-          wait=4 * 3600, poll=3.):
-    """Runs one effect on a saved take and puts the result in its place. Returns the take's new Report Card."""
+          wait=4 * 3600, poll=3., options=None):
+    """Runs one effect on a saved take and puts the result in its place. Returns the take's new Report Card.
+    `options`: relight's light and direction, expand's shape, and an optional description (`text`)."""
     from .report_card import take_folder, build, FILE
     if effect not in EFFECTS:
         raise EffectError('Unknown effect')
+    options = check_options(effect, options)
     base = find_base(listing)
     gone = [part for part, name in base.items() if not name]
     if gone:
@@ -349,7 +523,13 @@ def apply(url, output_root, input_root, identity, effect, listing, update=lambda
     if not source.is_file():
         raise EffectError('The take has no video')
     frames, width, height, _ = probe(source)
-    w, h = size(width, height)
+    w, h, out_w, out_h = pass_size(effect, width, height, options)
+    expand = EFFECTS[effect].get('prep') == 'expand'
+    under = fit_box(width, height, w, h) if expand else None
+    if expand and under[2] >= w and under[3] >= h:
+        raise EffectError('The take already has that shape.')
+    prepare = preparer(effect, width, height, w, h, options)
+    text = prompt_text(effect, options, options.get('text'))
     plan = pieces(frames, w, h)
     run = uuid.uuid4().hex[:10]
     staging = Path(input_root) / 'eclipse-effects'
@@ -359,9 +539,9 @@ def apply(url, output_root, input_root, identity, effect, listing, update=lambda
         update(phase='rendering', pieces=len(plan), done=0)
         for number, (start, length) in enumerate(plan):
             name = '%s-%02d.mp4' % (run, number)
-            staged.append(cut(source, staging / name, start, length))
-            g = graph(base, lora, EFFECTS[effect]['text'], 'eclipse-effects/' + name, 0, length, w, h,
-                      'eclipse-effects/%s-%02d-out' % (run, number))
+            staged.append(cut(source, staging / name, start, length, (w, h), prepare, scaled=not expand))
+            g = graph(base, lora, text, 'eclipse-effects/' + name, 0, length, w, h,
+                      'eclipse-effects/%s-%02d-out' % (run, number), negative=EFFECTS[effect].get('negative', ''))
             prompt = _call(url, 'POST', '/prompt', dict(prompt=g)).get('prompt_id')
             if not prompt:
                 raise EffectError('ComfyUI did not take the effect')
@@ -386,12 +566,12 @@ def apply(url, output_root, input_root, identity, effect, listing, update=lambda
             update(done=number + 1)
         update(phase='joining')
         result = folder / 'video.effect.mp4'
-        join(made, plan, source, result, width, height)
+        join(made, plan, source, result, out_w, out_h, under=under)
         if not original.is_file():
             (folder / 'video.mp4').replace(original)
         result.replace(folder / 'video.mp4')
-        (folder / STATE).write_text(json.dumps(dict(effect=effect, label=EFFECTS[effect]['label'], at=time.time())),
-                                    encoding='utf-8')
+        (folder / STATE).write_text(json.dumps(dict(effect=effect, label=EFFECTS[effect]['label'], options=options,
+                                                    at=time.time())), encoding='utf-8')
     finally:
         for path in staged:
             Path(path).unlink(missing_ok=True)
@@ -431,8 +611,10 @@ def catalogue(listing):
     base = find_base(listing)
     return dict(base=all(base.values()), missing=[p for p, n in base.items() if not n],
                 effects=[dict(id=key, label=row['label'], zh=row['zh'], tip=row['tip'], bytes=row['bytes'],
+                              group=row.get('group', 'clean'), prep=row.get('prep'),
                               installed=bool(find_lora(listing, key)),
-                              page='https://huggingface.co/' + row['repo']) for key, row in EFFECTS.items()])
+                              page='https://huggingface.co/' + row['repo']) for key, row in EFFECTS.items()],
+                lights=LIGHTS, directions=list(DIRECTIONS), shapes=list(SHAPES))
 
 
 def download(effect, lora_root):
@@ -441,7 +623,7 @@ def download(effect, lora_root):
     from huggingface_hub import hf_hub_download
     from huggingface_hub.utils import GatedRepoError, RepositoryNotFoundError
     row = EFFECTS[effect]
-    target = Path(lora_root).joinpath(*LORA_SUBFOLDER)
+    target = Path(lora_root) / 'LTX' / row.get('version', '2.5')
     target.mkdir(parents=True, exist_ok=True)
     try:
         path = hf_hub_download(row['repo'], row['file'], local_dir=str(target))
@@ -523,6 +705,7 @@ def register():
             effect, identity = body.get('effect'), body.get('id')
             if effect not in EFFECTS or not isinstance(identity, str):
                 raise ValueError('Give a take id and a known effect')
+            options = check_options(effect, body.get('options'))
             from .report_card import take_folder
             take_folder(folder_paths.get_output_directory(), identity)
         except (ValueError, TypeError, AttributeError) as error:
@@ -531,7 +714,7 @@ def register():
 
         def work(set_):
             report = apply(url, folder_paths.get_output_directory(), folder_paths.get_input_directory(), identity,
-                           effect, listing, set_)
+                           effect, listing, set_, options=options)
             return dict(phase='complete', report=report)
         state = _start('apply', identity, dict(text='%s: %s' % (EFFECTS[effect]['label'], identity), run=work))
         return web.json_response(state, headers={'Cache-Control': 'no-store'})

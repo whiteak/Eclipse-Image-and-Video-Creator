@@ -1,5 +1,6 @@
-// Effects on a finished take (fork addition): clean-up passes on LTX 2.5 (refine details, unblur, remove compression,
-// restore). The shot, movement and faces stay; the original is kept and Undo puts it back. effects.py does the work.
+// Effects on a finished take (fork addition): clean-up passes (refine details, unblur, remove compression, restore)
+// and scene changes (remove people, day to night, relight, expand frame) on LTX 2.5. The original is kept and Undo
+// puts it back. effects.py does the work.
 import { api } from '../../scripts/api.js';
 import { ensureStyle } from './report_card.js';
 
@@ -14,7 +15,13 @@ const css = `
 .fv-effects .fv-fx-row span{display:block;font-size:12.5px;color:var(--fv-fg2,#cdc8be)}
 .fv-effects .fv-fx-row button{flex:none}
 .fv-effects .fv-fx-say{min-height:20px;font-size:13px;color:var(--fv-fg2,#cdc8be)}
-.fv-effects .fv-fx-say a{color:var(--fv-accent-ink,#f2b544)}`;
+.fv-effects .fv-fx-say a{color:var(--fv-accent-ink,#f2b544)}
+.fv-effects h3{margin:14px 0 0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--fv-fg3,#a8a398);font-weight:600}
+.fv-effects .fv-fx-row{flex-wrap:wrap}
+.fv-effects .fv-fx-opts{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px}
+.fv-effects .fv-fx-opts:empty{display:none}
+.fv-effects select,.fv-effects input[type=text]{border:1px solid var(--fv-line,#2a2a35);border-radius:10px;background:var(--fv-shell-bg,#08080b);color:inherit;font:inherit;font-size:13px;padding:5px 8px}
+.fv-effects input[type=text]{flex:1;min-width:180px}`;
 let styled = false;
 
 async function getJson(path) {
@@ -66,9 +73,9 @@ export function openEffects(id, t = (en) => en, {onChange} = {}) {
     undo.hidden = true;
     close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove());
-    const intro = el('p', t('Clean-up passes for this take. The shot, the movement and the faces stay where they are; only the look changes. '
+    const intro = el('p', t('The shot and the movement stay where they are; only what the effect changes moves. '
         + 'The original is kept, so Undo puts it back. A take is done a few seconds at a time, about a minute or two for each piece.',
-    '为这条视频做清理。镜头、动作和人脸保持不变，只改变画质。原片会保留，可以撤销。视频会分段处理，每段约一两分钟。'), 'fv-rc-note');
+    '镜头和动作保持不变，只改变效果相关的部分。原片会保留，可以撤销。视频会分段处理，每段约一两分钟。'), 'fv-rc-note');
     const actions = el('div', null, 'fv-rc-actions'); actions.append(undo, close);
     dialog.append(el('h2', t('Effects', '效果')), intro, list, say, actions);
     document.body.append(dialog);
@@ -84,14 +91,44 @@ export function openEffects(id, t = (en) => en, {onChange} = {}) {
         }
         undo.hidden = !page.applied;
         if (page.applied) say.textContent = t('This take has {name} on it.', '这条视频已加上：{name}。').replace('{name}', page.applied.label);
+        const select = (values, label) => {
+            const box = el('select'); box.setAttribute('aria-label', label);
+            for (const value of values) { const o = el('option', value); o.value = value; box.append(o); }
+            return box;
+        };
+        let group = null;
         for (const fx of page.effects) {
+            if (fx.group !== group) {
+                group = fx.group;
+                list.append(el('h3', group === 'scene' ? t('Change the scene', '改变场景') : t('Clean up', '清理画面')));
+            }
             const row = el('div', null, 'fv-fx-row');
             const text = el('div'); text.append(el('b', t(fx.label, fx.zh)), el('span', fx.tip));
             const go = el('button', fx.installed ? t('Apply', '应用') : t('Download ({size})', '下载（{size}）').replace('{size}', gb(fx.bytes)));
             if (fx.installed) go.className = 'fv-rc-primary';
             go.disabled = busy || (fx.installed && !page.base);
-            go.onclick = () => (fx.installed ? apply(fx) : download(fx));
-            row.append(text, go); list.append(row);
+            // Scene changes take their choices here: relight's light and direction, expand's shape, and a description.
+            const opts = el('div', null, 'fv-fx-opts'), read = {};
+            if (fx.installed && fx.prep === 'relight') {
+                const light = select(page.lights, t('Kind of light', '光线类型')), from = select(page.directions, t('Light comes from', '光线方向'));
+                opts.append(light, el('span', t('from', '来自')), from);
+                read.light = () => light.value; read.direction = () => from.value;
+            }
+            if (fx.installed && fx.prep === 'expand') {
+                const shape = select(page.shapes, t('New shape', '新画幅'));
+                opts.append(shape); read.shape = () => shape.value;
+            }
+            if (fx.installed && fx.group === 'scene' && fx.prep !== 'relight') {
+                const say = el('input'); say.type = 'text'; say.maxLength = 400;
+                say.placeholder = fx.prep === 'expand' ? t('What is past the edges (optional)', '画面外有什么（可选）') : t('Describe the place (optional)', '描述场景（可选）');
+                opts.append(say); read.text = () => say.value.trim();
+            }
+            go.onclick = () => {
+                if (!fx.installed) return download(fx);
+                const options = Object.fromEntries(Object.entries(read).map(([key, value]) => [key, value()]));
+                return apply(fx, options);
+            };
+            row.append(text, go, opts); list.append(row);
         }
     };
     const load = async () => {
@@ -111,10 +148,10 @@ export function openEffects(id, t = (en) => en, {onChange} = {}) {
         } catch (error) { lock(false); sayError(say, error.message); }
     };
 
-    const apply = async fx => {
+    const apply = async (fx, options = {}) => {
         lock(true); say.textContent = t('Starting {name}…', '正在开始 {name}…').replace('{name}', fx.label);
         try {
-            const run = await postJson('/freevideo/effects', {id, effect: fx.id}); announce();
+            const run = await postJson('/freevideo/effects', {id, effect: fx.id, options}); announce();
             const end = await follow(run, state => {
                 if (!dialog.open) return;
                 say.textContent = state.phase === 'joining' ? t('Putting the pieces together…', '正在拼接…')
