@@ -256,7 +256,14 @@ class StoreTests(unittest.TestCase):
         text, wide, width, height = cast_loras.recipe('She talks to the camera', media, 1280, 720, folders=self.folders)
         self.assertEqual((width, height, 'first' in wide), (1280, 720, False))
         self.assertTrue(text.endswith('ruby drop earrings, no sunglasses'))
-        own = cast_loras.recipe('x', dict(media, first='/given.png'), 720, 1280, folders=self.folders)[1]
+        # ...unless the card has wide stills: then a wide request starts from one, at its own size.
+        links = cast_loras.read_links(self.folders.get_input_directory())
+        links['c123']['first_frames_wide'] = dict(default=links['c123']['first_frames']['default'])
+        (Path(self.folders.get_input_directory()) / 'lora-studio' / 'links.json').write_text(json.dumps(links), encoding='utf-8')
+        _, wide, width, height = cast_loras.recipe('She talks', media, 1280, 720, folders=self.folders)
+        self.assertEqual((width, height), (1280, 720))
+        self.assertTrue(wide['first'].endswith(pictures[0]['file'].split('/')[-1]))
+        own =cast_loras.recipe('x', dict(media, first='/given.png'), 720, 1280, folders=self.folders)[1]
         self.assertEqual(own['first'], '/given.png')  # a request's own first frame stays
         self.assertEqual(cast_loras.recipe('x', {'references': [{'cast': 'other'}]}, 1, 2, folders=self.folders), ('x', {'references': [{'cast': 'other'}]}, 1, 2))
         graph = self.context.test_graph(dict(dataset=ds['id'], strength=0.8, seed=5))

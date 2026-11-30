@@ -34,6 +34,15 @@ class ReaderUnavailable(unittest.TestCase):
         decision = judge(shot, sheets, ask=lambda *a, **k: None)
         self.assertEqual((decision.action, decision.take), ('choose', 2))
 
+    def test_english_reasons_and_a_0_to_1_scale_are_read(self):
+        good = lambda n: dict(take=n, state='succeeded', stale=False, generation=0, qa=dict(ok=True, problems=[], notes=[]))
+        shot = dict(id='rail', state='done', takes=[good(1), good(2)], decisions=[])
+        sheets = dict(takes=[dict(take=n, image=b'') for n in (1, 2)])
+        answer = dict(ratings=[dict(take=1, score=.8, reason='Natural pose, good lighting, slight smile', note='-', captions=False),
+                               dict(take=2, score=.9, reason='Better lighting balance, sharper focus on her', note='-', captions=False)])
+        decision = judge(shot, sheets, ask=lambda *a, **k: answer)
+        self.assertEqual((decision.action, decision.take, decision.reason), ('choose', 2, answer['ratings'][1]['reason']))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -429,7 +429,7 @@ def judge(shot_view, sheets, *, ask):
         for start in range(0, len(numbers), batch_size):
             batch = numbers[start:start + batch_size]
             rating = _object(dict(take=dict(type='integer', enum=batch), score=dict(type='number', minimum=0, maximum=10),
-                                  reason=_string(30), note=_string(300), captions=dict(type='boolean')),
+                                  reason=_string(120), note=_string(300), captions=dict(type='boolean')),
                              ('take', 'score', 'reason', 'note', 'captions'))
             schema = _object(dict(ratings=dict(type='array', minItems=len(batch), maxItems=len(batch), items=rating)),
                              ('ratings',))
@@ -444,9 +444,12 @@ def judge(shot_view, sheets, *, ask):
             reply = _ask(ask, prompt, [images[n] for n in batch] + ([previous] if previous is not None else []), schema)
             if reply is None or sorted(r['take'] for r in reply['ratings']) != sorted(batch):
                 return fallback()
+            if all(r['score'] <= 1 for r in reply['ratings']):   # the reader sometimes answers 0-1 instead of 0-10
+                for r in reply['ratings']:
+                    r['score'] *= 10
             ratings.extend(reply['ratings'])
         for row in ratings:
-            spec._text(row['reason'], '/reason', 30)
+            spec._text(row['reason'], '/reason', 120)
             spec._text(row['note'], '/note', 300)
             if row['captions'] and not shot.get('captions', False):
                 row['score'] = min(row['score'], 3)

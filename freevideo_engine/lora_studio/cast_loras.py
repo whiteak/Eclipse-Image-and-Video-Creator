@@ -71,8 +71,9 @@ def recipe(text, media, width, height, *, folders=None):
         same_shape = shape(*size) == shape(width, height)
         if same_shape:
             width, height = size
-    frames = link.get('first_frames') or {}
-    if same_shape and isinstance(media, dict) and 'first' not in media and isinstance(frames, dict) and frames:
+    # A wide request with a tall card starts from the card's wide stills when it has them ("first_frames_wide").
+    frames = (link.get('first_frames') if same_shape else link.get('first_frames_wide') if width > height else None) or {}
+    if isinstance(media, dict) and 'first' not in media and isinstance(frames, dict) and frames:
         name = frames.get(shot) or frames.get('default') or next(iter(frames.values()))
         root = Path(folders.get_input_directory()).resolve()
         path = (root / str(name)).resolve()
