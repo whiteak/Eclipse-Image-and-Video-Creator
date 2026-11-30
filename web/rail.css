@@ -2,7 +2,8 @@
    by its width. The five tabs at the top stay in the page (other code presses them) but are not shown. */
 :root{--fv-rail-w:88px}
 html[data-fv-rail] dialog.fv-studio[open]{left:var(--fv-rail-w)!important;width:auto!important;max-width:none!important}
-html[data-fv-rail] dialog.fv-studio .fv-view-switch{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;
+html[data-fv-rail] dialog.fv-set[open]{left:var(--fv-rail-w)!important;width:auto!important;right:0!important}
+html[data-fv-rail] dialog.fv-studio .fv-view-switch,html[data-fv-rail] dialog.fv-set .fv-view-switch{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;
   clip-path:inset(50%)!important;opacity:0!important;pointer-events:none!important;padding:0!important;margin:0!important}
 
 .fv-rail{position:fixed;left:0;top:0;bottom:0;width:var(--fv-rail-w);z-index:var(--fv-z-float,40);box-sizing:border-box;display:flex;flex-direction:column;
@@ -38,15 +39,14 @@ html[data-fv-rail] dialog.fv-studio .fv-view-switch{position:absolute!important;
 .fv-home .fv-home-status[hidden]{display:none}
 .fv-home .fv-home-status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--fv-accent-fill);box-shadow:0 0 8px var(--fv-accent-fill)}
 .fv-home-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px}
-.fv-home .fv-home-tiles button{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-height:160px;padding:24px;box-sizing:border-box;text-align:left;
+.fv-home .fv-home-tiles button{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:8px;min-height:132px;padding:20px 22px;box-sizing:border-box;text-align:left;
   border-radius:20px;border:1px solid var(--fv-line);background:rgb(var(--fv-solid2));color:var(--fv-fg);font:inherit;cursor:pointer;
   transition:border-color var(--fv-dur-1,.12s),background var(--fv-dur-1,.12s),transform var(--fv-dur-1,.12s)}
-.fv-home .fv-home-tiles button:first-child{border-color:var(--fv-accent-line);background:var(--fv-accent-soft)}
 .fv-home .fv-home-tiles button:hover{border-color:var(--fv-accent-line);transform:translateY(-1px)}
 .fv-home .fv-home-tiles button:focus-visible{outline:2px solid var(--fv-focus);outline-offset:2px}
-.fv-home-tiles svg{width:30px;height:30px;fill:none;stroke:var(--fv-accent-ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.fv-home-tiles b{font-size:21px;font-weight:600}
-.fv-home-tiles span{font-size:14px;line-height:1.45;color:var(--fv-fg2)}
+.fv-home-tiles svg{width:26px;height:26px;margin-bottom:4px;fill:none;stroke:var(--fv-accent-ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.fv-home-tiles b{font-size:18px;font-weight:600;line-height:1.25}
+.fv-home-tiles span{font-size:13px;line-height:1.45;color:var(--fv-fg2)}
 .fv-home-sec{display:flex;flex-direction:column;gap:14px}
 .fv-home-sec[hidden]{display:none}
 .fv-home-sechead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
@@ -77,3 +77,38 @@ html[data-fv-rail] dialog.fv-studio .fv-view-switch{position:absolute!important;
 .fv-home .fv-home-recent button:hover{background:none}
 .fv-rail button.fv-rail-item{height:auto;max-height:none;box-shadow:none;white-space:normal}
 .fv-rail button.fv-rail-mark{min-width:0;min-height:0;height:32px;max-height:none;border-radius:50%;padding:0;background:var(--fv-shell-bg);box-shadow:0 0 0 2px var(--fv-accent-fill),0 0 18px 2px color-mix(in srgb,var(--fv-accent-fill) 45%,transparent)}
+
+/* Home's box: the first thing on the page. Words above, a bar below with Video / Picture and the gold Make button. */
+.fv-home:focus{outline:none}
+html[data-fv-home] .fv-first-start{display:none!important}
+.fv-home-make{position:relative;display:flex;flex-direction:column;border-radius:24px;border:1px solid var(--fv-accent-line);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--fv-accent-fill) 7%,rgb(var(--fv-solid2))),rgb(var(--fv-solid2)));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--fv-accent-fill) 8%,transparent),0 24px 60px -30px color-mix(in srgb,var(--fv-accent-fill) 45%,transparent);
+  transition:border-color var(--fv-dur-1,.12s),box-shadow var(--fv-dur-2,.2s)}
+.fv-home-make:focus-within{border-color:var(--fv-accent-fill);box-shadow:0 0 0 3px color-mix(in srgb,var(--fv-accent-fill) 22%,transparent),0 24px 60px -24px color-mix(in srgb,var(--fv-accent-fill) 55%,transparent)}
+.fv-home .fv-home-ask{display:block;width:100%;height:auto;min-height:96px;max-height:40vh;box-sizing:border-box;resize:none;border-radius:24px 24px 0 0;margin:0;padding:22px 24px 8px;border:0;outline:0;
+  background:transparent;color:var(--fv-fg);font:inherit;font-size:18px;line-height:1.5;box-shadow:none}
+html body .fv-home.fv-home textarea.fv-home-ask.fv-home-ask,html body .fv-home.fv-home textarea.fv-home-ask.fv-home-ask:is(:hover,:focus,:focus-visible){outline:none!important;border:0!important;background:transparent!important;box-shadow:none!important}
+.fv-home .fv-home-ask::placeholder{color:var(--fv-fg3,var(--fv-fg2));opacity:.8}
+.fv-home-makebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:10px 12px 12px 16px}
+.fv-home-grow{flex:1 1 0}
+.fv-home-modes{display:inline-flex;gap:4px;padding:4px;border-radius:999px;background:var(--fv-shell-bg);border:1px solid var(--fv-line)}
+.fv-home .fv-home-modes button{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:0 14px 0 12px;border:0;border-radius:999px;background:transparent;
+  color:var(--fv-fg2);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fv-home .fv-home-modes button:hover{color:var(--fv-fg);background:var(--fv-ctl-hover)}
+.fv-home .fv-home-modes button[aria-checked=true]{background:var(--fv-accent-soft);color:var(--fv-accent-ink)}
+.fv-home .fv-home-modes button:focus-visible{outline:2px solid var(--fv-focus);outline-offset:1px}
+.fv-home-modes svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.fv-home-keyhint{font-size:12px;color:var(--fv-fg3,var(--fv-fg2))}
+.fv-home .fv-home-go{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 20px 0 22px;border:0;border-radius:999px;
+  background:var(--fv-accent-fill);color:var(--fv-on-accent,#1a1204);font:inherit;font-size:15px;font-weight:650;cursor:pointer;
+  transition:background var(--fv-dur-1,.12s),opacity var(--fv-dur-1,.12s),transform var(--fv-dur-1,.12s)}
+.fv-home .fv-home-go:hover{background:var(--fv-accent-fill-hover,var(--fv-accent-fill));transform:translateX(1px)}
+.fv-home .fv-home-go:focus-visible{outline:2px solid var(--fv-focus);outline-offset:2px}
+.fv-home-make[data-empty=true] .fv-home-go{opacity:.55}
+.fv-home-go-arrow{font-size:18px;line-height:1}
+.fv-home .fv-home-or{margin:0 0 -20px;font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--fv-fg3,var(--fv-fg2))}
+@media(max-width:900px){.fv-home-keyhint{display:none}}
+/* Inside Settings, whose own reset takes every button's margin and padding away. */
+html dialog .fv-rail button.fv-rail-mark{margin:0 0 16px}
+html dialog .fv-rail button.fv-rail-item{padding:8px 0}
