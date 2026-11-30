@@ -8,8 +8,9 @@ Bombilio, github.com/sintetizacom/easycomfee) sends to ComfyUI, after Lightricks
 onto core ComfyUI nodes (LoraLoaderModelOnly, GetICLoRAParameters, LTXVAddGuide) so no extra node pack is needed.
 
 A take longer than one pass allows is done in pieces of 8n+1 frames; a piece never holds more frame area than the
-size measured on a 16 GB card (960x544 at 121 frames), so a 1344x768 take goes 65 frames at a time. The last piece
-is laid so it ends on the last frame, and only its new frames are kept. The first original of the take stays beside
+size measured on a 16 GB card (960x544 at 121 frames), so a 1344x768 take goes 57 frames at a time. Neighbouring
+pieces share 8 frames and the seam is cross-faded over them (a hard cut between passes jumped about 5x a normal
+frame-to-frame change on the first test). The first original of the take stays beside
 it as video.before-effect.mp4; every effect starts from that original, and Undo puts it back.
 """
 import json
@@ -26,6 +27,7 @@ LORA_SUBFOLDER = ('LTX', '2.5')
 AREA_BUDGET = 960 * 544 * 121
 MAX_PIECE = 193          # 8 s at 24 fps, the longest piece measured
 MIN_PIECE = 17
+OVERLAP = 8           # frames two neighbouring pieces share; the seam is cross-faded over them
 SIGMAS = '1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875, 0.0'
 SEED = 42
 
@@ -33,7 +35,7 @@ SEED = 42
 # and the prompt the model card or EasyComfee's tests use.
 EFFECTS = {
     'refine': dict(label='Refine details', zh='细化细节',
-                   tip='Rebuilds texture in soft or upscaled footage; a moderate gain.',
+                   tip='For soft or upscaled footage. On a take that is already sharp it can smooth faces, so check the likeness after.',
                    file='ltx-2.5-22b-ic-lora-refine-details-1.0.safetensors',
                    repo='Lightricks/LTX-2.5-22b-IC-LoRA-Refine-Details', bytes=1308787534,
                    text='sharp photographic detail, crisp textures, natural grain, high resolution footage'),
@@ -103,8 +105,9 @@ def find_lora(listing, effect):
 
 
 def pieces(total, width, height):
-    """(start, length, keep) for each pass: lengths are 8n+1 frames inside the area budget; a last piece ends on the
-    last frame and keeps only the frames no earlier piece made."""
+    """(start, length) for each pass: lengths are 8n+1 frames inside the area budget, and each piece overlaps the one
+    before by OVERLAP frames (more for a last piece laid to end on the last frame), so join() can cross-fade the seam
+    instead of cutting from one pass to the next."""
     if type(total) is not int or total < MIN_PIECE:
         raise EffectError('The take is too short for an effect (it needs at least %d frames).' % MIN_PIECE)
     longest = min(MAX_PIECE, AREA_BUDGET // max(1, width * height))
@@ -112,14 +115,17 @@ def pieces(total, width, height):
     if longest < MIN_PIECE:
         raise EffectError('The take is too large for one pass on this card (%dx%d).' % (width, height))
     longest = min(longest, (total - 1) // 8 * 8 + 1)
-    rows, start = [], 0
-    while start + longest <= total:
-        rows.append((start, longest, longest))
-        start += longest
-    left = total - start
-    if left:
-        length = min(longest, max(MIN_PIECE, -(-(left - 1) // 8) * 8 + 1))
-        rows.append((total - length, length, left))
+    overlap = OVERLAP if longest >= 3 * OVERLAP else 0
+    rows, start = [(0, longest)], longest - overlap
+    while rows[-1][0] + rows[-1][1] < total:
+        if start + longest <= total:
+            rows.append((start, longest))
+            start += longest - overlap
+            continue
+        # The last piece ends on the last frame and starts after the previous piece did.
+        room = total - rows[-1][0] - 1
+        length = min(longest, max(MIN_PIECE, -(-(total - start - 1) // 8) * 8 + 1), (room - 1) // 8 * 8 + 1)
+        rows.append((total - length, length))
     return rows
 
 
@@ -221,13 +227,44 @@ def probe(path):
     return frames, width, height, Fraction(rate)
 
 
-def join(parts, source, out, width, height):
-    """The pieces' kept frames, in order, at the take's own size, with the take's sound and saved tags copied as is.
-    `parts` lists (path, keep): the last `keep` frames of each piece."""
+def blend_plan(rows, total):
+    """For each output frame: [(piece, frame in piece, weight)], cross-fading linearly where two pieces overlap."""
+    plan = []
+    for f in range(total):
+        holders = [(k, f - start) for k, (start, length) in enumerate(rows) if start <= f < start + length]
+        if len(holders) == 1:
+            plan.append([(holders[0][0], holders[0][1], 1.)])
+            continue
+        (a, fa), (b, fb) = holders[-2], holders[-1]
+        first, second = rows[a], rows[b]
+        width = first[0] + first[1] - second[0]          # the shared frames
+        weight = (f - second[0] + 1) / (width + 1)
+        plan.append([(a, fa, 1. - weight), (b, fb, weight)])
+    return plan
+
+
+def join(parts, rows, source, out, width, height):
+    """The pieces at the take's own size, seams cross-faded (blend_plan), with the take's sound and saved tags copied
+    as is. `parts` lists each piece's file, in the order of `rows` (start, length)."""
     import av
+    import numpy as np
     from .comfy_metadata import _copy_stream
     out = Path(out)
+    total = rows[-1][0] + rows[-1][1]
+    plan = blend_plan(rows, total)
     temporary = out.with_name('.effect-%s.mp4' % uuid.uuid4().hex)
+    loaded = {}
+
+    def frames(k):
+        if k not in loaded:
+            for old in [key for key in loaded if key < k - 1]:
+                del loaded[old]
+            with av.open(str(parts[k])) as piece:
+                loaded[k] = [f.to_ndarray(width=width, height=height, format='rgb24')
+                             for f in piece.decode(piece.streams.video[0])]
+            if len(loaded[k]) < rows[k][1]:
+                raise EffectError('A piece of the effect came back short (%d of %d frames)' % (len(loaded[k]), rows[k][1]))
+        return loaded[k]
     try:
         with av.open(str(source)) as reader, av.open(str(temporary), 'w', format='mp4',
                                                      options={'movflags': 'use_metadata_tags+faststart'}) as writer:
@@ -239,16 +276,16 @@ def join(parts, source, out, width, height):
             picture.options = {'crf': '16', 'preset': 'medium'}
             sound_in = next(iter(reader.streams.audio), None)
             sound_out = _copy_stream(writer, sound_in) if sound_in is not None else None
-            index = 0
-            for path, keep in parts:
-                with av.open(str(path)) as piece:
-                    frames = [f for f in piece.decode(piece.streams.video[0])]
-                for frame in frames[len(frames) - keep:]:
-                    image = frame.reformat(width=width, height=height, format='yuv420p')
-                    image.pts, image.time_base = index, Fraction(1) / Fraction(rate)
-                    index += 1
-                    for packet in picture.encode(image):
-                        writer.mux(packet)
+            for index, mix in enumerate(plan):
+                if len(mix) == 1:
+                    array = frames(mix[0][0])[mix[0][1]]
+                else:
+                    array = sum(frames(k)[i].astype(np.float32) * w for k, i, w in mix)
+                    array = np.clip(array + .5, 0, 255).astype(np.uint8)
+                image = av.VideoFrame.from_ndarray(np.ascontiguousarray(array), format='rgb24').reformat(format='yuv420p')
+                image.pts, image.time_base = index, Fraction(1) / Fraction(rate)
+                for packet in picture.encode(image):
+                    writer.mux(packet)
             for packet in picture.encode(None):
                 writer.mux(packet)
             if sound_out is not None:
@@ -277,11 +314,15 @@ def missing_nodes(url):
 
 
 def _saved_video(history, output_root):
-    """The file a finished prompt saved, from ComfyUI's history row."""
-    for node in (history.get('outputs') or {}).values():
+    """The file a finished prompt saved, from ComfyUI's history row. LoadVideo lists its input clip there too, so only
+    rows saved to the output folder count, the Save node's first."""
+    outputs = history.get('outputs') or {}
+    for name in sorted(outputs, key=lambda n: n != 'save'):
+        node = outputs[name]
         for key in ('images', 'videos', 'gifs', 'animated'):
             for row in node.get(key) or ():
-                if isinstance(row, dict) and str(row.get('filename', '')).lower().endswith(('.mp4', '.webm', '.mov')):
+                if (isinstance(row, dict) and row.get('type', 'output') == 'output'
+                        and str(row.get('filename', '')).lower().endswith(('.mp4', '.webm', '.mov'))):
                     return Path(output_root) / (row.get('subfolder') or '') / row['filename']
     return None
 
@@ -316,7 +357,7 @@ def apply(url, output_root, input_root, identity, effect, listing, update=lambda
     made, staged = [], []
     try:
         update(phase='rendering', pieces=len(plan), done=0)
-        for number, (start, length, keep) in enumerate(plan):
+        for number, (start, length) in enumerate(plan):
             name = '%s-%02d.mp4' % (run, number)
             staged.append(cut(source, staging / name, start, length))
             g = graph(base, lora, EFFECTS[effect]['text'], 'eclipse-effects/' + name, 0, length, w, h,
@@ -340,12 +381,12 @@ def apply(url, output_root, input_root, identity, effect, listing, update=lambda
                     if (history.get('status') or {}).get('completed'):
                         raise EffectError('The effect finished without a video')
                     continue
-                made.append((path, keep))
+                made.append(path)
                 break
             update(done=number + 1)
         update(phase='joining')
         result = folder / 'video.effect.mp4'
-        join(made, source, result, width, height)
+        join(made, plan, source, result, width, height)
         if not original.is_file():
             (folder / 'video.mp4').replace(original)
         result.replace(folder / 'video.mp4')
@@ -354,7 +395,7 @@ def apply(url, output_root, input_root, identity, effect, listing, update=lambda
     finally:
         for path in staged:
             Path(path).unlink(missing_ok=True)
-        for path, _ in made:
+        for path in made:
             Path(path).unlink(missing_ok=True)
     report = build(output_root, input_root, identity)
     report['effect'] = effect
