@@ -86,8 +86,10 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     const photos = photosFor(present), faces = present.flatMap(key => photos[key]);
                     const carded = present.filter(key => typeof play.characters?.[key]?.card === 'string');
                     // One person with a LoRA Studio recipe: the shot starts from their own approved still, with their LoRA
-                    // (the method that held faces at 0.75-0.88 on 29 Nov 2026); no picture is drawn.
-                    const still = kind === 'start' && !ends[i] && people.length === 1 && carded.length === 1
+                    // (the method that held faces at 0.75-0.88 on 29 Nov 2026); no picture is drawn. Not in a wide film: the
+                    // stills are tall and a wide solo shot goes to the ensemble model instead (drama.cast_references).
+                    const [aw, ah] = String(play.aspect || '9:16').split(':').map(Number);
+                    const still = kind === 'start' && !ends[i] && people.length === 1 && carded.length === 1 && !(aw > ah)
                         ? castPhotos[play.characters[carded[0]].card]?.still : null;
                     if (still) {
                         frames[i] = {own: true};

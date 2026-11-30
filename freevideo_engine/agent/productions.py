@@ -101,8 +101,9 @@ def pictures_each(resolved):
 
 def ensemble_shot(resolved, shot, item):
     """Whether a film shot uses the Ensemble model (faces of several cast characters held): two or more people with
-    cards, a shot that does not continue another take, and no LoRAs (the Ensemble model takes none)."""
-    return (len(resolved.get('people') or ()) >= 2 and not shot.get('continues')
+    cards (or one in a wide film, drama.cast_references), a shot that does not continue another take, and no LoRAs
+    (the Ensemble model takes none)."""
+    return ((len(resolved.get('people') or ()) >= 2 or resolved.get('solo_wide')) and not shot.get('continues')
             and not (item or {}).get('loras') and bool(resolved.get('references')))
 
 class MaterialRejected(JobError):
