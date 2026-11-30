@@ -52,7 +52,8 @@ EFFECTS = {
 # The base model's files, found by name in ComfyUI's model folders. Each row: folder, words every candidate holds
 # (lower case), words none may hold.
 BASE = {
-    'unet': (('diffusion_models', 'unet'), ('ltx', '2.5'), ('lora', 'upscal', 'vae', 'gguf')),
+    # The distilled transformer: the graph's eight sigmas are the distilled schedule, so the dev build is never picked.
+    'unet': (('diffusion_models', 'unet'), ('ltx', '2.5', 'distilled'), ('lora', 'upscal', 'vae', 'gguf', '.dev.')),
     'clip': (('text_encoders', 'clip'), ('gemma',), ('e2b',)),
     'vae_video': (('vae',), ('ltx', '2.5', 'video'), ()),
     'vae_audio': (('vae',), ('ltx', '2.5', 'audio'), ()),
