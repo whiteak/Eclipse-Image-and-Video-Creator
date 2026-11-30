@@ -64,7 +64,9 @@ EFFECTS = {
                   file='ltx-2.5-22b-ic-lora-day-to-night-0.9.safetensors',
                   repo='Lightricks/LTX-2.5-22b-IC-LoRA-Day-To-Night', bytes=327318440,
                   text='The same scene at night, streetlights and lit windows, dark sky'),
-    'relight': dict(label='Relight', zh='重新布光', group='scene', short=544, prep='relight', version='2.3',
+    # Hidden from the menu until it is tested on an outdoor take: on the first (indoor) tests the light barely changed
+    # and the ball's grey pad came back in the last frames of a piece.
+    'relight': dict(label='Relight', zh='重新布光', group='scene', short=544, prep='relight', version='2.3', hidden=True,
                     tip='Beta, outdoor shots only: changes the kind of light and where it comes from. Indoors it barely '
                         'changes anything.',
                     file='ltx-2.3-22b-ic-lora-relight-1.0.safetensors',
@@ -723,7 +725,8 @@ def catalogue(listing):
                 effects=[dict(id=key, label=row['label'], zh=row['zh'], tip=row['tip'], bytes=row['bytes'],
                               group=row.get('group', 'clean'), prep=row.get('prep'),
                               installed=bool(find_lora(listing, key)),
-                              page='https://huggingface.co/' + row['repo']) for key, row in EFFECTS.items()],
+                              page='https://huggingface.co/' + row['repo'])
+                         for key, row in EFFECTS.items() if not row.get('hidden')],
                 lights=LIGHTS, directions=list(DIRECTIONS), shapes=list(SHAPES))
 
 
