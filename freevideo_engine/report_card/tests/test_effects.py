@@ -58,18 +58,33 @@ def brightness(path):
 
 
 class PiecesTest(unittest.TestCase):
-    def test_lengths_are_8n_plus_1_inside_the_budget_and_cover_every_frame_once(self):
+    def test_lengths_are_8n_plus_1_inside_the_budget_overlap_and_cover_every_frame(self):
         for total, w, h in [(17, 1344, 768), (121, 960, 544), (130, 960, 544), (481, 1344, 768), (97, 1280, 704),
-                            (20, 1344, 768), (200, 1344, 768), (193, 640, 352), (400, 640, 352)]:
+                            (20, 1344, 768), (200, 1344, 768), (124, 832, 1472), (193, 640, 352), (400, 640, 352),
+                            (300, 1920, 1088)]:
             rows = effects.pieces(total, w, h)
-            kept = []
-            for start, length, keep in rows:
+            covered = set()
+            for k, (start, length) in enumerate(rows):
                 self.assertEqual((length - 1) % 8, 0)
                 self.assertLessEqual(w * h * length, effects.AREA_BUDGET)
-                self.assertLessEqual(length, effects.MAX_PIECE)
                 self.assertLessEqual(start + length, total)
-                kept += range(start + length - keep, start + length)
-            self.assertEqual(kept, list(range(total)), (total, w, h))
+                covered.update(range(start, start + length))
+                if k:
+                    before = rows[k - 1]
+                    self.assertGreater(start, before[0])                        # each piece starts later
+                    self.assertGreaterEqual(before[0] + before[1], start + (effects.OVERLAP if before[1] >= 24 else 0))
+                    if k > 1:
+                        self.assertLessEqual(rows[k - 2][0] + rows[k - 2][1], start)   # at most two pieces share a frame
+            self.assertEqual(covered, set(range(total)), (total, w, h))
+
+    def test_first_test_take_gets_cross_faded_seams(self):
+        rows = effects.pieces(124, 832, 1472)
+        self.assertEqual(rows[:2], [(0, 49), (41, 49)])
+        plan = effects.blend_plan(rows, 124)
+        self.assertEqual(plan[40], [(0, 40, 1.)])
+        self.assertEqual([round(w, 3) for _, _, w in plan[41]], [round(1 - 1 / 9, 3), round(1 / 9, 3)])
+        self.assertEqual(plan[49], [(1, 8, 1.)])
+        self.assertTrue(all(abs(sum(w for *_, w in mix) - 1) < 1e-9 for mix in plan))
 
     def test_short_and_huge_takes_are_refused(self):
         with self.assertRaises(effects.EffectError):
@@ -124,10 +139,14 @@ class GraphTest(unittest.TestCase):
                                                     'type': 'output'}], 'animated': [True]}}}
         self.assertEqual(effects._saved_video(history, '/out'), Path('/out/eclipse-effects/a-out_00001_.mp4'))
         self.assertIsNone(effects._saved_video({'outputs': {}}, '/out'))
+        # LoadVideo lists its input clip first; it is never taken for the result.
+        history['outputs'] = {'load': {'images': [{'filename': 'a.mp4', 'subfolder': 'eclipse-effects', 'type': 'input'}]},
+                              **history['outputs']}
+        self.assertEqual(effects._saved_video(history, '/out'), Path('/out/eclipse-effects/a-out_00001_.mp4'))
 
 
 class VideoTest(unittest.TestCase):
-    def test_cut_then_join_keeps_order_size_sound_and_tags(self):
+    def test_cut_then_join_keeps_order_size_sound_and_tags_and_blends_the_overlap(self):
         import av
         with tempfile.TemporaryDirectory() as root:
             root = Path(root)
@@ -135,7 +154,7 @@ class VideoTest(unittest.TestCase):
             effects.cut(root / 'take.mp4', root / 'a.mp4', 0, 25)
             effects.cut(root / 'take.mp4', root / 'b.mp4', 23, 17)
             self.assertEqual(effects.probe(root / 'a.mp4')[0], 25)
-            effects.join([(root / 'a.mp4', 25), (root / 'b.mp4', 15)], root / 'take.mp4', root / 'out.mp4', 128, 64)
+            effects.join([root / 'a.mp4', root / 'b.mp4'], [(0, 25), (23, 17)], root / 'take.mp4', root / 'out.mp4', 128, 64)
             frames, width, height, rate = effects.probe(root / 'out.mp4')
             self.assertEqual((frames, width, height, rate), (40, 128, 64, 24))
             ours, theirs = brightness(root / 'out.mp4'), brightness(root / 'take.mp4')
@@ -170,8 +189,10 @@ class ApplyTest(unittest.TestCase):
                     return {'prompt_id': str(len(queued) - 1)}
                 prompt = path.rsplit('/', 1)[-1]
                 out = dict(queued)[prompt]
-                return {prompt: {'status': {'status_str': 'success', 'completed': True}, 'outputs': {'save': {
-                    'images': [{'filename': out.name, 'subfolder': str(out.parent.relative_to(output))}]}}}}
+                return {prompt: {'status': {'status_str': 'success', 'completed': True}, 'outputs': {
+                    'load': {'images': [{'filename': 'gone.mp4', 'subfolder': 'eclipse-effects', 'type': 'input'}]},
+                    'save': {'images': [{'filename': out.name, 'subfolder': str(out.parent.relative_to(output)),
+                                         'type': 'output'}]}}}}
 
             before = (folder / 'video.mp4').read_bytes()
             with mock.patch.object(effects, '_call', call), \
