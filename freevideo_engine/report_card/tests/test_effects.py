@@ -1,0 +1,201 @@
+"""Effects on a finished take, without ComfyUI or a GPU: python -m unittest freevideo_engine.report_card.tests.test_effects"""
+import json
+import tempfile
+import unittest
+from fractions import Fraction
+from pathlib import Path
+from unittest import mock
+
+from freevideo_engine import effects
+
+LISTS = {
+    'diffusion_models': ['LTX\\2.5\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors',
+                         'LTX\\2.5\\ltx-2.5-22b-distilled-transformer-nvfp4.safetensors', 'h3/h3-base.safetensors'],
+    'text_encoders': ['Gemma\\gemma4_e2b_it_int8_convrot.safetensors',
+                      'Gemma\\gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors'],
+    'vae': ['LTX\\2.5\\ltx-2.5-video-vae-bf16.safetensors', 'LTX\\2.5\\ltx-2.5-audio-vae-bf16.safetensors'],
+    'loras': ['LTX\\2.5\\ltx-2.5-22b-ic-lora-refine-details-1.0.safetensors', 'people/james.safetensors'],
+}
+
+
+def listing(folder):
+    if folder not in LISTS:
+        raise KeyError(folder)
+    return LISTS[folder]
+
+
+def write_video(path, frames, width=128, height=64, sound=True, tag='graph'):
+    import av
+    import numpy as np
+    with av.open(str(path), 'w', format='mp4', options={'movflags': 'use_metadata_tags'}) as out:
+        out.metadata['prompt'] = tag
+        stream = out.add_stream('libx264', rate=24)
+        stream.width, stream.height, stream.pix_fmt = width, height, 'yuv420p'
+        voice = out.add_stream('aac', rate=48000, layout='stereo') if sound else None
+        for i in range(frames):
+            image = np.full((height, width, 3), (i * 9) % 256, np.uint8)
+            frame = av.VideoFrame.from_ndarray(image, format='rgb24')
+            frame.pts, frame.time_base = i, Fraction(1, 24)
+            for packet in stream.encode(frame):
+                out.mux(packet)
+        for packet in stream.encode(None):
+            out.mux(packet)
+        if voice is not None:
+            for begin in range(0, 48000 * frames // 24, 1024):
+                block = av.AudioFrame.from_ndarray(np.zeros((2, 1024), np.float32), format='fltp', layout='stereo')
+                block.sample_rate, block.pts, block.time_base = 48000, begin, Fraction(1, 48000)
+                for packet in voice.encode(block):
+                    out.mux(packet)
+            for packet in voice.encode(None):
+                out.mux(packet)
+
+
+def brightness(path):
+    import av
+    with av.open(str(path)) as c:
+        return [int(f.to_ndarray(format='rgb24').mean()) for f in c.decode(c.streams.video[0])]
+
+
+class PiecesTest(unittest.TestCase):
+    def test_lengths_are_8n_plus_1_inside_the_budget_and_cover_every_frame_once(self):
+        for total, w, h in [(17, 1344, 768), (121, 960, 544), (130, 960, 544), (481, 1344, 768), (97, 1280, 704),
+                            (20, 1344, 768), (200, 1344, 768), (193, 640, 352), (400, 640, 352)]:
+            rows = effects.pieces(total, w, h)
+            kept = []
+            for start, length, keep in rows:
+                self.assertEqual((length - 1) % 8, 0)
+                self.assertLessEqual(w * h * length, effects.AREA_BUDGET)
+                self.assertLessEqual(length, effects.MAX_PIECE)
+                self.assertLessEqual(start + length, total)
+                kept += range(start + length - keep, start + length)
+            self.assertEqual(kept, list(range(total)), (total, w, h))
+
+    def test_short_and_huge_takes_are_refused(self):
+        with self.assertRaises(effects.EffectError):
+            effects.pieces(16, 960, 544)
+        with self.assertRaises(effects.EffectError):
+            effects.pieces(200, 3840, 2176)
+
+    def test_size_keeps_the_take_on_the_32_grid(self):
+        self.assertEqual(effects.size(1344, 768), (1344, 768))
+        self.assertEqual(effects.size(1280, 720), (1280, 704))
+
+
+class ModelsTest(unittest.TestCase):
+    def test_finds_the_int8_base_and_skips_the_small_gemma(self):
+        base = effects.find_base(listing)
+        self.assertEqual(base['unet'], LISTS['diffusion_models'][0])
+        self.assertEqual(base['clip'], LISTS['text_encoders'][1])
+        self.assertEqual(base['vae_video'], LISTS['vae'][0])
+        self.assertEqual(base['vae_audio'], LISTS['vae'][1])
+
+    def test_missing_parts_are_named(self):
+        page = effects.catalogue(lambda folder: [] if folder == 'vae' else listing(folder))
+        self.assertFalse(page['base'])
+        self.assertEqual(page['missing'], ['vae_video', 'vae_audio'])
+
+    def test_add_on_found_by_file_name_in_any_subfolder(self):
+        self.assertEqual(effects.find_lora(listing, 'refine'), LISTS['loras'][0])
+        self.assertIsNone(effects.find_lora(listing, 'unblur'))
+        rows = {row['id']: row for row in effects.catalogue(listing)['effects']}
+        self.assertTrue(rows['refine']['installed'])
+        self.assertFalse(rows['restore']['installed'])
+        self.assertTrue(rows['restore']['page'].startswith('https://huggingface.co/Lightricks/'))
+
+
+class GraphTest(unittest.TestCase):
+    def test_graph_links_resolve_and_carry_the_add_on_and_size(self):
+        base = effects.find_base(listing)
+        g = effects.graph(base, 'x.safetensors', 'sharp', 'eclipse-effects/a.mp4', 0, 57, 1344, 768, 'eclipse-effects/a-out')
+        for key, node in g.items():
+            for value in node['inputs'].values():
+                if isinstance(value, list):
+                    self.assertIn(value[0], g, (key, value))
+        self.assertEqual(g['lora']['inputs']['lora_name'], 'x.safetensors')
+        self.assertEqual((g['empty']['inputs']['width'], g['empty']['inputs']['height'], g['empty']['inputs']['length']),
+                         (1344, 768, 57))
+        self.assertEqual(g['sound']['inputs']['frames_number'], 57)
+        self.assertEqual(g['save']['inputs']['filename_prefix'], 'eclipse-effects/a-out')
+        self.assertEqual(g['pos']['inputs']['text'], 'sharp')
+
+    def test_saved_video_read_from_history(self):
+        history = {'outputs': {'save': {'images': [{'filename': 'a-out_00001_.mp4', 'subfolder': 'eclipse-effects',
+                                                    'type': 'output'}], 'animated': [True]}}}
+        self.assertEqual(effects._saved_video(history, '/out'), Path('/out/eclipse-effects/a-out_00001_.mp4'))
+        self.assertIsNone(effects._saved_video({'outputs': {}}, '/out'))
+
+
+class VideoTest(unittest.TestCase):
+    def test_cut_then_join_keeps_order_size_sound_and_tags(self):
+        import av
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            write_video(root / 'take.mp4', 40)
+            effects.cut(root / 'take.mp4', root / 'a.mp4', 0, 25)
+            effects.cut(root / 'take.mp4', root / 'b.mp4', 23, 17)
+            self.assertEqual(effects.probe(root / 'a.mp4')[0], 25)
+            effects.join([(root / 'a.mp4', 25), (root / 'b.mp4', 15)], root / 'take.mp4', root / 'out.mp4', 128, 64)
+            frames, width, height, rate = effects.probe(root / 'out.mp4')
+            self.assertEqual((frames, width, height, rate), (40, 128, 64, 24))
+            ours, theirs = brightness(root / 'out.mp4'), brightness(root / 'take.mp4')
+            self.assertTrue(all(abs(a - b) <= 3 for a, b in zip(ours, theirs)), (ours, theirs))
+            with av.open(str(root / 'out.mp4')) as c:
+                self.assertEqual(len(c.streams.audio), 1)
+                self.assertEqual(c.metadata.get('prompt'), 'graph')
+
+
+class ApplyTest(unittest.TestCase):
+    def test_runs_each_piece_replaces_the_take_keeps_the_original_and_undo_puts_it_back(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            output, inputs = root / 'output', root / 'input'
+            folder = output / 'FreeVideo' / '2026-11-30' / 'abc'
+            folder.mkdir(parents=True)
+            inputs.mkdir()
+            write_video(folder / 'video.mp4', 30)
+            queued = []
+
+            def call(url, method, path, body=None, timeout=60):
+                if path == '/object_info':
+                    return {n: {} for n in effects.NODES}
+                if path == '/prompt':
+                    g = body['prompt']
+                    staged = inputs / g['load']['inputs']['file']
+                    self.assertTrue(staged.is_file())
+                    out = output / (g['save']['inputs']['filename_prefix'] + '_00001_.mp4')
+                    out.parent.mkdir(parents=True, exist_ok=True)
+                    write_video(out, g['empty']['inputs']['length'], sound=False, tag='')
+                    queued.append((str(len(queued)), out))
+                    return {'prompt_id': str(len(queued) - 1)}
+                prompt = path.rsplit('/', 1)[-1]
+                out = dict(queued)[prompt]
+                return {prompt: {'status': {'status_str': 'success', 'completed': True}, 'outputs': {'save': {
+                    'images': [{'filename': out.name, 'subfolder': str(out.parent.relative_to(output))}]}}}}
+
+            before = (folder / 'video.mp4').read_bytes()
+            with mock.patch.object(effects, '_call', call), \
+                    mock.patch('freevideo_engine.report_card.take_folder', lambda o, i: folder), \
+                    mock.patch('freevideo_engine.report_card.build', lambda o, i, identity: {'passed': True}), \
+                    mock.patch.object(effects, 'AREA_BUDGET', 128 * 64 * 17):
+                report = effects.apply('http://x', output, inputs, '2026-11-30/abc', 'refine', listing, poll=0)
+                self.assertEqual(report['effect'], 'refine')
+                self.assertEqual(len(queued), 2)
+                self.assertEqual((folder / effects.ORIGINAL).read_bytes(), before)
+                self.assertEqual(effects.probe(folder / 'video.mp4')[0], 30)
+                self.assertEqual(json.loads((folder / effects.STATE).read_text())['effect'], 'refine')
+                self.assertEqual(list((inputs / 'eclipse-effects').iterdir()), [])        # staged pieces cleaned up
+                self.assertFalse(any(p.exists() for _, p in queued))                    # and the passes' outputs
+                effects.undo(output, inputs, '2026-11-30/abc')
+            self.assertEqual((folder / 'video.mp4').read_bytes(), before)
+            self.assertFalse((folder / effects.ORIGINAL).exists())
+
+    def test_missing_add_on_or_old_comfyui_is_refused_before_anything_runs(self):
+        with self.assertRaisesRegex(effects.EffectError, 'Download the Unblur add-on'):
+            effects.apply('http://x', '/o', '/i', 'a/b', 'unblur', listing)
+        with mock.patch.object(effects, '_call', lambda *a, **k: {}):
+            with self.assertRaisesRegex(effects.EffectError, 'Update ComfyUI'):
+                effects.apply('http://x', '/o', '/i', 'a/b', 'refine', listing)
+
+
+if __name__ == '__main__':
+    unittest.main()
