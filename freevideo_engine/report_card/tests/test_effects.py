@@ -232,7 +232,9 @@ class SceneEffectsTest(unittest.TestCase):
         box = effects.fit_box(832, 1472, 1280, 704)
         out_w, out_h, big = effects.expanded_size(832, 1472, 1280, 704, box)
         self.assertEqual(out_h, 1472)
-        self.assertEqual((big[2], big[3]), (832, 1472))
+        self.assertEqual((big[2], big[3]), (832, 1472))                 # pasted 1:1
+        wide = effects.expanded_size(1344, 768, 512, 896, effects.fit_box(1344, 768, 512, 896))
+        self.assertEqual((wide[2][2], wide[2][3]), (1344, 768))
         self.assertAlmostEqual(out_w / out_h, 1280 / 704, places=2)
         self.assertLessEqual(big[0] + big[2], out_w)
 
@@ -251,6 +253,11 @@ class SceneEffectsTest(unittest.TestCase):
             # kept beside the take, so a later effect or undo still scores her after the card lost its faces
             (folder / 'video.report-card.json').write_text(json.dumps({'faces': []}))
             self.assertEqual(effects.previous_cards(root, folder), ['c1'])
+
+    def test_feather_mask_cuts_a_box_past_the_frame(self):
+        mask = effects.feather_mask(1344, 768, (1120, 0, 242, 243), edge=20)
+        self.assertEqual(mask.shape, (768, 1344, 1))
+        self.assertEqual(mask[100, 1343, 0], 1)
 
     def test_feather_mask(self):
         mask = effects.feather_mask(100, 50, (30, 0, 40, 50), edge=4)[..., 0]

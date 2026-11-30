@@ -200,11 +200,14 @@ def ball_box(w):
 def expanded_size(width, height, w, h, box):
     """Expand frame's output: the new shape at the size where the original keeps its own pixels (capped at
     MAX_SIDE), and the original's box in it."""
-    scale = min(height / box[3], width / box[2], MAX_SIDE / max(w, h))
+    # The side the original filled sets the scale, so it lands 1:1 (rounding the other side would shrink it).
+    scale = height / box[3] if box[3] >= h else width / box[2]
+    scale = min(scale, MAX_SIDE / max(w, h))
     out_w, out_h = round(w * scale / 2) * 2, round(h * scale / 2) * 2
-    x, y, bw, bh = (round(n * scale / 2) * 2 for n in box)
-    bw, bh = min(bw, out_w - x), min(bh, out_h - y)
-    return out_w, out_h, (x, y, bw, bh)
+    bw, bh = (width, height) if scale == (height / box[3] if box[3] >= h else width / box[2]) else \
+        (round(box[2] * scale / 2) * 2, round(box[3] * scale / 2) * 2)
+    bw, bh = min(bw, out_w), min(bh, out_h)
+    return out_w, out_h, ((out_w - bw) // 2, (out_h - bh) // 2, bw, bh)
 
 
 CAST = 'effect-cast.json'   # the cast the original take's Report Card scored; kept through every effect and undo
@@ -453,6 +456,8 @@ def feather_mask(w, h, box, edge=6):
     """1 inside `box` (x, y, width, height) fading to 0 over `edge` pixels at its inner border, 0 outside."""
     import numpy as np
     x, y, bw, bh = box
+    x, y = max(0, x), max(0, y)
+    bw, bh = min(bw, w - x), min(bh, h - y)       # a box running past the frame is cut at its edge
     mask = np.zeros((h, w), np.float32)
     ys = np.minimum(np.arange(bh) + 1, np.arange(bh)[::-1] + 1)
     xs = np.minimum(np.arange(bw) + 1, np.arange(bw)[::-1] + 1)
