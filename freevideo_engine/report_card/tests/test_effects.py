@@ -9,7 +9,8 @@ from unittest import mock
 from freevideo_engine import effects
 
 LISTS = {
-    'diffusion_models': ['LTX\\2.5\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors',
+    'diffusion_models': ['ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors',
+                         'LTX\\2.5\\ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors',
                          'LTX\\2.5\\ltx-2.5-22b-distilled-transformer-nvfp4.safetensors', 'h3/h3-base.safetensors'],
     'text_encoders': ['Gemma\\gemma4_e2b_it_int8_convrot.safetensors',
                       'Gemma\\gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors'],
@@ -84,7 +85,7 @@ class PiecesTest(unittest.TestCase):
 class ModelsTest(unittest.TestCase):
     def test_finds_the_int8_base_and_skips_the_small_gemma(self):
         base = effects.find_base(listing)
-        self.assertEqual(base['unet'], LISTS['diffusion_models'][0])
+        self.assertEqual(base['unet'], LISTS['diffusion_models'][1])   # distilled, never dev
         self.assertEqual(base['clip'], LISTS['text_encoders'][1])
         self.assertEqual(base['vae_video'], LISTS['vae'][0])
         self.assertEqual(base['vae_audio'], LISTS['vae'][1])
