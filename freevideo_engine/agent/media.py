@@ -193,30 +193,50 @@ def clock(seconds):
     return '%02d:%02d.%03d' % (milliseconds // 60000, milliseconds // 1000 % 60, milliseconds % 1000)
 
 
-def assemble(clips, out, *, transition='cut', transition_seconds=.5, width=None, height=None, audio=True,
-             progress=None, cancelled=None):
-    """Join trimmed clips into one 24 fps H.264/AAC MP4, with cuts or crossfades."""
+def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions=None, look='none', letterbox=False,
+             width=None, height=None, audio=True, progress=None, cancelled=None):
+    """Join trimmed clips into one 24 fps H.264/AAC MP4.
+
+    `transition` is how every clip hands over to the next (film_look.TRANSITIONS: a cut, a crossfade, or a styled
+    move), unless `transitions` lists one kind per join. `look` grades every frame (film_look.LOOKS) and
+    `letterbox` adds wide-screen bars to a landscape picture."""
     import av
     import numpy as np
     from ..file_ops import publish
+    from .. import film_look
     if not isinstance(clips, (list, tuple)) or not 1 <= len(clips) <= MAX_CLIPS:
         raise ValueError('clips must list 1 to %d videos' % MAX_CLIPS)
-    if transition not in ('cut', 'crossfade'):
-        raise ValueError("transition must be 'cut' or 'crossfade'")
+    if transition not in film_look.TRANSITIONS:
+        raise ValueError('transition must be one of: %s' % ', '.join(film_look.TRANSITIONS))
     if type(audio) is not bool:
         raise ValueError('audio must be true or false')
+    if type(letterbox) is not bool:
+        raise ValueError('letterbox must be true or false')
+    finisher = film_look.Finisher(film_look.check_look(look), letterbox)
     plans = [_clip(row, index) for index, row in enumerate(clips)]
-    overlap = 0
-    if transition == 'crossfade' and len(plans) > 1:
+    joins = len(plans) - 1
+    if transitions is None:
+        kinds = [transition] * joins
+    else:
+        if not isinstance(transitions, (list, tuple)) or len(transitions) != joins:
+            raise ValueError('transitions must list one kind for each of the %d joins' % joins)
+        kinds = [film_look.check_transition(kind) for kind in transitions]
+    overlaps = [0] * joins
+    if any(kind != 'cut' for kind in kinds):
         seconds = _seconds(transition_seconds, 'transition_seconds')
         if not Fraction(1, FPS) <= seconds <= 3:
             raise ValueError('transition_seconds must be between 1/24 and 3 seconds')
-        overlap = max(1, round(seconds * FPS))
+        frames = max(1, round(seconds * FPS))
+        overlaps = [0 if kind == 'cut' else frames for kind in kinds]
         for index, plan in enumerate(plans):
-            needed = overlap * (2 if 0 < index < len(plans) - 1 else 1)
-            if plan['frames'] < needed + (0 if 0 < index < len(plans) - 1 else 1):
-                raise ValueError('clips[%d] is too short (%.3f s) for a %.3f s crossfade'
-                                 % (index, plan['frames'] / FPS, overlap / FPS))
+            inner, outer = overlaps[index - 1] if index else 0, overlaps[index] if index < joins else 0
+            needed = inner + outer
+            if needed and (index == 0 or index == joins):
+                needed += 1
+            if plan['frames'] < needed:
+                raise ValueError('clips[%d] is too short (%.3f s) for a %.3f s %s'
+                                 % (index, plan['frames'] / FPS, max(inner, outer) / FPS,
+                                    (kinds[index - 1] if inner else kinds[index]).replace('_', ' ')))
     if (width is None) != (height is None):
         raise ValueError('Give both width and height, or neither')
     if width is None:
@@ -225,10 +245,10 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, width=None,
     if width % 2 or height % 2:
         raise ValueError('width and height must be even')
     starts, position = [], 0
-    for plan in plans:
+    for index, plan in enumerate(plans):
         starts.append(position)
-        position += plan['frames'] - overlap
-    total = position + overlap
+        position += plan['frames'] - (overlaps[index] if index < joins else 0)
+    total = position
     rate = next((plan['sample_rate'] for plan in plans if plan['sample_rate']), None) if audio else None
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -238,7 +258,7 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, width=None,
         nonlocal written
         if cancelled and cancelled():
             raise InterruptedError('Assembly cancelled')
-        frame = av.VideoFrame.from_ndarray(array, format='rgb24')
+        frame = av.VideoFrame.from_ndarray(np.ascontiguousarray(finisher(array, written)), format='rgb24')
         frame.pts, frame.time_base = written, Fraction(1, FPS)
         for packet in stream.encode(frame):
             writer.mux(packet)
@@ -257,19 +277,23 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, width=None,
                 progress(dict(done=0, total=total))
             held = []
             for index, plan in enumerate(plans):
-                final = index == len(plans) - 1
+                inner = overlaps[index - 1] if index else 0
+                outer = overlaps[index] if index < joins else 0
                 begin, end = starts[index], starts[index] + plan['frames']
-                limit = _sample(end - (0 if final else overlap), rate) if rate else 0
+                limit = _sample(end - outer, rate) if rate else 0
                 if sound is not None:
                     sound.add(_sample(begin, rate), _clip_audio(plan, _sample(end, rate) - _sample(begin, rate), rate))
                 kept = []
                 for number, array in enumerate(_frames(plan, width, height)):
-                    if index and number < overlap:
+                    if number < inner:
                         weight = number + 1
-                        mixed = (held[number].astype(np.uint16) * (overlap + 1 - weight)
-                                 + array.astype(np.uint16) * weight + (overlap + 1) // 2) // (overlap + 1)
-                        emit(writer, stream, mixed.astype(np.uint8), sound, limit)
-                    elif not final and number >= plan['frames'] - overlap:
+                        if kinds[index - 1] == 'crossfade':
+                            mixed = ((held[number].astype(np.uint16) * (inner + 1 - weight)
+                                      + array.astype(np.uint16) * weight + (inner + 1) // 2) // (inner + 1)).astype(np.uint8)
+                        else:
+                            mixed = film_look.mix(held[number], array, weight / (inner + 1), kinds[index - 1])
+                        emit(writer, stream, mixed, sound, limit)
+                    elif outer and number >= plan['frames'] - outer:
                         kept.append(array)
                     else:
                         emit(writer, stream, array, sound, limit)
@@ -283,9 +307,11 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, width=None,
         publish(temporary, out)
     finally:
         temporary.unlink(missing_ok=True)
+    longest = max(overlaps, default=0)
     return dict(path=str(out), seconds=total / FPS, frames=total, width=width, height=height,
                 has_audio=rate is not None, sample_rate=rate, transition=transition,
-                transition_seconds=overlap / FPS if overlap else 0.,
+                transition_seconds=longest / FPS if longest else 0., transitions=kinds,
+                look=finisher.look, letterbox=letterbox,
                 clips=[dict(source=plan['path'], start=float(plan['start']), end=float(plan['end']),
                             seconds=plan['frames'] / FPS, frames=plan['frames'], output_start=starts[index] / FPS)
                        for index, plan in enumerate(plans)])

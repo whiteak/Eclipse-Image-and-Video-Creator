@@ -99,6 +99,52 @@ const plainProblem = problem => {
     return (where ? where + ': ' : '') + (problem.message || 'is not right');
 };
 
+// How the finished cut is joined and graded (freevideo_engine/film_look.py). The picks are remembered on this computer.
+export const FINISH_TRANSITIONS = [
+    ['', 'As in the script', '按剧本'], ['cut', 'Cut', '直接切'], ['crossfade', 'Crossfade', '交叉淡化'],
+    ['fade_black', 'Fade through black', '黑场过渡'], ['luma', 'Light dissolve', '亮部溶解'], ['whip', 'Whip pan', '甩镜'],
+    ['zoom', 'Zoom punch', '推拉冲击'], ['flash', 'Flash', '闪白']];
+export const FINISH_LOOKS = [
+    ['none', 'None', '无'], ['cinema', 'Cinema', '电影感'], ['warm', 'Warm', '暖色'], ['cool', 'Cool', '冷色'],
+    ['noir', 'Black and white', '黑白'], ['vintage', 'Vintage', '复古'], ['dream', 'Dream', '梦幻']];
+const FINISH_KEY = 'freevideo.film.finish';
+
+// Writes the picked finish into a screenplay: a transition only when one is picked (else the script's own stands).
+export function applyFinish(play, finish) {
+    if (!play || !finish) return play;
+    if (finish.transition) play.transition = finish.transition;
+    if (finish.look && finish.look !== 'none') play.look = finish.look; else delete play.look;
+    if (finish.letterbox) play.letterbox = true; else delete play.letterbox;
+    return play;
+}
+
+function finishPicker(t) {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(FINISH_KEY) || '{}') || {}; } catch { saved = {}; }
+    const row = el('div', null, 'fv-film-finish');
+    row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:8px 0';
+    const select = (label, options, value) => {
+        const wrap = el('label'); wrap.style.cssText = 'display:flex;gap:6px;align-items:center';
+        const pick = el('select');
+        for (const [key, en, zh] of options) { const option = el('option', t(en, zh)); option.value = key; pick.append(option); }
+        pick.value = options.some(([key]) => key === value) ? value : options[0][0];
+        wrap.append(el('span', label), pick); row.append(wrap); return pick;
+    };
+    const transition = select(t('Between shots', '镜头之间'), FINISH_TRANSITIONS, saved.transition || '');
+    transition.title = t('Styled moves (whip, zoom, flash, fade, light dissolve) go only where the story cuts; a shot that carries on from the one before joins it with a plain cut.',
+        '风格化转场只用在剧情切换处；接上一镜的镜头直接相接。');
+    const look = select(t('Film look', '影片风格'), FINISH_LOOKS, saved.look || 'none');
+    look.title = t('A colour grade with soft glow, film grain and vignette on every frame of the cut. The takes themselves stay as they are.',
+        '给成片每一帧加调色、柔光、胶片颗粒和暗角，原始镜头不变。');
+    const barsWrap = el('label'); barsWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
+    const bars = el('input'); bars.type = 'checkbox'; bars.checked = !!saved.letterbox;
+    barsWrap.title = t('Black bars top and bottom for a 2.39:1 cinema frame. Only on wide (16:9) films.', '上下黑边，2.39:1 电影画幅。仅用于横屏影片。');
+    barsWrap.append(bars, el('span', t('Wide-screen bars', '电影宽银幕黑边'))); row.append(barsWrap);
+    const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked});
+    row.addEventListener('change', () => { try { localStorage.setItem(FINISH_KEY, JSON.stringify(value())); } catch { /* Not remembered. */ } });
+    return {row, value};
+}
+
 export async function openFilmPaste(t = (en) => en) {
     ensureStyle();
     const dialog = el('dialog', null, 'fv-report-card fv-film');
@@ -122,6 +168,7 @@ export async function openFilmPaste(t = (en) => en) {
     const pasted = el('textarea'); pasted.rows = 10; pasted.style.width = '100%';
     pasted.placeholder = t("Paste the chatbot's reply here", '把聊天机器人的回复粘贴到这里');
     const result = el('div'), say = el('p', null, 'fv-rc-note');
+    const finish = finishPicker(t);
     const check = el('button', t('Check', '检查')), make = el('button', t('Make the film now', '直接生成影片'));
     const board = el('button', t('Storyboard first (recommended)', '先画分镜（推荐）'), 'fv-rc-primary');
     board.title = t('A start picture for each shot (and an end picture where something changes), so the staging is right before filming', '每个镜头先画开始画面（有变化的加结尾画面），开拍前确认站位和动作');
@@ -147,6 +194,7 @@ export async function openFilmPaste(t = (en) => en) {
         sets = (play.shots || []).map(shot => { const value = {start: typeof shot?.set === 'string' ? shot.set.trim() : '', end: typeof shot?.end_set === 'string' ? shot.end_set.trim() : ''};
             if (shot) { delete shot.set; delete shot.end_set; } return value; });
         say.textContent = t('Checking…', '检查中…'); say.className = 'fv-rc-note';
+        applyFinish(play, finish.value());
         const body = {screenplay: play, director: 'builtin'};
         const response = await agentPost(api, '/freevideo/agent/drama/plan', body).catch(() => null);
         const answer = response ? await response.json().catch(() => ({})) : {};
@@ -186,6 +234,7 @@ export async function openFilmPaste(t = (en) => en) {
         if (!request) await check.onclick();
         if (!request) return;
         make.disabled = true; say.textContent = t('Starting…', '正在开始…');
+        request = {...request, screenplay: applyFinish({...request.screenplay}, finish.value())};   // a pick changed after Check
         const response = await agentPost(api, '/freevideo/agent/drama/start', request).catch(() => null);
         const answer = response ? await response.json().catch(() => ({})) : {};
         if (!response?.ok) { say.textContent = answer.error?.message || answer.message || t('Could not start the film.', '没能开始影片。'); say.className = 'fv-rc-fail'; make.disabled = false; return; }
@@ -201,6 +250,6 @@ export async function openFilmPaste(t = (en) => en) {
     const actions = el('div', null, 'fv-rc-actions'); actions.append(check, board, make, close);
     copy.className = 'fv-rc-primary';
     pasted.addEventListener('input', () => reach(pasted.value.trim() ? 1 : 0, pasted.value.trim() ? 1 : 0), {passive: true});
-    dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), stepBar, steps, copy, pasted, say, result, actions);
+    dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), stepBar, steps, copy, pasted, finish.row, say, result, actions);
     document.body.append(dialog); dialog.showModal();
 }

@@ -112,6 +112,16 @@ def check(play, single_seconds=BLOCK_SECONDS):
             validate(specs._text, play[field], '/' + field, 20000, empty=True)
     if 'name' in play and (not isinstance(play['name'], str) or not specs.SLUG.fullmatch(play['name'])):
         problem('/name', 'must be a short project name')
+    from .schema import LOOKS, TRANSITIONS
+    if 'transition' in play and play['transition'] not in TRANSITIONS:
+        problem('/transition', 'must be one of: %s' % ', '.join(TRANSITIONS))
+    if 'look' in play and play['look'] not in LOOKS:
+        problem('/look', 'must be one of: %s' % ', '.join(LOOKS))
+    if 'letterbox' in play and type(play['letterbox']) is not bool:
+        problem('/letterbox', 'must be true or false')
+    if 'transition_seconds' in play and (type(play['transition_seconds']) not in (int, float)
+                                         or not 1 / 24 <= play['transition_seconds'] <= 3):
+        problem('/transition_seconds', 'must be between 1/24 and 3 seconds')
     if 'continuity' in play:
         if not isinstance(play['continuity'], dict):
             problem('/continuity', 'must be an object of text by character name, and optionally "set"')
@@ -853,7 +863,11 @@ def run(client, play, *, log=print):
                 parents[new['r%d' % i]] = new['r%d' % (i - 1)] if i - 1 in redo else chosen[i - 1]
         score(new['review'], [(i, new['r%d' % i]) for i in sorted(redo)])
     chosen = best(shots, takes, scores, parents)
-    final = client.submit(dict(kind='assemble', clips=chosen, transition=play.get('transition', 'crossfade'),
+    kind = play.get('transition', 'crossfade')
+    finish = {k: play[k] for k in ('look', 'letterbox') if k in play}
+    if kind not in ('cut', 'crossfade') and len(shots) > 1:
+        finish['transitions'] = ['cut' if shot.get('continue') else kind for shot in shots[1:]]
+    final = client.submit(dict(kind='assemble', clips=chosen, transition=kind, **finish,
                                transition_seconds=play.get('transition_seconds', .4), name=play.get('name') or 'drama',
                                label=play.get('title') or 'drama', project=play.get('name')))
     final = client.wait(final['id'])
