@@ -119,6 +119,7 @@ class ModelsTest(unittest.TestCase):
         rows = {row['id']: row for row in effects.catalogue(listing)['effects']}
         self.assertTrue(rows['refine']['installed'])
         self.assertFalse(rows['restore']['installed'])
+        self.assertNotIn('relight', rows)                                       # hidden until tested outdoors
         self.assertTrue(rows['restore']['page'].startswith('https://huggingface.co/Lightricks/'))
 
 
