@@ -4,7 +4,8 @@ The picture of the take is the guide of an IC-LoRA (refine details, restore, unb
 shot, the movement and the faces stay where they were and only the look changes. The take's own sound is kept as is.
 
 The graph is the single-stage distilled video-to-video recipe that EasyComfee (MIT, (c) 2026 Eduardo Philipy
-Bombilio, github.com/sintetizacom/easycomfee) sends to ComfyUI, after Lightricks' LTX-2.5_V2V_ICLoRA example.
+Bombilio, github.com/sintetizacom/easycomfee) sends to ComfyUI, after Lightricks' LTX-2.5_V2V_ICLoRA example, moved
+onto core ComfyUI nodes (LoraLoaderModelOnly, GetICLoRAParameters, LTXVAddGuide) so no extra node pack is needed.
 
 A take longer than one pass allows is done in pieces of 8n+1 frames; a piece never holds more frame area than the
 size measured on a 16 GB card (960x544 at 121 frames), so a 1344x768 take goes 65 frames at a time. The last piece
@@ -58,7 +59,7 @@ BASE = {
     'vae_video': (('vae',), ('ltx', '2.5', 'video'), ()),
     'vae_audio': (('vae',), ('ltx', '2.5', 'audio'), ()),
 }
-NODES = ('LTXICLoRALoaderModelOnly', 'LTXAddVideoICLoRAGuide', 'LTXVConcatAVLatent', 'LTXVEmptyLatentAudio',
+NODES = ('GetICLoRAParameters', 'LTXVAddGuide', 'LTXVConcatAVLatent', 'LTXVEmptyLatentAudio',
          'LTXVSeparateAVLatent', 'LTXVCropGuides', 'ManualSigmas', 'LoadVideo', 'GetVideoComponents', 'SaveVideo')
 
 
@@ -133,8 +134,10 @@ def graph(base, lora, text, video, start, length, width, height, prefix, seed=SE
         return {key: {'class_type': 'CLIPTextEncode', 'inputs': {'clip': ['clip', 0], 'text': value}}}
     g = {
         'unet': {'class_type': 'UNETLoader', 'inputs': {'unet_name': base['unet'], 'weight_dtype': 'default'}},
-        'lora': {'class_type': 'LTXICLoRALoaderModelOnly',
+        # Core ComfyUI's IC-LoRA path: the LoRA's own metadata (reference_downscale_factor) reaches the guide.
+        'lora': {'class_type': 'LoraLoaderModelOnly',
                  'inputs': {'model': ['unet', 0], 'lora_name': lora, 'strength_model': 1.0}},
+        'iclora': {'class_type': 'GetICLoRAParameters', 'inputs': {'iclora_model': ['lora', 0]}},
         'clip': {'class_type': 'CLIPLoader', 'inputs': {'clip_name': base['clip'], 'type': 'ltxv', 'device': 'default'}},
         'vae_v': {'class_type': 'VAELoader', 'inputs': {'vae_name': base['vae_video']}},
         'vae_a': {'class_type': 'VAELoader', 'inputs': {'vae_name': base['vae_audio']}},
@@ -151,11 +154,9 @@ def graph(base, lora, text, video, start, length, width, height, prefix, seed=SE
         'positive': ['pos', 0], 'negative': ['neg', 0], 'frame_rate': ['parts', 2]}}
     g['empty'] = {'class_type': 'EmptyLTXVLatentVideo', 'inputs': {
         'width': width, 'height': height, 'length': length, 'batch_size': 1}}
-    g['guide'] = {'class_type': 'LTXAddVideoICLoRAGuide', 'inputs': {
+    g['guide'] = {'class_type': 'LTXVAddGuide', 'inputs': {
         'positive': ['cond', 0], 'negative': ['cond', 1], 'vae': ['vae_v', 0], 'latent': ['empty', 0],
-        'image': ['fit', 0], 'frame_idx': 0, 'strength': 1.0, 'latent_downscale_factor': ['lora', 1],
-        'crop': 'disabled', 'use_tiled_encode': False, 'tile_size': 256, 'tile_overlap': 64,
-        'use_streaming': False, 'tile_frames': 97}}
+        'image': ['fit', 0], 'frame_idx': 0, 'strength': 1.0, 'iclora_parameters': ['iclora', 0]}}
     g['sound'] = {'class_type': 'LTXVEmptyLatentAudio', 'inputs': {
         'frames_number': length, 'frame_rate': ['parts', 2], 'batch_size': 1, 'audio_vae': ['vae_a', 0]}}
     g['av'] = {'class_type': 'LTXVConcatAVLatent', 'inputs': {'video_latent': ['guide', 2], 'audio_latent': ['sound', 0]}}
