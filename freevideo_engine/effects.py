@@ -54,8 +54,8 @@ EFFECTS = {
                     file='ltx-2.5-22b-ic-lora-restore-1.0.safetensors',
                     repo='Lightricks/LTX-2.5-22b-IC-LoRA-Restore', bytes=1711643914, text=''),
     'people': dict(label='Remove people', zh='去掉行人', group='scene', short=544,
-                   tip='Takes out people and vehicles that move through the shot and rebuilds the place behind them. '
-                       'It fails when they fill most of the frame.',
+                   tip='Takes out everyone who moves through the shot, the main person too, plus vehicles, and rebuilds '
+                       'the place behind them. For empty establishing shots and backgrounds.',
                    file='ltx-2.5-22b-ic-lora-clean-plate-1.0.safetensors',
                    repo='Lightricks/LTX-2.5-22b-IC-LoRA-Clean-Plate', bytes=327318439,
                    text='The same place, empty, no people, no vehicles'),
@@ -65,7 +65,8 @@ EFFECTS = {
                   repo='Lightricks/LTX-2.5-22b-IC-LoRA-Day-To-Night', bytes=327318440,
                   text='The same scene at night, streetlights and lit windows, dark sky'),
     'relight': dict(label='Relight', zh='重新布光', group='scene', short=544, prep='relight', version='2.3',
-                    tip='Changes the light of an outdoor shot: the kind of light and where it comes from.',
+                    tip='Beta, outdoor shots only: changes the kind of light and where it comes from. Indoors it barely '
+                        'changes anything.',
                     file='ltx-2.3-22b-ic-lora-relight-1.0.safetensors',
                     repo='Lightricks/LTX-2.3-22b-IC-LoRA-Relight', bytes=327309305, text=''),
     'expand': dict(label='Expand frame', zh='扩展画面', group='scene', prep='expand', version='2.3',
@@ -182,6 +183,43 @@ def pass_size(effect, width, height, options=None):
     return size(width, height) + (width, height)
 
 
+HOLD_START = 3
+MAX_SIDE = 3840
+
+
+def ball_box(w):
+    """Relight's ball: (side, margin from the top and right), scaled from the card's 143 px and 22 px at 1280 wide."""
+    return max(48, round(143 * w / 1280)), max(8, round(22 * w / 1280))
+
+
+def expanded_size(width, height, w, h, box):
+    """Expand frame's output: the new shape at the size where the original keeps its own pixels (capped at
+    MAX_SIDE), and the original's box in it."""
+    scale = min(height / box[3], width / box[2], MAX_SIDE / max(w, h))
+    out_w, out_h = round(w * scale / 2) * 2, round(h * scale / 2) * 2
+    x, y, bw, bh = (round(n * scale / 2) * 2 for n in box)
+    bw, bh = min(bw, out_w - x), min(bh, out_h - y)
+    return out_w, out_h, (x, y, bw, bh)
+
+
+def previous_cards(output_root, folder):
+    """The cast card ids the take's last Report Card scored, so its faces are still scored after the effect."""
+    try:
+        from .report_card import FILE
+        names = {face.get('name') for face in json.loads((folder / FILE).read_text(encoding='utf-8')).get('faces') or ()}
+    except (OSError, ValueError, AttributeError, ImportError):
+        return []
+    ids = []
+    for path in (Path(output_root) / 'FreeVideo' / '.agent' / 'jobs' / 'cast').glob('*.json'):
+        try:
+            card = json.loads(path.read_text(encoding='utf-8')).get('card') or {}
+        except (OSError, ValueError, AttributeError):
+            continue
+        if card.get('kind') == 'character' and card.get('name') in names and card.get('id'):
+            ids.append(card['id'])
+    return ids
+
+
 def fit_box(width, height, w, h):
     """Where a width x height picture sits, whole and centred, inside w x h: (x, y, box width, box height), even."""
     scale = min(w / width, h / height)
@@ -220,7 +258,7 @@ def preparer(effect, width, height, w, h, options=None):
     import numpy as np
     prep = EFFECTS[effect].get('prep')
     if prep == 'relight':
-        side, margin = max(48, round(143 * w / 1280)), max(8, round(22 * w / 1280))
+        side, margin = ball_box(w)
         ball = light_ball(side, options['direction'], options['light'])
 
         def relight(array):
@@ -400,10 +438,12 @@ def feather_mask(w, h, box, edge=6):
     return mask[..., None]
 
 
-def join(parts, rows, source, out, width, height, under=None):
+def join(parts, rows, source, out, width, height, under=None, hold=0):
     """The pieces at width x height, seams cross-faded (blend_plan), with the take's sound and saved tags copied
-    as is. `parts` lists each piece's file, in the order of `rows` (start, length). `under` (x, y, w, h) puts the
-    take's own picture back over that box, its border feathered (expand frame keeps the original exact)."""
+    as is. `parts` lists each piece's file, in the order of `rows` (start, length). `under` is (box, keep): the
+    take's own picture, scaled into `box` (x, y, w, h), shows through inside `keep` (a box), its border feathered;
+    expand frame keeps the original exact this way, relight hides its light ball. The first `hold` frames take the
+    generated picture of frame `hold` (the first latent frames of an outpaint came out with a jump)."""
     import av
     import numpy as np
     from .comfy_metadata import _copy_stream
@@ -440,17 +480,20 @@ def join(parts, rows, source, out, width, height, under=None):
             originals, mask = None, None
             if under is not None:
                 original_reader = stack.enter_context(av.open(str(source)))
-                originals = (f.to_ndarray(width=under[2], height=under[3], format='rgb24', interpolation='LANCZOS')
+                box, keep = under
+                originals = (f.to_ndarray(width=box[2], height=box[3], format='rgb24', interpolation='LANCZOS')
                              for f in original_reader.decode(original_reader.streams.video[0]))
-                mask = feather_mask(width, height, under)
+                mask = feather_mask(width, height, keep)
             for index, mix in enumerate(plan):
+                if index < hold < len(plan):
+                    mix = plan[hold]
                 if len(mix) == 1:
                     array = frames(mix[0][0])[mix[0][1]]
                 else:
                     array = sum(frames(k)[i].astype(np.float32) * w for k, i, w in mix)
                     array = np.clip(array + .5, 0, 255).astype(np.uint8)
                 if originals is not None:
-                    x, y, bw, bh = under
+                    x, y, bw, bh = box
                     picture_under = np.zeros_like(array)
                     picture_under[y:y + bh, x:x + bw] = next(originals)
                     array = np.clip(array * (1 - mask) + picture_under * mask + .5, 0, 255).astype(np.uint8)
@@ -524,10 +567,23 @@ def apply(url, output_root, input_root, identity, effect, listing, update=lambda
         raise EffectError('The take has no video')
     frames, width, height, _ = probe(source)
     w, h, out_w, out_h = pass_size(effect, width, height, options)
-    expand = EFFECTS[effect].get('prep') == 'expand'
-    under = fit_box(width, height, w, h) if expand else None
-    if expand and under[2] >= w and under[3] >= h:
-        raise EffectError('The take already has that shape.')
+    prep = EFFECTS[effect].get('prep')
+    expand = prep == 'expand'
+    under, hold = None, 0
+    if expand:
+        box = fit_box(width, height, w, h)
+        if box[2] >= w and box[3] >= h:
+            raise EffectError('The take already has that shape.')
+        out_w, out_h, box = expanded_size(width, height, w, h, box)
+        under, hold = (box, box), HOLD_START
+    elif prep == 'relight':
+        side, margin = ball_box(w)
+        scale_x, scale_y = out_w / w, out_h / h
+        pad = 4
+        keep = (int((w - margin - side - pad) * scale_x), int(max(0, margin - pad) * scale_y),
+                int((side + 2 * pad) * scale_x) + 1, int((side + 2 * pad) * scale_y) + 1)
+        under = ((0, 0, out_w, out_h), keep)
+    cards = previous_cards(output_root, folder)
     prepare = preparer(effect, width, height, w, h, options)
     text = prompt_text(effect, options, options.get('text'))
     plan = pieces(frames, w, h)
@@ -566,7 +622,7 @@ def apply(url, output_root, input_root, identity, effect, listing, update=lambda
             update(done=number + 1)
         update(phase='joining')
         result = folder / 'video.effect.mp4'
-        join(made, plan, source, result, out_w, out_h, under=under)
+        join(made, plan, source, result, out_w, out_h, under=under, hold=hold)
         if not original.is_file():
             (folder / 'video.mp4').replace(original)
         result.replace(folder / 'video.mp4')
@@ -577,7 +633,7 @@ def apply(url, output_root, input_root, identity, effect, listing, update=lambda
             Path(path).unlink(missing_ok=True)
         for path in made:
             Path(path).unlink(missing_ok=True)
-    report = build(output_root, input_root, identity)
+    report = build(output_root, input_root, identity, cards)
     report['effect'] = effect
     (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
     return report

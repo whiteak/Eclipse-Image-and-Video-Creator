@@ -214,6 +214,27 @@ class SceneEffectsTest(unittest.TestCase):
             self.assertGreater(first[64, 5, 1], 200)          # green at the edge
             self.assertLess(first[64, 5, 0], 140)
 
+    def test_expand_keeps_the_original_at_its_own_size(self):
+        box = effects.fit_box(832, 1472, 1280, 704)
+        out_w, out_h, big = effects.expanded_size(832, 1472, 1280, 704, box)
+        self.assertEqual(out_h, 1472)
+        self.assertEqual((big[2], big[3]), (832, 1472))
+        self.assertAlmostEqual(out_w / out_h, 1280 / 704, places=2)
+        self.assertLessEqual(big[0] + big[2], out_w)
+
+    def test_cast_cards_carry_over_by_name(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            store = root / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
+            store.mkdir(parents=True)
+            (store / 'a.json').write_text(json.dumps({'card': {'kind': 'character', 'name': 'Scarlett', 'id': 'c1'}}))
+            (store / 'b.json').write_text(json.dumps({'card': {'kind': 'character', 'name': 'James', 'id': 'c2'}}))
+            folder = root / 'take'
+            folder.mkdir()
+            (folder / 'video.report-card.json').write_text(json.dumps({'faces': [{'name': 'Scarlett'}]}))
+            self.assertEqual(effects.previous_cards(root, folder), ['c1'])
+            self.assertEqual(effects.previous_cards(root, root / 'none'), [])
+
     def test_feather_mask(self):
         mask = effects.feather_mask(100, 50, (30, 0, 40, 50), edge=4)[..., 0]
         self.assertEqual(mask[25, 50], 1)
@@ -226,8 +247,9 @@ class SceneEffectsTest(unittest.TestCase):
             root = Path(root)
             write_video(root / 'take.mp4', 17, width=64, height=128)
             write_video(root / 'gen.mp4', 17, width=256, height=128, sound=False, tag='')
+            box = effects.fit_box(64, 128, 256, 128)
             effects.join([root / 'gen.mp4'], [(0, 17)], root / 'take.mp4', root / 'out.mp4', 256, 128,
-                         under=effects.fit_box(64, 128, 256, 128))
+                         under=(box, box), hold=3)
             frames, width, height, _ = effects.probe(root / 'out.mp4')
             self.assertEqual((frames, width, height), (17, 256, 128))
 
@@ -265,7 +287,7 @@ class ApplyTest(unittest.TestCase):
             before = (folder / 'video.mp4').read_bytes()
             with mock.patch.object(effects, '_call', call), \
                     mock.patch('freevideo_engine.report_card.take_folder', lambda o, i: folder), \
-                    mock.patch('freevideo_engine.report_card.build', lambda o, i, identity: {'passed': True}), \
+                    mock.patch('freevideo_engine.report_card.build', lambda o, i, identity, cards=(): {'passed': True}), \
                     mock.patch.object(effects, 'AREA_BUDGET', 128 * 64 * 17):
                 report = effects.apply('http://x', output, inputs, '2026-11-30/abc', 'refine', listing, poll=0)
                 self.assertEqual(report['effect'], 'refine')
