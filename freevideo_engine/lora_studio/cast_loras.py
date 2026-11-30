@@ -63,10 +63,16 @@ def recipe(text, media, width, height, *, folders=None):
     if isinstance(suffix, str) and suffix and isinstance(text, str) and suffix.lower() not in text.lower():
         text = '%s %s' % (text.rstrip().rstrip('.') + '.', suffix)
     size = link.get('size')
+    # The card's size and stills are for its own shape: a request of another shape (a 16:9 film with a portrait card)
+    # keeps its size and starts without the still, or the take comes out the card's shape and the next shot can't join it.
+    same_shape = True
     if isinstance(size, list) and len(size) == 2 and all(type(v) is int and 256 <= v <= 2048 for v in size):
-        width, height = size
+        shape = lambda w, h: (w > h) - (w < h)
+        same_shape = shape(*size) == shape(width, height)
+        if same_shape:
+            width, height = size
     frames = link.get('first_frames') or {}
-    if isinstance(media, dict) and 'first' not in media and isinstance(frames, dict) and frames:
+    if same_shape and isinstance(media, dict) and 'first' not in media and isinstance(frames, dict) and frames:
         name = frames.get(shot) or frames.get('default') or next(iter(frames.values()))
         root = Path(folders.get_input_directory()).resolve()
         path = (root / str(name)).resolve()

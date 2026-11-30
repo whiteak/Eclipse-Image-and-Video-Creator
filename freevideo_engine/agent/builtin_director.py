@@ -340,6 +340,14 @@ def plan(story, *, ask, shots=(3, 8)):
     return Problem('plan_failed', '没能把故事排成合格剧本，请补充镜头内容后再试。')
 
 
+def _likeness(take):
+    """The take's lowest cast face score from its check lines ("Scarlett's face 0.61..."), 1 when none were read."""
+    qa = take.get('qa') or {}
+    scores = [float(m) for line in (qa.get('problems') or []) + (qa.get('notes') or [])
+              for m in re.findall(r"'s face (\d\.\d+)", str(line))]
+    return min(scores, default=1.)
+
+
 def _selectable(shot):
     return [t for t in shot['takes'] if t['state'] == 'succeeded' and not t['stale']]
 
@@ -384,7 +392,7 @@ def judge(shot_view, sheets, *, ask):
         done = [t for t in _selectable(shot) if t.get('qa') is not None or 'qa' not in t]
         if shooting or not done:
             return uncertain
-        best = min(done, key=lambda t: (len((t.get('qa') or {}).get('problems') or ()), not (t.get('qa') or {}).get('ok', True), t['take']))
+        best = min(done, key=lambda t: (len((t.get('qa') or {}).get('problems') or ()), not (t.get('qa') or {}).get('ok', True), -_likeness(t), t['take']))
         return Decision('choose', shot['id'], _say('看图模型无法判断，按质检选了问题最少的一版。',
                                                    'The picture reader could not judge; kept the take with the fewest check problems.'),
                         take=best['take'])
@@ -402,7 +410,7 @@ def judge(shot_view, sheets, *, ask):
         if _retaken(shot):
             # After the one reshoot the film goes on with the take that has the fewest problems, so a film made from a
             # pasted script finishes on its own; the user can still choose another take or reshoot it later.
-            least = min(finished, key=lambda t: (len((t.get('qa') or {}).get('problems') or ()), t['take']))
+            least = min(finished, key=lambda t: (len((t.get('qa') or {}).get('problems') or ()), -_likeness(t), t['take']))
             problems = (least.get('qa') or {}).get('problems') or ()
             return Decision('choose', shot['id'], (_say('重拍后各版仍有问题，选了问题最少的一版：', 'Still problems after the reshoot; kept the take with the fewest: ') + _say('；', '; ').join(problems))[:120],
                             take=least['take'])

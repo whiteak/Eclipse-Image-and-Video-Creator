@@ -19,6 +19,12 @@ class DirectorKeepsGoing(unittest.TestCase):
         decision = judge(shot, {}, ask=None)
         self.assertEqual((decision.action, decision.take), ('choose', 3))
 
+    def test_a_tie_goes_to_the_truer_face(self):
+        face = lambda n, score, generation: take(n, ["Scarlett's face %.2f, under 0.72" % score], generation)
+        shot = dict(id='rail', state='done', takes=[face(1, .39, 0), face(2, .42, 0), face(3, .61, 1), face(4, .57, 1)],
+                    decisions=[dict(action='reshoot', shot='rail')])
+        self.assertEqual(judge(shot, {}, ask=None).take, 3)
+
 
 class ReaderUnavailable(unittest.TestCase):
     def test_no_reader_answer_keeps_the_take_with_fewest_problems(self):

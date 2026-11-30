@@ -246,13 +246,17 @@ class StoreTests(unittest.TestCase):
         self.context.save_recipe(dict(dataset=ds['id'], prompt_suffix='ruby drop earrings, no sunglasses', size=[832, 1472],
                                       first_frames=dict(default=pictures[0]['id'], close=pictures[1]['id'])))
         media = {'references': [{'path': 'x', 'cast': 'c123'}]}
-        text, got_media, width, height = cast_loras.recipe('She talks to the camera', media, 1280, 720, folders=self.folders)
+        text, got_media, width, height = cast_loras.recipe('She talks to the camera', media, 720, 1280, folders=self.folders)
         self.assertTrue(text.endswith('ruby drop earrings, no sunglasses'))
         self.assertEqual((width, height), (832, 1472))
         self.assertTrue(got_media['first'].endswith(pictures[1]['file'].split('/')[-1]))  # the close-up still
-        walking = cast_loras.recipe('She walks away', media, 1280, 720, folders=self.folders)[1]
+        walking = cast_loras.recipe('She walks away', media, 720, 1280, folders=self.folders)[1]
         self.assertTrue(walking['first'].endswith(pictures[0]['file'].split('/')[-1]))  # no waist still: the default
-        own = cast_loras.recipe('x', dict(media, first='/given.png'), 1280, 720, folders=self.folders)[1]
+        # A wide request keeps its size and gets no portrait still, but still gets the card's words.
+        text, wide, width, height = cast_loras.recipe('She talks to the camera', media, 1280, 720, folders=self.folders)
+        self.assertEqual((width, height, 'first' in wide), (1280, 720, False))
+        self.assertTrue(text.endswith('ruby drop earrings, no sunglasses'))
+        own = cast_loras.recipe('x', dict(media, first='/given.png'), 720, 1280, folders=self.folders)[1]
         self.assertEqual(own['first'], '/given.png')  # a request's own first frame stays
         self.assertEqual(cast_loras.recipe('x', {'references': [{'cast': 'other'}]}, 1, 2, folders=self.folders), ('x', {'references': [{'cast': 'other'}]}, 1, 2))
         graph = self.context.test_graph(dict(dataset=ds['id'], strength=0.8, seed=5))
