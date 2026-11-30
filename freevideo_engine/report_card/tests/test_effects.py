@@ -164,6 +164,74 @@ class VideoTest(unittest.TestCase):
                 self.assertEqual(c.metadata.get('prompt'), 'graph')
 
 
+class SceneEffectsTest(unittest.TestCase):
+    def test_pass_sizes(self):
+        self.assertEqual(effects.pass_size('refine', 832, 1472), (832, 1472, 832, 1472))
+        self.assertEqual(effects.pass_size('night', 832, 1472), (544, 960, 832, 1472))       # trained short side
+        self.assertEqual(effects.pass_size('people', 1344, 768), (960, 544, 1344, 768))
+        self.assertEqual(effects.pass_size('expand', 832, 1472, {'shape': '16:9'}), (1280, 704, 1280, 704))
+
+    def test_fit_box_centres_the_whole_picture(self):
+        self.assertEqual(effects.fit_box(832, 1472, 1280, 704), (441, 0, 398, 704))
+        self.assertEqual(effects.fit_box(1280, 720, 960, 960), (0, 210, 960, 540))
+
+    def test_options_are_checked_and_relight_prompt_follows_its_card(self):
+        with self.assertRaises(effects.EffectError):
+            effects.check_options('relight', {'light': 'disco'})
+        with self.assertRaises(effects.EffectError):
+            effects.check_options('expand', {})
+        options = effects.check_options('relight', {'light': 'soft hazy backlight', 'direction': 'the left'})
+        self.assertEqual(effects.prompt_text('relight', options),
+                         'relight the video to match the light-direction ball. soft hazy backlight from the left')
+        self.assertEqual(effects.prompt_text('night', {}, 'a harbour town'),
+                         'a harbour town The same scene at night, streetlights and lit windows, dark sky')
+
+    def test_relight_ball_sits_top_right_and_expand_pads_with_the_green_key(self):
+        import numpy as np
+        frame = np.full((544, 960, 3), 50, np.uint8)
+        lit = effects.preparer('relight', 1344, 768, 960, 544, {'light': 'frontal sunlight', 'direction': 'the right'})(frame)
+        side, margin = round(143 * 960 / 1280), round(22 * 960 / 1280)
+        corner = lit[margin:margin + side, 960 - margin - side:960 - margin]
+        self.assertEqual(tuple(corner[2, 2]), (173, 173, 173))                       # the grey square
+        self.assertGreater(corner[:, side // 2:].mean(), corner[:, :side // 2].mean() - 40)
+        self.assertEqual(tuple(lit[300, 100]), (50, 50, 50))                         # the rest untouched
+        tall = np.full((1472, 832, 3), 90, np.uint8)
+        padded = effects.preparer('expand', 832, 1472, 1280, 704, {'shape': '16:9'})(tall)
+        self.assertEqual(padded.shape, (704, 1280, 3))
+        self.assertEqual(tuple(padded[350, 10]), effects.GREEN)
+        self.assertEqual(tuple(padded[350, 640]), (90, 90, 90))
+
+    def test_cut_for_expand_stages_the_padded_shape(self):
+        import av
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            write_video(root / 'take.mp4', 20, width=64, height=128)
+            prepare = effects.preparer('expand', 64, 128, 256, 128, {'shape': '16:9'})
+            effects.cut(root / 'take.mp4', root / 'a.mp4', 3, 17, (256, 128), prepare, scaled=False)
+            self.assertEqual(effects.probe(root / 'a.mp4')[:3], (17, 256, 128))
+            with av.open(str(root / 'a.mp4')) as c:
+                first = next(c.decode(c.streams.video[0])).to_ndarray(format='rgb24')
+            self.assertGreater(first[64, 5, 1], 200)          # green at the edge
+            self.assertLess(first[64, 5, 0], 140)
+
+    def test_feather_mask(self):
+        mask = effects.feather_mask(100, 50, (30, 0, 40, 50), edge=4)[..., 0]
+        self.assertEqual(mask[25, 50], 1)
+        self.assertEqual(mask[0, 50], 1)            # the box touches the top edge: no fade there
+        self.assertEqual(mask[25, 10], 0)
+        self.assertLess(mask[25, 30], .5)
+
+    def test_join_puts_the_original_back_in_the_middle(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            write_video(root / 'take.mp4', 17, width=64, height=128)
+            write_video(root / 'gen.mp4', 17, width=256, height=128, sound=False, tag='')
+            effects.join([root / 'gen.mp4'], [(0, 17)], root / 'take.mp4', root / 'out.mp4', 256, 128,
+                         under=effects.fit_box(64, 128, 256, 128))
+            frames, width, height, _ = effects.probe(root / 'out.mp4')
+            self.assertEqual((frames, width, height), (17, 256, 128))
+
+
 class ApplyTest(unittest.TestCase):
     def test_runs_each_piece_replaces_the_take_keeps_the_original_and_undo_puts_it_back(self):
         with tempfile.TemporaryDirectory() as root:
