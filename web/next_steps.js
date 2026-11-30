@@ -4,6 +4,7 @@ import { api } from '../../scripts/api.js';
 import { openReportCard, openFinish, openRanking, ensureStyle } from './report_card.js';
 import { openReviewNotes } from './review_notes.js';
 import { openTrackedGraphic } from './tracked_graphics.js';
+import { openEffects } from './effects_menu.js';
 
 const css = `
 .fv-next{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin:6px auto 0;max-width:100%}
@@ -155,6 +156,18 @@ export function nextSteps(record, t = (en) => en) {
     const notes = button(t('Notes & retake', '备注与重做'), t('Note what is wrong at a moment, then make a retake that fixes it', '在某一刻写下问题，再按备注重做'), () => openReviewNotes(id, t));
     const finish = button(t('Finish & share', '成片与分享'), t('Brand end card, logo, look and music, and sizes for social posts', '品牌片尾、标志、调色、配乐，以及社交平台尺寸'), () => openFinish(id, t));
     const pin = button(t('Pin a graphic', '固定图形'), t('Pin a logo, picture or screen recording onto a surface in the shot', '把标志、图片或录屏固定到画面里的平面上'), () => openTrackedGraphic(id, t));
-    bar.append(verdict, checks, fix, another, best, notes, finish, pin, say);
+    // Effects: clean-up passes on the finished take; when one lands or is undone, the shown video loads again.
+    const reloadVideo = () => {
+        let node = bar.parentElement;
+        while (node && !node.querySelector('video')) node = node.parentElement;
+        const video = node?.querySelector('video');
+        if (!video?.src) return;
+        const url = new URL(video.src, location.href); url.searchParams.set('fx', String(Date.now()));
+        video.src = url.toString();
+        tries = 0; void read();
+    };
+    const effects = button(t('Effects', '效果'), t('Refine details, unblur, remove compression or restore this take; the original is kept', '细化细节、去模糊、去压缩或修复这条视频；原片会保留'),
+        () => openEffects(id, t, {onChange: reloadVideo}));
+    bar.append(verdict, checks, fix, another, best, notes, effects, finish, pin, say);
     return bar;
 }

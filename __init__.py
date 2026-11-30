@@ -134,6 +134,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] Remake routes not registered: %s', error)
     try:
+        # Effects on a finished take: clean-up passes on LTX 2.5 IC-LoRAs (fork addition).
+        from .freevideo_engine.effects import register as effects_routes
+        effects_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Effects routes not registered: %s', error)
+    try:
         # Review notes: notes pinned to a time on a take that become a retake (fork addition).
         from .freevideo_engine.review_notes import register as review_notes_routes
         review_notes_routes()

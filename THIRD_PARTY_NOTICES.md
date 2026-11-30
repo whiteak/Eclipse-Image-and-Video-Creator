@@ -53,3 +53,5 @@ The fonts in `web/fonts/` are built by `scripts/build_web_fonts.py` from the pin
 `555efd89447232a555e05d187256b76a51c1aaa0`. Its header describes the changes and integration boundary.
 
 `freevideo_engine/beats.py` adapts the beat analysis of Imagination Studio (Apache License 2.0) by Keys (github.com/drowzeys) and Sam Wasserman / Wasserman Productions (wassermanproductions.com). The file header retains the attribution and notes the changes.
+
+`freevideo_engine/effects.py` adapts the LTX 2.5 IC-LoRA video-to-video graph of [EasyComfee](https://github.com/sintetizacom/easycomfee), © 2026 Eduardo Philipy Bombilio, under the [MIT License](freevideo_engine/licenses/EasyComfee-MIT.txt). The add-ons it downloads (Lightricks LTX-2.5 IC-LoRAs) are gated on Hugging Face and fall under the LTX-2.x Community License.
