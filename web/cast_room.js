@@ -141,8 +141,24 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
         if (state === 'off') message.textContent = t('The assistant features are turned off on this computer, so the character library is unavailable. Turn that setting back on and restart Eclipse to use it.', '这台电脑关闭了助手功能，角色库因此不可用。重新打开该设置并重启 Eclipse 后可以使用。');
         else if (state === 'error') { message.textContent = t('The character library could not be read. Try Refresh.', '角色库暂时无法读取，请点击刷新。'); message.append(issueButton(t, () => ({where: ['Character library', '角色库'], message: message.firstChild?.textContent || ''}))); }
         else if (state === 'loading' && !rows.length) message.textContent = t('Loading…', '正在读取…');
-        else if (!ordered.length) message.textContent = query ? t('No name matches this search.', '没有符合搜索的名称。')
-            : t('Saved characters, scenes and props appear here. Press New to add one from images.', '保存的角色、场景和道具会出现在这里。点“新建”用图片添加。');
+        else if (!ordered.length && query) message.textContent = t('No name matches this search.', '没有符合搜索的名称。');
+        else if (!ordered.length) {
+            // An empty shelf says what goes here and offers the ways to add one, the shelf's own kind first.
+            const kinds = KINDS.includes(place) ? [place] : KINDS;
+            const box = el('div', null, 'fv-cast-empty');
+            box.append(el('strong', place === 'setting' ? t('No scenes yet', '还没有场景') : place === 'prop' ? t('No props yet', '还没有道具') : t('No characters yet', '还没有角色')),
+                el('span', t('Add the people, places and objects that appear in your videos. Eclipse keeps their look the same in every shot; type @ and the name in a prompt to use one.',
+                    '添加视频里出现的人物、地点和物品。Eclipse 会让它们在每个镜头里保持一致；在提示词里输入 @ 和名字即可使用。')));
+            const row = el('div', null, 'fv-cast-empty-actions');
+            const label = {character: t('Add a character', '添加角色'), setting: t('Add a scene', '添加场景'), prop: t('Add a prop', '添加道具')};
+            const glyph = {character: 'person', setting: 'scene', prop: 'prop'};
+            kinds.forEach((kind, at) => {
+                const add = button('', () => libraries[kind].openNew(), at ? 'fv-action fv-action-secondary' : 'fv-action fv-action-primary');
+                add.append(line(glyph[kind]), el('span', label[kind])); add.disabled = state === 'off';
+                row.append(add);
+            });
+            box.append(row); message.append(box);
+        }
         create.disabled = state === 'off';
         if (selected && !rows.some(row => row.id === selected)) clearDetail();
         else if (!selected && ordered.length && !matchMedia('(max-width: 1180px)').matches) choose(ordered[0], false);

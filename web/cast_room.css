@@ -56,3 +56,11 @@
   .fv-library[data-tab=cast] .fv-library-body.fv-cast-room>.fv-library-collection{--lib-pad:var(--fv-sp-24,24px);grid-column:2;grid-row:1;border-left:0}
   .fv-library[data-tab=cast] .fv-library-body.fv-cast-room>.fv-library-detail{display:flex}
 }
+/* An empty shelf: what goes here and the buttons that add one. */
+.fv-cast-empty{display:flex;flex-direction:column;align-items:center;gap:10px;max-width:440px;margin:0 auto;text-align:center}
+.fv-cast-empty>strong{font-size:18px;font-weight:600;color:var(--fv-fg)}
+.fv-cast-empty>span{font-size:var(--fv-fs-2,13px);line-height:1.6;color:var(--fv-fg2)}
+.fv-cast-empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:8px}
+.fv-cast-empty-actions .fv-action{display:inline-flex;align-items:center;gap:8px}
+html .fv-cast-empty-actions button.fv-action.fv-action-primary{background:var(--fv-accent-fill);border-color:transparent;color:var(--fv-on-accent,#1a1204);font-weight:600}
+html .fv-cast-empty-actions button.fv-action.fv-action-primary:hover:not(:disabled){background:var(--fv-accent-fill-hover,var(--fv-accent-fill))}

@@ -345,7 +345,7 @@ export function openImageView(node, {studio = null, client: given = null, poll =
     pictureRecipes.firstChild.style.opacity = '.75';
     for (const recipe of PICTURE_RECIPES) {
         const chip = el('button', 'fv-iv-recipe', t(...recipe.name)); chip.type = 'button';
-        chip.style.cssText = 'padding:3px 10px;border-radius:999px;border:1px solid var(--border-color,#555);background:transparent;color:inherit;cursor:pointer';
+        chip.style.cssText = 'padding:4px 12px;border-radius:999px;border:1px solid var(--fv-line,#555);background:rgb(var(--fv-solid2,30 30 36));color:var(--fv-fg2,inherit);cursor:pointer';
         tip(chip, t(...recipe.name), t('Fill the prompt; replace the [bracketed] parts', '填入提示词，替换[方括号]里的部分'));
         chip.addEventListener('click', () => {
             prompt.value = t(...recipe.prompt); changeSize({ratio: recipe.ratio});
