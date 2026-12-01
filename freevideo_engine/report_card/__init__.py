@@ -22,6 +22,8 @@ from pathlib import Path
 DEFAULT_BAR = 0.72
 MIN_FACE_PX = 80          # Smaller faces are listed but not scored, as in the promo checks.
 SAME_PERSON = 0.3         # Under this a face is someone else (another person, or a face with no card).
+WORST_SECOND = .62       # A passing face under this at its worst second is pointed out (not failed): it broke for a moment.
+FACE_DIP = 'at its worst second'
 UNSCRIPTED_WORDS = 3     # Words heard in a shot with no lines before it counts as talking (fewer may be a sigh read as a word).
 SMALL_WIDTH = 64          # Frames are compared at this width.
 FILE = 'video.report-card.json'   # video.* is a name the library owns, so deleting the take still works
@@ -634,7 +636,11 @@ def take_qa_part(report):
         if face.get('passed') is False:
             problems.append("%s's face %.2f, under %.2f" % (face['name'], face['median'], face['bar']))
         elif face.get('passed'):
-            notes.append("%s's face %.2f" % (face['name'], face['median']))
+            dip = face.get('worst')
+            if dip is not None and dip < WORST_SECOND:   # a warning only: the pass mark stays the middle score
+                notes.append("%s's face %.2f, but %.2f %s" % (face['name'], face['median'], dip, FACE_DIP))
+            else:
+                notes.append("%s's face %.2f" % (face['name'], face['median']))
     for flag in (report.get('flags') or []) + ((report.get('look') or {}).get('flags') or []):
         (problems if flag.get('check') in PROBLEMS else notes).append(flag['text'].rstrip('.'))
     for flag in (report.get('exposure') or {}).get('flags') or []:

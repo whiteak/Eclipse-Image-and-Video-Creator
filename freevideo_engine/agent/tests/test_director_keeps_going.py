@@ -80,3 +80,17 @@ class TruestFace(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FaceDip(unittest.TestCase):
+    def test_a_passing_face_that_slips_for_a_second_is_named_not_failed(self):
+        from freevideo_engine import report_card
+        from freevideo_engine.agent import builtin_director
+        report = dict(faces=[dict(name='Ann', median=.8, worst=.5, bar=.72, passed=True),
+                             dict(name='Bo', median=.8, worst=.7, bar=.72, passed=True)])
+        problems, notes = report_card.take_qa_part(report)
+        self.assertEqual(problems, [])
+        self.assertEqual(notes, ["Ann's face 0.80, but 0.50 at its worst second", "Bo's face 0.80"])
+        shots = [dict(id='s1', chosen=1, takes=[dict(take=1, qa=dict(problems=[], notes=notes))]),
+                 dict(id='s2', chosen=1, takes=[dict(take=1, qa=dict(problems=[], notes=["Bo's face 0.80"]))])]
+        self.assertEqual(builtin_director.film_summary(shots), 'A face slips for a moment in: s1.')

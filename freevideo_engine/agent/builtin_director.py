@@ -352,8 +352,8 @@ def film_summary(shots):
     """What the film's chosen takes still carry, in one short line for the end of the film: the shots whose kept take
     has a check problem (it was the best there was after the reshoot), and the checks that could not run on this
     computer. Empty when every kept take is clean and checked."""
-    from ..report_card import unchecked
-    weak, missed = [], []
+    from ..report_card import unchecked, FACE_DIP
+    weak, missed, dips = [], [], []
     for shot in shots:
         take = next((t for t in shot.get('takes') or () if t.get('take') == shot.get('chosen')), None)
         qa = (take or {}).get('qa') or {}
@@ -362,11 +362,15 @@ def film_summary(shots):
         if qa.get('error'):
             missed.append('picture and sound')
         missed += unchecked(qa.get('notes'))
+        if not qa.get('problems') and any(FACE_DIP in str(note) for note in qa.get('notes') or ()):
+            dips.append(str(shot['id']))
     parts = []
     if weak:
         more = len(weak) - 3
         parts.append(_say('仍有问题的镜头：', 'Worth another look: ') + '; '.join(weak[:3])
                      + (_say('，另有 %d 镜', ' and %d more') % more if more > 0 else '') + '.')
+    if dips:
+        parts.append(_say('人脸短暂走样的镜头：', 'A face slips for a moment in: ') + ', '.join(dips[:5]) + '.')
     if missed:
         parts.append(_say('本机未能检查：', 'Not checked on this computer: ') + ', '.join(dict.fromkeys(missed)) + '.')
     return ' '.join(parts)

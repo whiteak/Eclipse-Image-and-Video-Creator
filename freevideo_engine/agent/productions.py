@@ -482,6 +482,13 @@ class Productions:
                 if play['brand'] not in [row['id'] for row in brands(self.jobs.port.input_root)]:
                     result['preview']['warnings'].append('The end card "%s" is not on this computer, so the film will '
                                                          'finish without it.' % play['brand'])
+                else:
+                    from ..finish import card_fits
+                    aspect = play.get('aspect', '9:16')
+                    if not card_fits(self.jobs.port.input_root, play['brand'], aspect):
+                        result['preview']['warnings'].append(
+                            'The end card "%s" was drawn for another picture shape, so on this %s film it will be shown '
+                            'smaller. Add a card for this shape to the brand to fill the frame.' % (play['brand'], aspect))
         except Exception as error:  # noqa: BLE001 - advice only: the plan stands without it
             logging.getLogger(__name__).warning('Film warnings not made (%s)', type(error).__name__)
         preview = dict(state=state, estimates={})

@@ -12,7 +12,12 @@ A preset is a folder under <input>/eclipse-brands/<name>/ with brand.json and it
                                                      balance from the non-skin mid-tones, the orange skin band
                                                      desaturated and nudged off orange (7 Sins pick, 29 Nov 2026)
    "compliance": "18+ only. Made with AI.",  optional line under the card
-   "loudness": -14}
+   "loudness": -14,
+   "shapes": [{"card": "card-wide.png", "logo": {..., "base": 1920}}, ...]}   optional: the end card drawn again for
+                                                     other picture shapes (wide, square). Each entry replaces "card"
+                                                     and "logo" (no "logo": that shape has none); the finisher takes
+                                                     the card whose shape is nearest the film's (card_for). A logo's
+                                                     x, y and width are given on a card "base" pixels wide (1080).
 The card starts 0.3 s after the last spoken word (so it never covers speech; the last frame is held when needed), else
 2.5 s before the end. Music is
 ducked under the voice, faded out over the last 2.5 s, and the mix is brought to the preset loudness.
@@ -254,6 +259,7 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
     start, duration = card_timing(words, count / fps)
     total = max(count, round(duration * fps))   # the last frame is held under the card when the take is shorter
     # The card is scaled to fit inside the frame, never cropped (other shapes than the card's own keep its small print).
+    preset = card_for(preset, folder, width, height)[0]
     design = Image.open(folder / preset['card']).convert('RGBA')
     fit = min(width / design.width, height / design.height)
     cw, ch = round(design.width * fit), round(design.height * fit)
@@ -273,7 +279,7 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
     logo = mask = None
     if preset.get('logo'):
         spec = preset['logo']
-        scale = fit * design.width / 1080           # logo x/y are given on a 1080-wide card
+        scale = fit * design.width / float(spec.get('base') or 1080)   # logo x/y are given on a 1080-wide card
         art = []
         for name in spec['frames']:
             frame = Image.open(folder / name).convert('RGB')
@@ -321,6 +327,55 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
             container.mux(packet)
     part.replace(out)
     return start, saturation
+
+
+def _shape(folder, name):
+    """Width over height of a card picture, or None when it cannot be read."""
+    from PIL import Image
+    try:
+        with Image.open(Path(folder) / name) as image:
+            return image.width / image.height
+    except (OSError, TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+def card_for(preset, folder, width, height):
+    """(preset, miss): the preset with the end card nearest the picture's shape put in place of "card" and "logo"
+    (the preset's own card is one of the candidates), and how far that card's shape is from the picture's (0 the same
+    shape, log 2 of the ratio: 1.66 for a 9:16 card on a 16:9 film)."""
+    wanted = width / height
+    rows = [dict(card=preset.get('card'), logo=preset.get('logo'))]
+    rows += [row for row in preset.get('shapes') or () if isinstance(row, dict) and isinstance(row.get('card'), str)]
+    best, miss = None, None
+    for row in rows:
+        ratio = _shape(folder, row['card']) if isinstance(row.get('card'), str) else None
+        if ratio is None:
+            continue
+        away = abs(math.log2(ratio / wanted))
+        if miss is None or away < miss - 1e-9:
+            best, miss = row, away
+    if best is None or best is rows[0]:
+        return preset, miss
+    chosen = {key: value for key, value in preset.items() if key != 'logo'}
+    chosen['card'] = best['card']
+    if best.get('logo'):
+        chosen['logo'] = best['logo']
+    return chosen, miss
+
+
+CARD_MISS = .5   # an end card this far (log 2) from the film's shape is shown clearly smaller: 4:5 on 9:16 is 0.51
+
+
+def card_fits(input_root, name, aspect):
+    """False when the brand has no end card near a film of `aspect` ("16:9"), so the card will be shown shrunk; True
+    when one fits or it cannot be told."""
+    try:
+        w, h = (int(part) for part in str(aspect).split(':'))
+        folder, preset = brand(input_root, name)
+        miss = card_for(preset, folder, w, h)[1]
+    except Exception:  # noqa: BLE001 - unknown is not a warning
+        return True
+    return miss is None or miss < CARD_MISS
 
 
 def brands(input_root):
