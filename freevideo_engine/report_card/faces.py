@@ -4,7 +4,8 @@ The Report Card starts this file with the Python it finds (Eclipse's own when in
 FREEVIDEO_FACE_PYTHON, else C:\\LocalAI\\facecheck), so ComfyUI's process never loads onnxruntime. It reads one JSON
 object on stdin and writes one on stdout; it imports nothing from Eclipse.
 
-stdin:  {"video": path, "refs": {name: [picture paths]}, "step": seconds, "mouth": optional [first, last] frame}
+stdin:  {"video": path, "refs": {name: [picture paths]}, "step": seconds, "mouth": optional [first, last] frame,
+         "model": optional model pack name (buffalo_l), "root": optional folder holding models/<name>/ for it}
 stdout: {"fps", "frames", "width", "height", "refs": {name: pictures used}, "samples": [{"t", "faces": [...]}]}
 Each face: {"name" (closest card, or null without cards), "score" (cosine, buffalo_l), "box": [x0, y0, x1, y1]}.
 """
@@ -31,7 +32,10 @@ def main():
     from insightface.app import FaceAnalysis
 
     job = json.load(sys.stdin)
-    app = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'], allowed_modules=['detection', 'recognition'])
+    pack = dict(name=job.get('model') or 'buffalo_l', providers=['CPUExecutionProvider'])
+    if job.get('root'):
+        pack['root'] = job['root']      # a pack Eclipse fetched itself (auraface) sits under <root>/models/<name>/
+    app = FaceAnalysis(allowed_modules=['detection', 'recognition'], **pack)
     app.prepare(ctx_id=-1, det_size=(640, 640))
 
     refs, used = {}, {}
@@ -67,7 +71,7 @@ def main():
         samples.append(dict(t=round(index / fps, 3), faces=row))
     mouth = []
     if job.get('mouth'):   # [first, last] frame: lip opening of the biggest face on every frame, for the lip-sync check
-        lips = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'], allowed_modules=['detection', 'landmark_2d_106'])
+        lips = FaceAnalysis(allowed_modules=['detection', 'landmark_2d_106'], **pack)
         lips.prepare(ctx_id=-1, det_size=(640, 640))
         first, last = job['mouth']
         capture.set(cv2.CAP_PROP_POS_FRAMES, first)

@@ -16,7 +16,7 @@ class Probe(unittest.TestCase):
 
     def test_the_real_tests_answer_in_any_python(self):
         # Without the packages each test says so instead of failing.
-        for test in (checkers.FACE_TEST, checkers.SPEECH_TEST):
+        for test in (checkers.face_test(), checkers.SPEECH_TEST):
             ok, why = checkers.probe(sys.executable, test)
             self.assertTrue(ok or why)
 

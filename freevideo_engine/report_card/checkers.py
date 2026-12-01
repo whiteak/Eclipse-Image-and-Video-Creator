@@ -19,10 +19,10 @@ import json, os, sys
 try:
     import cv2, insightface, onnxruntime
 except Exception as error:
-    print(json.dumps(dict(ok=False, why='a package is missing (%s)' % error))); sys.exit(0)
-folder = os.path.join(os.path.expanduser('~'), '.insightface', 'models', 'buffalo_l')
+    print(json.dumps(dict(ok=False, why='a package is missing (%%s)' %% error))); sys.exit(0)
+folder = %(folder)r or os.path.join(os.path.expanduser('~'), '.insightface', 'models', 'buffalo_l')
 found = os.path.isdir(folder) and any(name.endswith('.onnx') for name in os.listdir(folder))
-print(json.dumps(dict(ok=bool(found), why='' if found else 'the face model (buffalo_l) is not on this computer yet')))
+print(json.dumps(dict(ok=bool(found), why='' if found else 'the face model (%(model)s) is not on this computer yet')))
 '''
 
 SPEECH_TEST = '''
@@ -47,10 +47,12 @@ _kept, _lock = {}, threading.Lock()
 
 # Set up (one click in Settings): each checker gets a Python environment of its own under the user's home folder, with a
 # fixed list of packages and its model. Nothing in a request chooses a folder, a package or a program.
-PACKAGES = dict(faces=('insightface', 'onnxruntime', 'opencv-python-headless', 'numpy'),
+PACKAGES = dict(faces=('insightface', 'onnxruntime', 'opencv-python-headless', 'numpy', 'huggingface_hub'),
                 speech=('faster-whisper', 'numpy'))
+AURAFACE = 'fal/AuraFace-v1'    # Apache 2.0: the face model for commercial use (report_card.face_model)
 MODEL = dict(
     faces="from insightface.app import FaceAnalysis; FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])",
+    auraface="import sys; from huggingface_hub import snapshot_download; snapshot_download(%r, local_dir=sys.argv[1])" % AURAFACE,
     speech="from faster_whisper.utils import download_model; download_model('small.en')")
 SETUP_TIMEOUT = 1800
 _setups = {}
@@ -70,6 +72,14 @@ def own_python(name):
 def setup_state(name):
     with _lock:
         return dict(_setups.get(name) or dict(phase='idle', error=''))
+
+
+def face_test():
+    """FACE_TEST for the face model in use (its packages import and its files are on disk)."""
+    from . import face_model, face_root
+    model = face_model()
+    folder = '' if model == 'buffalo_l' else os.path.join(face_root(model), 'models', model)
+    return FACE_TEST % dict(folder=folder, model=model)
 
 
 def _last_line(text):
@@ -101,7 +111,12 @@ def _setup(name, run=subprocess.run):
     wrong = step('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', *PACKAGES[name]])
     if wrong:
         return 'a package could not be installed (%s)' % wrong
-    wrong = step('model', [str(python), '-c', MODEL[name]])
+    command = [str(python), '-c', MODEL[name]]
+    if name == 'faces':
+        from . import face_model, face_root
+        if face_model() == 'auraface':
+            command = [str(python), '-c', MODEL['auraface'], os.path.join(face_root('auraface'), 'models', 'auraface')]
+    wrong = step('model', command)
     if wrong:
         return 'the model could not be fetched (%s)' % wrong
     return ''
@@ -151,7 +166,7 @@ def status(refresh=False, now=time.monotonic):
     from . import face_python
     from .speech import speech_python
     found = {}
-    for name, python, test in (('faces', face_python(), FACE_TEST), ('speech', speech_python(), SPEECH_TEST)):
+    for name, python, test in (('faces', face_python(), face_test()), ('speech', speech_python(), SPEECH_TEST)):
         with _lock:
             kept = _kept.get(name)
             if refresh or kept is None or kept[0] != python or now() - kept[1] > KEEP_SECONDS:

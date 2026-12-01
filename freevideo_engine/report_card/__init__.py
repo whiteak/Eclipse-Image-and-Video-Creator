@@ -165,15 +165,49 @@ def cast_cards(output_root, input_root, folder, wanted=()):
                     pictures.append(str(path))
         bar = card.get('face_bar')
         chosen.append(dict(id=identity, name=card['name'], pictures=pictures,
-                           bar=float(bar) if isinstance(bar, (int, float)) and 0 < bar < 1 else DEFAULT_BAR))
+                           bar=float(bar) if isinstance(bar, (int, float)) and 0 < bar < 1 and face_model() == 'buffalo_l' else default_bar()))
     return chosen
 
 
-def run_faces(video, cards, step=1., mouth=None):
+FACE_MODELS = ('buffalo_l', 'auraface')
+
+
+def face_model():
+    """Which face model scores the takes. 'buffalo_l' (InsightFace's own pack, the default: published for
+    non-commercial research only) or 'auraface' (fal/AuraFace-v1, Apache 2.0, made for commercial use), chosen with
+    FREEVIDEO_FACE_MODEL. Their scores are on different scales: the pass mark must be set again for AuraFace
+    (face_scale.py compares the two on saved takes) and given with FREEVIDEO_FACE_BAR."""
+    value = (os.environ.get('FREEVIDEO_FACE_MODEL') or '').strip().lower()
+    return value if value in FACE_MODELS else FACE_MODELS[0]
+
+
+def face_root(model):
+    """The folder a face model Eclipse fetched itself sits under (None for InsightFace's own, in ~/.insightface)."""
+    from .checkers import home
+    return None if model == 'buffalo_l' else str(home() / 'face-models')
+
+
+def default_bar():
+    """The pass mark for a card without its own: 0.72 (set on buffalo_l), or FREEVIDEO_FACE_BAR."""
+    try:
+        value = float(os.environ.get('FREEVIDEO_FACE_BAR', ''))
+    except ValueError:
+        return DEFAULT_BAR
+    return value if 0 < value < 1 else DEFAULT_BAR
+
+
+def bar_unset():
+    """True while a face model other than the one the pass mark was set on runs without a pass mark of its own."""
+    return face_model() != 'buffalo_l' and default_bar() == DEFAULT_BAR and not os.environ.get('FREEVIDEO_FACE_BAR')
+
+
+def run_faces(video, cards, step=1., mouth=None, model=None):
     python = face_python()
     if python is None:
         raise Unavailable('No face checker: install insightface in Eclipse\'s Python or set FREEVIDEO_FACE_PYTHON.')
-    job = dict(video=str(video), refs={card['name']: card['pictures'] for card in cards if card['pictures']}, step=step, mouth=mouth)
+    model = model or face_model()
+    job = dict(video=str(video), refs={card['name']: card['pictures'] for card in cards if card['pictures']}, step=step, mouth=mouth,
+               model=model, root=face_root(model))
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     result = subprocess.run([python, '-I', str(Path(__file__).with_name('faces.py'))], input=json.dumps(job),
                             capture_output=True, text=True, timeout=FACE_TIMEOUT, creationflags=flags)
@@ -342,6 +376,8 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
             notes.append('Speech not checked: %s' % error)
     try:
         result = run_faces(video, cards, mouth=span)
+        if bar_unset():
+            notes.append('Faces were scored with %s, whose pass mark is not set yet (FREEVIDEO_FACE_BAR); %.2f is used meanwhile.' % (face_model(), DEFAULT_BAR))
         if span:
             sync, said = speech.sync_flags(speech.lip_lag(result.get('mouth') or [], speech.loudness(audio, fps, *span)), fps)
             flags += sync
