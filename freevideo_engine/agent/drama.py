@@ -361,7 +361,7 @@ def _cap(name):
 PAPER = re.compile(r'\b(note|letter|paper|card|sign|screen|book|poster|message|menu|map)\b', re.I)
 # Words that bring other people into a shot; without them the cast is alone (a bar or a street otherwise fills with strangers).
 CROWD = re.compile(r'\b(crowd|people|guests?|patrons?|customers?|strangers?|passers?-?by|extras?|others|staff|waiters?|waitress|'
-                   r'bartenders?|barman|driver|security|friends?|couples?|audience|dancers?|someone|everyone)\b', re.I)
+                   r'bartenders?|barman|driver|security|friends?|couples?|audience|dancers?|everyone)\b', re.I)   # not "someone": "sees someone off camera" brings nobody in
 
 
 def prompt(play, shot):
