@@ -21,3 +21,15 @@ class CastNamesTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class AloneInFrame(unittest.TestCase):
+    def test_cast_is_alone_unless_the_script_brings_people(self):
+        from freevideo_engine.agent.drama import prompt
+        play = {'characters': {'james': {'name': 'James'}, 'ava': {'name': 'Ava'}}}
+        alone = prompt(play, {'id': 'a', 'seconds': 5, 'action': 'James stands by the bar and smiles.'})
+        self.assertIn('James is the only person in the frame', alone)
+        pair = prompt(play, {'id': 'b', 'seconds': 5, 'action': 'James and Ava stand at the railing.'})
+        self.assertIn('James and Ava are the only people in the frame', pair)
+        busy = prompt(play, {'id': 'c', 'seconds': 5, 'action': 'James walks through a crowd of guests.'})
+        self.assertNotIn('only person', busy)

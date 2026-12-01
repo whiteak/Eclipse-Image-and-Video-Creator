@@ -359,6 +359,9 @@ def _cap(name):
 
 
 PAPER = re.compile(r'\b(note|letter|paper|card|sign|screen|book|poster|message|menu|map)\b', re.I)
+# Words that bring other people into a shot; without them the cast is alone (a bar or a street otherwise fills with strangers).
+CROWD = re.compile(r'\b(crowd|people|guests?|patrons?|customers?|strangers?|passers?-?by|extras?|others|staff|waiters?|waitress|'
+                   r'bartenders?|barman|driver|security|friends?|couples?|audience|dancers?|someone|everyone)\b', re.I)
 
 
 def prompt(play, shot):
@@ -450,6 +453,13 @@ def prompt(play, shot):
         if PAPER.search(scene) and not SHOWN_TEXT.search(scene):
             # A model writes the spoken line on any note it is asked to show close; a blank or unreadable face avoids it.
             body += ' Any note, paper or sign in frame has a blank face with only faint folds, seen from the side or out of focus.'
+    scene_words = ' '.join(shot.get(k) or '' for k in ('framing', 'action', 'camera'))
+    scene_words += ' ' + ' '.join(c.get(k) or '' for c in (cuts or []) for k in ('framing', 'action', 'camera'))
+    if people and not CROWD.search(scene_words):
+        names = [characters[key].get('name') or key for key in people]
+        who = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
+        body += (' %s is the only person in the frame; the space around them is empty.' % who if len(names) == 1 else
+                 ' %s are the only people in the frame; the space around them is empty.' % who)
     sound = shot.get('sound') or 'Natural ambience of the scene.'
     # Only a shot's own music is written; a score for the whole film is imported and laid on the sound track.
     music = shot.get('music') or 'N/A'
