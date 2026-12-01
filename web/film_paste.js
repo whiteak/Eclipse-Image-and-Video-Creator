@@ -165,7 +165,7 @@ export async function openFilmPaste(t = (en) => en) {
         try { await navigator.clipboard.writeText(text); copy.textContent = t('Copied. Paste it into the chatbot', '已复制，粘贴到聊天机器人'); }
         catch { pasted.value = text; pasted.select(); copy.textContent = t('Copy the text below (Ctrl+C)', '复制下面的文字（Ctrl+C）'); }
     };
-    const pasted = el('textarea'); pasted.rows = 10; pasted.style.width = '100%';
+    const pasted = el('textarea'); pasted.rows = 10; pasted.style.width = '100%'; pasted.style.marginTop = '10px';
     pasted.placeholder = t("Paste the chatbot's reply here", '把聊天机器人的回复粘贴到这里');
     const result = el('div'), say = el('p', null, 'fv-rc-note');
     const finish = finishPicker(t);
@@ -249,6 +249,8 @@ export async function openFilmPaste(t = (en) => en) {
     dialog.addEventListener('close', () => dialog.remove());
     const actions = el('div', null, 'fv-rc-actions'); actions.append(check, board, make, close);
     copy.className = 'fv-rc-primary';
+    // One gold button at a time: Copy leads until a reply is pasted, then the way on (Storyboard first) does.
+    pasted.addEventListener('input', () => copy.classList.toggle('fv-rc-primary', !pasted.value.trim()));
     pasted.addEventListener('input', () => reach(pasted.value.trim() ? 1 : 0, pasted.value.trim() ? 1 : 0), {passive: true});
     dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), stepBar, steps, copy, pasted, finish.row, say, result, actions);
     document.body.append(dialog); dialog.showModal();

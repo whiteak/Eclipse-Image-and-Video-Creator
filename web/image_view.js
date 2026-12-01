@@ -446,7 +446,9 @@ export function openImageView(node, {studio = null, client: given = null, poll =
     for (const key of cn ? ['fox', 'window', 'perfume', 'fjord'] : ['jazz', 'window', 'perfume', 'fjord']) {
         const b = el('button'), i = el('img'); b.type = 'button'; i.alt = ''; i.draggable = false; i.src = new URL(`./assets/tour/sample-${key}.webp`, import.meta.url).href;
         if (key === 'jazz') i.style.objectPosition = '50% 0';
-        tip(b, t('Try this prompt', '试试这条提示词'), SAMPLE_PROMPTS[key].slice(0, 48) + '…'); b.append(i);
+        tip(b, t('Try this prompt', '试试这条提示词'), SAMPLE_PROMPTS[key].slice(0, 48) + '…');
+        // Said on the picture too, so it reads as a starting point and not a finished work.
+        const tryIt = el('span', 'fv-iv-try'); tryIt.textContent = t('Try this prompt', '试试这条提示词'); b.append(i, tryIt);
         b.onclick = () => { prompt.value = SAMPLE_PROMPTS[key]; prompt.dispatchEvent(new Event('input', {bubbles: true})); promptGroup.open(true); prompt.focus(); };
         grid.append(b);
     }
