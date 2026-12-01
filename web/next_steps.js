@@ -14,10 +14,8 @@ const css = `
 .fv-next button:hover:not(:disabled){border-color:var(--fv-accent-line,#8a6a2a);color:var(--fv-fg,#f4f1ea)}
 .fv-next button:disabled{opacity:.55;cursor:default}
 .fv-next button svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
-.fv-next .fv-next-actions{flex-basis:100%;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 8px}
+.fv-next .fv-next-actions{flex-basis:100%;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 16px}
 .fv-next .fv-next-group{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:6px}
-.fv-next .fv-next-group+.fv-next-group{padding-left:8px;border-left:1px solid var(--fv-line,#3a3a44)}
-.fv-next .fv-next-group:last-child{border-left:0;padding-left:0}
 .fv-next button.fv-next-finish{border-color:var(--fv-accent-line,#8a6a2a);color:var(--fv-accent-ink,#f2b544);font-weight:600}
 .fv-next .fv-next-verdict[data-state=pass]{border-color:#3d7a52;color:#8fe0a9}
 .fv-next .fv-next-verdict[data-state=look]{border-color:#8a6a2a;color:#f0c76a}

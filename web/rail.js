@@ -16,6 +16,7 @@ const ICONS = {
     picture: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M3.8 15.5l4.2-4 3.4 3 2.6-2.3 6.2 5.3"/><circle cx="15.5" cy="9" r="1.5"/>',
     film: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 4.5v15M16.5 4.5v15M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4"/>',
     cast: '<circle cx="9" cy="9" r="3.5"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="8" r="2.5"/><path d="M16 13.2c2.4.2 4.2 1.8 5 4.3"/>',
+    library: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     edit: '<path d="M4 7h16M4 12h10M4 17h13"/><circle cx="18" cy="12" r="2"/>',
     autopilot: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
@@ -42,6 +43,7 @@ export function railItems(t, can = {}) {
         can.video !== false && {id: 'film', name: t('Films', '影片')},
         {id: 'cast', name: t('Cast', '角色')},
         {id: 'edit', name: t('Edit', '剪辑'), view: 'editor'},
+        {id: 'library', name: t('Creations', '作品')},
         can.autopilot && {id: 'autopilot', name: t('Autopilot', '全自动'), view: 'autopilot'},
         {gap: true},
         {id: 'settings', name: t('Settings', '设置')},
@@ -225,6 +227,14 @@ function makeRail({api, t, can = {}, actions = {}}) {
         room.querySelector('.st-close')?.click();
         for (const end = Date.now() + 1500; room.open && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 40));
     }
+    // The library room (Creations or Cast) closes when another place is picked, as its own Back would close it.
+    async function leaveLibrary() {
+        const room = document.querySelector('dialog.fv-library[open]:not([data-closing])');
+        const back = room?.querySelector('.fv-library-back');
+        if (!back) return;
+        back.click();
+        for (const end = Date.now() + 1500; room.open && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 40));
+    }
     function sync() {
         if (disposed) return;
         const below = host(), room = below && settingsRoom();
@@ -240,7 +250,8 @@ function makeRail({api, t, can = {}, actions = {}}) {
         const view = shell()?.view?.();
         const castOpen = place.querySelector(':scope > dialog.fv-library[open][data-tab="cast"]') || document.querySelector('dialog.fv-library[open][data-tab="cast"]');
         const filmOpen = document.querySelector('dialog.fv-film[open]');
-        current = room ? 'settings' : homeOpen ? 'home' : filmOpen ? 'film' : castOpen ? 'cast' : VIEW_ITEM[view] || null;
+        const libraryOpen = document.querySelector('dialog.fv-library[open]:not([data-closing]):not([data-tab="cast"])');
+        current = room ? 'settings' : homeOpen ? 'home' : filmOpen ? 'film' : castOpen ? 'cast' : libraryOpen ? 'library' : VIEW_ITEM[view] || null;
         for (const [id, b] of buttons) { if (id === current) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
     }
     function showHome(show = true) {
@@ -281,12 +292,19 @@ function makeRail({api, t, can = {}, actions = {}}) {
             try { return (await import('./library.js')).openLibrary(t, {tab: 'cast', back: t('Back', '返回')}); }
             catch (error) { console.warn('Eclipse cast:', error); }
         }
+        // Creations: the library room on its works shelf.
+        if (id === 'library') {
+            try { return (await import('./library.js')).openLibrary(t, {tab: 'works'}); }
+            catch (error) { console.warn('Eclipse creations:', error); }
+        }
         if (['video', 'film', 'cast', 'tour'].includes(id)) await go('studio');
         await actions[id]?.();
     }
     async function pick(item) {
         if (item.id === 'settings' && settingsRoom()) return;
         await leaveSettings();
+        if (item.id !== 'library' && item.id !== 'cast') await leaveLibrary();
+        if (item.id === 'library' && current === 'library') return;
         if (item.id === 'home') return showHome(!homeOpen || current !== 'home');
         showHome(false);
         if (item.view) {
