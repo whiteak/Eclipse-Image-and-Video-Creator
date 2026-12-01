@@ -337,6 +337,12 @@ dialog.fv-studio.fv-image:not([open]){display:none!important}
 .fv-iv .fv-iv-samples button{padding:0;border:0;border-radius:var(--fv-r-sm,8px);overflow:hidden;background:rgb(var(--fv-tint));min-height:0;cursor:pointer;outline-offset:3px;box-shadow:var(--iv-pic-sh)}
 .fv-iv .fv-iv-samples img{display:block;width:100%;height:100%;object-fit:cover;transition:transform var(--iv-dur) var(--iv-ease),filter var(--iv-dur) var(--iv-ease);filter:brightness(.92)}
 .fv-iv .fv-iv-samples button:hover img,.fv-iv .fv-iv-samples button:focus-visible img{transform:scale(1.03);filter:none}
+.fv-iv .fv-iv-samples button{position:relative}
+.fv-iv .fv-iv-samples .fv-iv-try{position:absolute;left:10px;bottom:10px;padding:5px 11px;border-radius:999px;background:rgba(10,10,14,.72);color:#f4f1ea;font:600 12px/1.2 var(--fv-font,system-ui,sans-serif);
+  backdrop-filter:blur(6px);opacity:.0;transform:translateY(4px);transition:opacity var(--iv-dur) var(--iv-ease),transform var(--iv-dur) var(--iv-ease);pointer-events:none}
+.fv-iv .fv-iv-samples button:hover .fv-iv-try,.fv-iv .fv-iv-samples button:focus-visible .fv-iv-try{opacity:1;transform:none}
+.fv-iv .fv-iv-samples button:first-child .fv-iv-try{opacity:1;transform:none}
+@media (hover:none){.fv-iv .fv-iv-samples .fv-iv-try{opacity:1;transform:none}}
 /* failure card: in the picture's frame, which is empty anyway */
 .fv-iv .fv-iv-frame[data-state=failed] .fv-iv-pic::after{content:"";position:absolute;inset:0;background:color-mix(in srgb,var(--fv-shell-bg) 50%,transparent)}
 .fv-studio .fv-iv .fv-iv-fail{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;width:min(400px,calc(100cqw - 32px));max-height:calc(100cqh - 80px);overflow:auto;
