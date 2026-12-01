@@ -1125,6 +1125,7 @@ class Productions:
             self._save(draft)
         self._projects(identity)
         self._brand(identity)
+        self._film_report(identity)
         self._inspect_takes(identity)
 
     def _brand(self, identity):
@@ -1164,6 +1165,33 @@ class Productions:
             self._bump(draft)
             self._save(draft)
         self._noted(identity, dict(action='finish', shot=None, reason=words[:400]))
+
+    def _film_report(self, identity):
+        """Save film-report.html beside every joined film, once: each shot's kept take, its scores and what was not
+        checked (film_report.py). A failure leaves the film as it is."""
+        record = self._record(identity)
+        for output in record['state']['outputs']:
+            join = output['job']
+            if join in (record.get('reports') or {}) or not output.get('library_id'):
+                continue
+            try:
+                from . import film_report
+                view = self._view(record)
+                folder = Path(self.jobs.port.library_video(output['library_id'])).parent
+                path = folder / 'film-report.html'
+                path.write_text(film_report.page(record['state'].get('title') or record['state'].get('id'), view['shots']),
+                                encoding='utf-8')
+                saved = dict(done=True, path=str(path))
+            except Exception as error:  # noqa: BLE001 - the film is finished either way
+                logging.getLogger(__name__).warning('A film report was not saved (%s)', type(error).__name__)
+                saved = dict(done=True, path=None)
+            draft = deepcopy(self._record(identity))
+            draft.setdefault('reports', {})[join] = saved
+            self._bump(draft)
+            self._save(draft)
+            record = self._record(identity)
+            if saved['path']:
+                self._noted(identity, dict(action='finish', shot=None, reason=('Film report saved: %s' % saved['path'])[:400]))
 
     def _projects(self, identity):
         """Open every finished film as an editing project too, cut at its shots; the MP4 stays as it was.
