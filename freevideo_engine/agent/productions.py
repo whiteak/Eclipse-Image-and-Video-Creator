@@ -1290,6 +1290,14 @@ class Productions:
                     trim_film_take(self.jobs.port.output_root, self.jobs.port.input_root, library)
                 except Exception as error:  # noqa: BLE001 - an untrimmed take is still a take
                     logging.getLogger(__name__).warning('A film take was not trimmed (%s)', type(error).__name__)
+                if not lines:
+                    try:
+                        # A shot with no lines that came out talking has the voice taken out of its sound (the models
+                        # talk whatever the prompt says); the check below then hears whether any talking is left.
+                        from ..report_card import hush_film_take
+                        hush_film_take(self.jobs.port.output_root, self.jobs.port.input_root, library)
+                    except Exception as error:  # noqa: BLE001 - the take is judged as it is
+                        logging.getLogger(__name__).warning('A film take kept its talking (%s)', type(error).__name__)
                 result = take_qa.check(self.jobs.port.library_video(library), seconds=seconds,
                                        lines=lines, transcribe=self.transcribe, planned=planned, first=first, last=last)
                 try:

@@ -649,36 +649,31 @@ def trim_audio(path, out, start, end):
     return len(samples) / rate
 
 
-def shift_audio(path, out, seconds):
-    """A copy of a video with its sound moved `seconds` later (negative: earlier), for lining a voice up with the lips.
-    The picture is copied untouched; the sound keeps its length, with silence filling the gap and sound moved past either
-    end dropped. Returns the number of samples moved."""
+def _resound(path, out, change):
+    """A copy of a video with its sound passed through `change(sound, rate)` (float32, 2 x samples; the same shape
+    comes back). The picture is copied untouched and the file's metadata rides along. Returns what change returned
+    beside the sound: change gives (sound, extra)."""
     import av
     import numpy as np
     from ..comfy_metadata import _copy_stream
     from ..file_ops import publish
     path, out = _file(path), Path(out)
-    if not isinstance(seconds, (int, float, Fraction)) or isinstance(seconds, bool) or not abs(seconds) <= 2:
-        raise ValueError('seconds must be a number from -2 to 2')
     chunks = []
     with _reading(path) as container:
         audio = next(iter(container.streams.audio), None)
         if audio is None:
-            raise ValueError('%s has no sound to move' % path.name)
+            raise ValueError('%s has no sound to change' % path.name)
         rate = audio.codec_context.sample_rate or 48000
         resampler = av.AudioResampler(format='fltp', layout='stereo', rate=rate)
         for frame in container.decode(audio):
             chunks += [converted.to_ndarray() for converted in resampler.resample(frame)]
         chunks += [converted.to_ndarray() for converted in resampler.resample(None)]
     sound = np.concatenate(chunks, axis=1).astype(np.float32) if chunks else np.zeros((2, 0), np.float32)
-    count, moved = sound.shape[1], round(float(seconds) * rate)
-    shifted = np.zeros_like(sound)
-    if moved >= 0:
-        shifted[:, moved:] = sound[:, :max(0, count - moved)]
-    else:
-        shifted[:, :max(0, count + moved)] = sound[:, -moved:]
+    count = sound.shape[1]
+    changed, extra = change(sound, rate)
+    changed = np.asarray(changed, np.float32)
     out.parent.mkdir(parents=True, exist_ok=True)
-    temporary = out.with_name('.shift-%s.mp4' % uuid.uuid4().hex)
+    temporary = out.with_name('.sound-%s.mp4' % uuid.uuid4().hex)
     try:
         with _reading(path) as reader, av.open(str(temporary), 'w', format='mp4',
                                                options={'movflags': 'use_metadata_tags+faststart'}) as writer:
@@ -687,6 +682,7 @@ def shift_audio(path, out, seconds):
             source = _video_stream(reader)
             video = _copy_stream(writer, source)
             voice = writer.add_stream('aac', rate=rate, layout='stereo')
+            voice.bit_rate = AUDIO_BIT_RATE
             for packet in reader.demux(source):
                 if packet.dts is None:
                     continue
@@ -694,14 +690,103 @@ def shift_audio(path, out, seconds):
                 writer.mux(packet)
             step = 1024
             for begin in range(0, count, step):
-                frame = av.AudioFrame.from_ndarray(np.ascontiguousarray(shifted[:, begin:begin + step]), format='fltp', layout='stereo')
+                frame = av.AudioFrame.from_ndarray(np.ascontiguousarray(changed[:, begin:begin + step]), format='fltp', layout='stereo')
                 frame.sample_rate, frame.pts, frame.time_base = rate, begin, Fraction(1, rate)
                 writer.mux(voice.encode(frame))
             writer.mux(voice.encode(None))
         publish(temporary, out)
     finally:
         temporary.unlink(missing_ok=True)
-    return moved
+    return extra
+
+
+def shift_audio(path, out, seconds):
+    """A copy of a video with its sound moved `seconds` later (negative: earlier), for lining a voice up with the lips.
+    The picture is copied untouched; the sound keeps its length, with silence filling the gap and sound moved past either
+    end dropped. Returns the number of samples moved."""
+    import numpy as np
+    if not isinstance(seconds, (int, float, Fraction)) or isinstance(seconds, bool) or not abs(seconds) <= 2:
+        raise ValueError('seconds must be a number from -2 to 2')
+
+    def change(sound, rate):
+        count, moved = sound.shape[1], round(float(seconds) * rate)
+        shifted = np.zeros_like(sound)
+        if moved >= 0:
+            shifted[:, moved:] = sound[:, :max(0, count - moved)]
+        else:
+            shifted[:, :max(0, count + moved)] = sound[:, -moved:]
+        return shifted, moved
+    return _resound(path, out, change)
+
+
+HUSH_PAD = .12     # seconds of sound taken out on each side of a heard word (a breath, a word's tail)
+HUSH_FADE = .03    # seconds of crossfade between the take's sound and the fill
+HUSH_TONE = .25    # the shortest stretch of the take's own background that can stand in for a voice
+
+
+def hush_spans(spans, seconds, pad=HUSH_PAD):
+    """Heard words' (start, end) times widened by `pad`, clipped to the take and merged where they touch."""
+    wide = sorted((max(0., float(a) - pad), min(float(seconds), float(b) + pad)) for a, b in spans if b > a)
+    merged = []
+    for a, b in wide:
+        if merged and a <= merged[-1][1] + 2 * HUSH_FADE:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        elif b > a:
+            merged.append((a, b))
+    return merged
+
+
+def hush(sound, rate, spans):
+    """`sound` (2 x samples) with the stretches in `spans` (seconds, from hush_spans) replaced by the take's own
+    background: the quietest steady stretch outside every span, laid end to end and crossfaded in. A take with no such
+    stretch (someone talks from start to finish) goes silent there. Returns (sound, 'tone' or 'silence')."""
+    import numpy as np
+    out = np.array(sound, np.float32, copy=True)
+    count = out.shape[1]
+    marks = [(max(0, round(a * rate)), min(count, round(b * rate))) for a, b in spans]
+    marks = [(a, b) for a, b in marks if b > a]
+    if not marks:
+        return out, 'tone'
+    spoken = np.zeros(count, bool)
+    for a, b in marks:
+        spoken[a:b] = True
+    size, hop, tone = round(HUSH_TONE * rate), max(1, round(.05 * rate)), None
+    if count >= size:
+        power = np.concatenate([[0.], np.cumsum(np.mean(np.square(out.astype(np.float64)), axis=0))])
+        busy = np.concatenate([[0], np.cumsum(spoken)])
+        starts = np.arange(0, count - size + 1, hop)
+        free = (busy[starts + size] - busy[starts]) == 0
+        level = (power[starts + size] - power[starts]) / size
+        free &= level > 1e-9      # digital silence is no background
+        if free.any():
+            at = starts[free][np.argmin(level[free])]
+            tone = out[:, at:at + size].copy()
+    fade = max(1, round(HUSH_FADE * rate))
+    for a, b in marks:
+        length = b - a
+        if tone is None:
+            fill = np.zeros((out.shape[0], length), np.float32)
+        else:
+            from .sound import tile
+            fill = tile(tone, length, rate).astype(np.float32)
+        edge = min(fade, length // 2)
+        if edge:
+            rise = np.sin(np.linspace(0, np.pi / 2, edge, dtype=np.float32))
+            fall = rise[::-1]
+            if a:                     # the take's sound fades out as the fill comes in
+                fill[:, :edge] = fill[:, :edge] * rise + out[:, a:a + edge] * fall
+            if b < count:
+                fill[:, -edge:] = fill[:, -edge:] * fall + out[:, b - edge:b] * rise
+        out[:, a:b] = fill
+    return out, 'tone' if tone is not None else 'silence'
+
+
+def hush_voice(path, out, spans):
+    """A copy of a video with the heard words in `spans` (seconds) taken out of its sound (hush); the picture is copied
+    untouched. Returns 'tone' or 'silence', what stands in their place."""
+    def change(sound, rate):
+        return hush(sound, rate, hush_spans(spans, sound.shape[1] / rate))
+    return _resound(path, out, change)
 
 
 def sharpness(frame):

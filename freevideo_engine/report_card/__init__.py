@@ -320,9 +320,11 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
         # A shot with no lines can still come out talking (made-up words, even another language): that is a problem.
         try:
             from ..subtitle_ears import decode_mono
-            heard = [w['text'].strip() for w in speech.heard_words(decode_mono(video)) if w['text'].strip(' .,!?;:"')]
+            spoken = [w for w in speech.heard_words(decode_mono(video)) if w['text'].strip(' .,!?;:"')]
+            heard = [w['text'].strip() for w in spoken]
             if len(heard) >= UNSCRIPTED_WORDS:
-                flags.append(dict(check='speech', t=0, text='Someone talks in a shot with no lines: "%s".' % ' '.join(heard)[:120]))
+                flags.append(dict(check='speech', t=0, text='Someone talks in a shot with no lines: "%s".' % ' '.join(heard)[:120],
+                                  spans=[[w['start'], w['end']] for w in spoken if 'start' in w and 'end' in w]))
         except Exception as error:   # no checker, no sound, a decode error: the other checks go on
             notes.append('Speech not checked: %s' % error)
     if lines:
@@ -638,7 +640,7 @@ def take_qa_part(report):
     for flag in (report.get('exposure') or {}).get('flags') or []:
         notes.append(flag['text'].rstrip('.'))
     # A check that could not run is said, so a film never looks checked when it was not (see unchecked()).
-    notes += [str(note).rstrip('.') for note in report.get('notes') or () if str(note).startswith(NOT_CHECKED)]
+    notes += [str(note).rstrip('.') for note in report.get('notes') or () if str(note).startswith(NOT_CHECKED + ('Made-up talking',))]
     return problems, notes
 
 
@@ -736,6 +738,37 @@ def trim_film_take(output_root, input_root, identity):
     if not any(f.get('check') == 'pop' for f in report.get('flags') or ()):
         return False
     return trim_opening(output_root, input_root, identity).get('trimmed_frames', 0) > report.get('trimmed_frames', 0)
+
+
+def hush_film_take(output_root, input_root, identity):
+    """Made-up talking taken out of a film take that has no lines, before the take is judged: video models talk even
+    when the prompt asks for no speech, so a new take rarely cures it. The heard words are replaced by the take's own
+    background (media.hush), the original stays as video.voiced.mp4, and the take is checked again, so talking that is
+    still heard afterwards still counts against it. Done once per take; True when the sound was changed."""
+    with _trim_guard:
+        lock = _trim_locks.setdefault(identity, __import__('threading').Lock())
+    with lock:
+        from ..agent.media import hush_voice
+        folder = take_folder(output_root, identity)
+        video, original = folder / 'video.mp4', folder / 'video.voiced.mp4'
+        if original.exists():
+            return False
+        report = saved(output_root, identity) or build(output_root, input_root, identity)
+        spans = next((f.get('spans') for f in report.get('flags') or () if f.get('check') == 'speech' and f.get('spans')), None)
+        if not spans:
+            return False
+        cleaned = folder / 'video.hushed.mp4'
+        cleaned.unlink(missing_ok=True)
+        fill = hush_voice(video, cleaned, spans)
+        video.replace(original)
+        cleaned.replace(video)
+        kept = {key: report[key] for key in ('trimmed_frames', 'voice_shift_ms') if key in report}
+        report = build(output_root, input_root, identity)
+        report.update(kept, voice_removed=fill)
+        report.setdefault('notes', []).append('Made-up talking was taken out of this shot\'s sound (%s in its place).'
+                                              % ('the shot\'s own background' if fill == 'tone' else 'silence'))
+        (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
+        return True
 
 
 def line_up_voice(output_root, input_root, identity):
