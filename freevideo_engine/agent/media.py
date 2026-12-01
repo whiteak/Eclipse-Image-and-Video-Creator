@@ -13,6 +13,9 @@ MAX_SAMPLES = 64
 MAX_CLIPS = 100
 # As the sharing export: browsers play it, and quality survives one more encode.
 VIDEO_OPTIONS = {'crf': '18', 'preset': 'fast'}
+# A step in between (a take trimmed before it is joined): saved finer, since the join, the brand finish and the export
+# each encode it again and every pass at the sharing quality takes a little more detail and grain away.
+MASTER_OPTIONS = {'crf': '14', 'preset': 'medium'}
 AUDIO_BIT_RATE = 192_000   # stereo AAC; 128k dulled voices over music after a second encode
 AUDIO_CHUNK = 1024
 EPSILON = Fraction(1, 10_000)  # Seconds given as floats may land a hair before a frame time.
@@ -231,11 +234,12 @@ def _clip_levels(plans, starts, joins, overlaps, rate):
 
 
 def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions=None, look='none', letterbox=False,
-             width=None, height=None, audio=True, progress=None, cancelled=None, smooth_sound=True):
+             width=None, height=None, audio=True, progress=None, cancelled=None, smooth_sound=True, master=False):
     """Join trimmed clips into one 24 fps H.264/AAC MP4.
 
     `smooth_sound` brings the clips' sound to one level (sound_gains) and fades a few hundredths of a second on each
     side of every hard cut, so separately made shots do not jump in volume or click where they meet.
+    `master` saves at MASTER_OPTIONS, for a file that will be encoded again.
 
     `transition` is how every clip hands over to the next (film_look.TRANSITIONS: a cut, a crossfade, or a styled
     move), unless `transitions` lists one kind per join. `look` grades every frame (film_look.LOOKS) and
@@ -313,7 +317,7 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
         with av.open(str(temporary), 'w', format='mp4', options={'movflags': 'faststart'}) as writer:
             stream = video_threads.pin(writer.add_stream('libx264', rate=FPS))
             stream.width, stream.height, stream.pix_fmt = width, height, 'yuv420p'
-            stream.options = dict(VIDEO_OPTIONS)
+            stream.options = dict(MASTER_OPTIONS if master else VIDEO_OPTIONS)
             sound = _Audio(writer, rate) if rate else None
             if progress:
                 progress(dict(done=0, total=total))

@@ -58,6 +58,7 @@ class Screenplay(ValueError):
 
 
 CAPTIONED = 3  # the score of a take with unwanted captions
+BRAND = re.compile(r'[\w][\w .-]{0,79}')  # screenplay.brand: a brand preset's folder name
 CARD = re.compile(r'c[0-9a-f]{12}')  # characters.<key>.card names a cast library card
 # How a shot carries its cast cards. Change these after the reference tests; nothing else needs to.
 # Each person is two pictures: one sheet of every view (made by the cast library when the card has none), then
@@ -119,6 +120,9 @@ def check(play, single_seconds=BLOCK_SECONDS):
         problem('/look', 'must be one of: %s' % ', '.join(LOOKS))
     if 'letterbox' in play and type(play['letterbox']) is not bool:
         problem('/letterbox', 'must be true or false')
+    # The brand preset whose end card, look and sound finish the joined film (finish.py); a folder name, never a path.
+    if 'brand' in play and (not isinstance(play['brand'], str) or not BRAND.fullmatch(play['brand'])):
+        problem('/brand', 'must be the name of a brand preset')
     if 'transition_seconds' in play and (type(play['transition_seconds']) not in (int, float)
                                          or not 1 / 24 <= play['transition_seconds'] <= 3):
         problem('/transition_seconds', 'must be between 1/24 and 3 seconds')

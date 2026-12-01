@@ -115,6 +115,7 @@ export function applyFinish(play, finish) {
     if (finish.transition) play.transition = finish.transition;
     if (finish.look && finish.look !== 'none') play.look = finish.look; else delete play.look;
     if (finish.letterbox) play.letterbox = true; else delete play.letterbox;
+    if (finish.brand) play.brand = finish.brand; else if (finish.brand === '') delete play.brand;   // undefined: the script's own stands
     return play;
 }
 
@@ -140,7 +141,19 @@ function finishPicker(t) {
     const bars = el('input'); bars.type = 'checkbox'; bars.checked = !!saved.letterbox;
     barsWrap.title = t('Black bars top and bottom for a 2.39:1 cinema frame. Only on wide (16:9) films.', '上下黑边，2.39:1 电影画幅。仅用于横屏影片。');
     barsWrap.append(bars, el('span', t('Wide-screen bars', '电影宽银幕黑边'))); row.append(barsWrap);
-    const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked});
+    // End card: a brand preset (card, logo, look, sound) put on the joined film by itself. Shown once presets exist.
+    const brandWrap = el('label'); brandWrap.style.cssText = 'display:none;gap:6px;align-items:center';
+    const brand = el('select'); const none = el('option', t('None', '无')); none.value = ''; brand.append(none);
+    brandWrap.title = t('Finishes the joined film with this brand: its end card after the last word, its look and its sound level.', '用该品牌完成成片：最后一句话后加片尾卡，并应用其画面风格和音量。');
+    brandWrap.append(el('span', t('End card', '片尾卡')), brand); row.append(brandWrap);
+    api.fetchApi('/freevideo/brands').then(r => r.json()).then(list => {
+        if (!Array.isArray(list) || !list.length) return;
+        for (const b of list) { const o = el('option', b.name); o.value = b.id; brand.append(o); }
+        if (list.some(b => b.id === saved.brand)) brand.value = saved.brand;
+        brandWrap.style.display = 'flex';
+    }).catch(() => { /* No presets: the picker stays hidden. */ });
+    const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked,
+        ...(brandWrap.style.display === 'none' ? {} : {brand: brand.value})});
     row.addEventListener('change', () => { try { localStorage.setItem(FINISH_KEY, JSON.stringify(value())); } catch { /* Not remembered. */ } });
     return {row, value};
 }

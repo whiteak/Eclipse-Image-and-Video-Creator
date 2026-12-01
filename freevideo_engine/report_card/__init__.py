@@ -712,7 +712,7 @@ def _trim_opening(output_root, input_root, identity):
         if not original.exists():
             video.replace(original)
         trimmed = folder / 'video.trimmed.mp4'
-        assemble([dict(path=str(original), start=Fraction(cut, int(report.get('fps') or 24)))], trimmed)
+        assemble([dict(path=str(original), start=Fraction(cut, int(report.get('fps') or 24)))], trimmed, master=True)
         trimmed.replace(video)
         report = build(output_root, input_root, identity)
         report['trimmed_frames'] = cut

@@ -212,6 +212,7 @@ class Productions:
         # transcribe(path) -> heard text; a machine without a speech model gets a note instead of a comparison.
         self.transcribe = take_qa.recognise
         self._inspecting = set()
+        self._branding = set()
         # note(session, event) writes what the built-in director did into the film's conversation.
         self.note = None
         # The built-in director of each film runs on its own thread: {id: (thread, revision it stopped at or None)}.
@@ -477,6 +478,11 @@ class Productions:
             from ..report_card.speech import speech_python
             result['preview']['warnings'] = film_warnings.warnings(play, cards, faces=face_python() is not None,
                                                                    speech=speech_python() is not None)
+            if isinstance(play.get('brand'), str):
+                from ..finish import brands
+                if play['brand'] not in [row['id'] for row in brands(self.jobs.port.input_root)]:
+                    result['preview']['warnings'].append('The end card "%s" is not on this computer, so the film will '
+                                                         'finish without it.' % play['brand'])
         except Exception as error:  # noqa: BLE001 - advice only: the plan stands without it
             logging.getLogger(__name__).warning('Film warnings not made (%s)', type(error).__name__)
         preview = dict(state=state, estimates={})
@@ -1112,7 +1118,46 @@ class Productions:
         if draft != record:
             self._save(draft)
         self._projects(identity)
+        self._brand(identity)
         self._inspect_takes(identity)
+
+    def _brand(self, identity):
+        """Finish every joined film with its screenplay's brand preset (end card, look, sound), off the lock.
+
+        The film asked for it once (screenplay.brand), so nobody has to open the film and finish it by hand. One try
+        per joined film: the MP4 without the card stays either way."""
+        record = self._record(identity)
+        name = record['state']['screenplay'].get('brand')
+        if not isinstance(name, str) or not name:
+            return
+        for output in record['state']['outputs']:
+            join = output['job']
+            if join in (record.get('branded') or {}) or (identity, join) in self._branding or not output.get('library_id'):
+                continue
+            self._branding.add((identity, join))
+            threading.Thread(target=self._brand_run, daemon=True, name='brand-' + identity,
+                             args=(identity, join, output['library_id'], name)).start()
+
+    def _brand_run(self, identity, join, library, name):
+        try:
+            from ..finish import finish_take
+            with self.jobs.cpu:
+                made = finish_take(self.jobs.port.output_root, self.jobs.port.input_root, library, name)
+            saved = dict(done=True, video=made['video'], card_start=made.get('card_start'))
+            words = 'Finished with the %s end card: %s' % (name, made['video'])
+        except Exception as error:  # noqa: BLE001 - the joined film is there either way
+            logging.getLogger(__name__).warning('A film was not finished with its brand (%s)', type(error).__name__)
+            saved = dict(done=True, video=None, error=str(error)[:200] or type(error).__name__)
+            words = 'The %s end card could not be added (%s). The film without it is ready.' % (name, saved['error'])
+        with self.changed:
+            self._branding.discard((identity, join))
+            if identity not in self.records:
+                return
+            draft = deepcopy(self._record(identity))
+            draft.setdefault('branded', {})[join] = saved
+            self._bump(draft)
+            self._save(draft)
+        self._noted(identity, dict(action='finish', shot=None, reason=words[:400]))
 
     def _projects(self, identity):
         """Open every finished film as an editing project too, cut at its shots; the MP4 stays as it was.
