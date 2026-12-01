@@ -87,10 +87,17 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     const carded = present.filter(key => typeof play.characters?.[key]?.card === 'string');
                     // One person with a LoRA Studio recipe in a tall film: the shot starts from their own approved still, with their
                     // LoRA; no picture is drawn. Every Scarlett take at 0.74-0.88 was made this way (the take may cut off the still
-                    // after a few frames, which the Report Card trims). Wide films draw the picture: the stills are tall.
+                    // after a few frames, which the Report Card trims). In a wide film the stills are tall, so the shot starts from
+                    // her LoRA alone: no picture is drawn (a drawn picture sends the shot to the ensemble model, which takes no LoRA).
                     const [aw, ah] = String(play.aspect || '9:16').split(':').map(Number);
-                    const still = kind === 'start' && !ends[i] && people.length === 1 && carded.length === 1 && !(aw > ah)
-                        ? castPhotos[play.characters[carded[0]].card]?.still : null;
+                    const solo = kind === 'start' && !ends[i] && people.length === 1 && carded.length === 1;
+                    const still = solo && !(aw > ah) ? castPhotos[play.characters[carded[0]].card]?.still : null;
+                    if (solo && aw > ah && castPhotos[play.characters[carded[0]].card]?.still) {
+                        frames[i] = {own: true};
+                        say.textContent = t(`Starts from ${play.characters[carded[0]].name || carded[0]}'s own LoRA look, no picture needed.`, `用${play.characters[carded[0]].name || carded[0]}自己的LoRA开始，无需画面。`);
+                        check();
+                        return;
+                    }
                     if (still) {
                         frames[i] = {own: true};
                         img.src = api.apiURL('/view?' + new URLSearchParams({filename: still.split('/').pop(), subfolder: still.split('/').slice(0, -1).join('/'), type: 'input'}));

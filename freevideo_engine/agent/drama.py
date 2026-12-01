@@ -593,13 +593,11 @@ def cast_references(play, shot, cards, *, continues=False):
     # (LoRA, trigger, wardrobe line, opening still). Films never got them before (29 Nov 2026), and that recipe held
     # faces at 0.75-0.88 where the same shots without it drifted to about 0.6. Two or more people use no LoRA (one drags
     # the other's face; the ensemble model holds both).
-    # A wide film is the exception (1 Dec 2026): the recipe's stills are tall and the LoRA framed Scarlett full-body, face
-    # 0.47; the same 16:9 shot on the ensemble model, untagged, came out waist-up at 0.66-0.68. So a wide solo shot is untagged
-    # and marked for the ensemble model (productions.ensemble_shot).
-    width, _, height = str(play.get('aspect') or '9:16').partition(':')
-    wide = width.isdigit() and height.isdigit() and int(width) > int(height)
-    solo = len(chosen) == 1 and not continues and not wide and not first_and_cast
-    result['ensemble'] = first_and_cast or (len(chosen) == 1 and not continues and wide)
+    # Wide films too, since her v6 LoRA was trained on close, waist-up and full pictures in both shapes (2 Dec 2026: 16:9
+    # faces 0.74-0.80 with the LoRA, against 0.60 on the ensemble model). A storyboard first frame still goes to the ensemble
+    # model with the cards, which takes no LoRA.
+    solo = len(chosen) == 1 and not continues and not first_and_cast
+    result['ensemble'] = first_and_cast
     for key, card, images, voice in chosen:
         result['cards'][card['id']] = card['revision']
         result['references'].extend(dict(item, cast=dict(id=card['id'])) if solo else dict(item) for item in images)

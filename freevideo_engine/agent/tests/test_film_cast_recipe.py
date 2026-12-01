@@ -18,13 +18,11 @@ class FilmCastRecipeTest(unittest.TestCase):
         refs = cast_references(PLAY, {'action': 'Scarlett walks in.'}, CARDS)['references']
         self.assertTrue(refs and all(r.get('cast') == {'id': 'c1'} for r in refs))
 
-    def test_one_person_in_a_wide_film_goes_to_the_ensemble_model(self):
+    def test_one_person_names_their_card_in_a_wide_film_too(self):
         from freevideo_engine.agent.productions import ensemble_shot
         resolved = cast_references(dict(PLAY, aspect='16:9'), {'action': 'Scarlett walks in.'}, CARDS)
-        self.assertTrue(resolved['references'] and not any('cast' in r for r in resolved['references']))
-        self.assertTrue(ensemble_shot(resolved, {'continues': False}, {}))
-        tall = cast_references(dict(PLAY, aspect='9:16'), {'action': 'Scarlett walks in.'}, CARDS)
-        self.assertFalse(ensemble_shot(tall, {'continues': False}, {}))
+        self.assertTrue(resolved['references'] and all(r.get('cast') == {'id': 'c1'} for r in resolved['references']))
+        self.assertFalse(ensemble_shot(resolved, {'continues': False}, {}))
 
     def test_one_person_with_a_storyboard_frame_keeps_their_pictures(self):
         from freevideo_engine.agent.productions import ensemble_shot
