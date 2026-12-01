@@ -114,6 +114,6 @@ def sync_flags(lag, fps):
     if abs(frames) < OFF_FRAMES:
         return [], ['Lip sync within %d ms (match %.2f).' % (abs(ms), score)]
     which = 'after' if frames > 0 else 'before'
-    return [dict(check='lip_sync', t=0, frames=frames, ms=ms,
+    return [dict(check='lip_sync', t=0, frames=frames, ms=ms, match=score,
                  text='Lip sync off: the voice comes %d ms %s the lips. Move the voice %d ms %s.'
                       % (abs(ms), which, abs(ms), 'earlier' if frames > 0 else 'later'))], []

@@ -1297,6 +1297,14 @@ class Productions:
                     trim_film_take(self.jobs.port.output_root, self.jobs.port.input_root, library)
                 except Exception as error:  # noqa: BLE001 - an untrimmed take is still a take
                     logging.getLogger(__name__).warning('A film take was not trimmed (%s)', type(error).__name__)
+                if lines:
+                    try:
+                        # Off unless FREEVIDEO_FILM_SYNC_MATCH is set (report_card.film_sync_match): a voice measured
+                        # clearly off the lips is moved onto them, so a good take is not lost to a short delay.
+                        from ..report_card import sync_film_take
+                        sync_film_take(self.jobs.port.output_root, self.jobs.port.input_root, library)
+                    except Exception as error:  # noqa: BLE001 - the take is judged as it is
+                        logging.getLogger(__name__).warning('A film take kept its lip sync (%s)', type(error).__name__)
                 if not lines:
                     try:
                         # A shot with no lines that came out talking has the voice taken out of its sound (the models

@@ -805,6 +805,48 @@ def line_up_voice(output_root, input_root, identity):
         return report
 
 
+FILM_SYNC_LIMIT = 250   # ms: a film take's voice is moved at most this far by itself; further off is a real fault
+
+
+def film_sync_match():
+    """How sure the lip-sync measurement must be (its match, 0-1) before a film take's voice is moved by itself. None
+    (the default) leaves every take as it is: the right value has to come from measured takes first. Set with
+    FREEVIDEO_FILM_SYNC_MATCH, for example 0.4."""
+    import os
+    try:
+        value = float(os.environ.get('FREEVIDEO_FILM_SYNC_MATCH', ''))
+    except ValueError:
+        return None
+    return value if 0 < value <= 1 else None
+
+
+def sync_film_take(output_root, input_root, identity, match=None):
+    """A film take whose voice is clearly off the lips has its sound moved onto them before it is judged
+    (line_up_voice), when the measurement is sure enough (`match`, else film_sync_match) and the offset is small enough
+    to be a delay and not a fault. A move that does not bring the voice closer is undone. True when the sound was moved."""
+    match = film_sync_match() if match is None else match
+    if match is None:
+        return False
+    report = saved(output_root, identity) or build(output_root, input_root, identity)
+    if report.get('voice_shift_ms'):
+        return False        # once per take
+
+    def off(found):
+        return next((f for f in found.get('flags') or () if f.get('check') == 'lip_sync'), None)
+    before = off(report)
+    if before is None or (before.get('match') or 0) < match or not 0 < abs(before.get('ms') or 0) <= FILM_SYNC_LIMIT:
+        return False
+    after = off(line_up_voice(output_root, input_root, identity))
+    if after is not None and abs(after.get('ms') or 0) >= abs(before['ms']):
+        folder = take_folder(output_root, identity)
+        original = folder / 'video.unsynced.mp4'
+        if original.exists():       # no better: the take goes back to how it was made
+            original.replace(folder / 'video.mp4')
+            build(output_root, input_root, identity)
+        return False
+    return True
+
+
 def drifted(video, opening):
     """(why, redo) for a continuing part (plan step 3.2), or None. A jump to another shot or a drift back to the opening
     shot of the whole video is made again (redo True); walking back is only noted, since a script may ask for an exit."""
