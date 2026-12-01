@@ -51,8 +51,9 @@ def warnings(play, cards, *, faces=True, speech=True):
                      % ('One shot' if len(together) == 1 else '%d shots' % len(together),
                         'puts' if len(together) == 1 else 'put', _list(together)))
     if not faces and carded:
-        found.append('The face check is not set up on this computer, so takes are not scored for likeness and the film '
-                     'keeps takes without it.')
+        found.append('The face check is not working on this computer, so takes are not scored for likeness and the film '
+                     'keeps takes without it. Settings, Page check says what is missing.')
     if not speech and speakers:
-        found.append('The speech check is not set up on this computer, so spoken lines and lip sync are not checked.')
+        found.append('The speech check is not working on this computer, so spoken lines and lip sync are not checked. '
+                     'Settings, Page check says what is missing.')
     return found

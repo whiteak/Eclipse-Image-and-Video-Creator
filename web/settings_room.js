@@ -668,6 +668,29 @@ export async function openSetup(options) {
     const healthList = el('div', 'st-sub st-hlist'); healthList.hidden = true;
     health.append(groupHead(t('This page', '本页面')), card(healthRow.element, healthList),
         groupNote(t('If Eclipse does not open completely, a card with the cause and the next step appears on its own.', '如果 Eclipse 没有完整打开，会自动出现一张说明原因和下一步的卡片。')));
+    // Film checks: the face check and the speech check each need a Python of their own; when one cannot run, films
+    // keep takes nobody scored, so it is said here (and at the film's Check) instead of only in the log.
+    const checkAgain = button(t('Check again', '重新检查'));
+    const checkRows = {faces: row({iconName: 'person', title: t('Face check', '人脸检查'), sub: t('Checking…', '正在检查…')}),
+        speech: row({iconName: 'film', title: t('Speech and lip-sync check', '语音与口型检查'), sub: t('Checking…', '正在检查…'), end: [checkAgain]})};
+    const readCheckers = async refresh => {
+        checkAgain.disabled = true;
+        for (const item of Object.values(checkRows)) { item.sub.className = ''; item.sub.textContent = t('Checking…', '正在检查…'); }
+        const found = await api.fetchApi('/freevideo/checkers' + (refresh ? '?refresh=1' : '')).then(r => r.ok ? r.json() : null).catch(() => null);
+        for (const [name, item] of Object.entries(checkRows)) {
+            const state = found?.[name];
+            item.sub.className = state?.ok ? 'is-ok' : 'is-warn';
+            item.sub.textContent = !state ? t('Could not be read. Restart Eclipse and look again.', '无法读取。请重启 Eclipse 后再看。')
+                : state.ok ? t('Working: every film take is checked', '正常：影片的每一条都会检查')
+                : t('Not working: {why}. Film takes are kept without this check. {help}', '无法运行：{why}。影片会在没有这项检查的情况下继续。{help}', {why: state.why, help: state.help})
+                    .replace('{why}', state.why).replace('{help}', state.help);
+        }
+        checkAgain.disabled = false;
+    };
+    checkAgain.onclick = () => readCheckers(true);
+    health.append(groupHead(t('Film checks', '影片检查')), card(checkRows.faces.element, checkRows.speech.element));
+    let checkersRead = false;
+    new IntersectionObserver(entries => { if (!checkersRead && entries.some(e => e.isIntersecting)) { checkersRead = true; readCheckers(false); } }).observe(checkRows.faces.element);
     healthReload.onclick = () => location.reload();
     healthRun.onclick = async () => {
         healthRun.disabled = true; healthRow.sub.className = ''; healthRow.sub.textContent = t('Checking…', '正在检查…');

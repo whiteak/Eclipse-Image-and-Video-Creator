@@ -35,8 +35,8 @@ class FilmWarnings(unittest.TestCase):
         text = ' | '.join(found)
         self.assertIn('The cast card of Ava has no face or front picture', text)
         self.assertIn('One shot puts two or more cast members in one frame (door)', text)
-        self.assertIn('The face check is not set up', text)
-        self.assertIn('The speech check is not set up', text)
+        self.assertIn('The face check is not working', text)
+        self.assertIn('The speech check is not working', text)
 
 
 if __name__ == '__main__':

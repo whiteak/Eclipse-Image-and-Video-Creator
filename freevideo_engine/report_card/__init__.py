@@ -475,6 +475,15 @@ def register():
             return web.json_response(dict(error=str(error)), status=409)
         return web.json_response(report, headers={'Cache-Control': 'no-store'})
 
+    @server.routes.get('/freevideo/checkers')
+    async def checkers(request):
+        """Whether the face check and the speech check can run here, and what is missing (checkers.py)."""
+        from .checkers import status
+        found = await asyncio.to_thread(status, request.query.get('refresh') == '1')
+        # The page shows whether each works and why not; where its Python sits stays on this computer.
+        return web.json_response({name: {k: v for k, v in row.items() if k != 'python'} for name, row in found.items()},
+                                 headers={'Cache-Control': 'no-store'})
+
     @server.routes.post('/freevideo/report-card/rank')
     async def ranked(request):
         """Best take first among several saved takes (plan step 1.2: best-take picker)."""

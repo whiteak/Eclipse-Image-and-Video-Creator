@@ -474,10 +474,9 @@ class Productions:
         _domain(production._invalid, problems)
         try:   # what the finished film would show, said before anything is shot (film_warnings.py)
             from . import film_warnings
-            from ..report_card import face_python
-            from ..report_card.speech import speech_python
-            result['preview']['warnings'] = film_warnings.warnings(play, cards, faces=face_python() is not None,
-                                                                   speech=speech_python() is not None)
+            from ..report_card.checkers import ready
+            faces, speech = ready()   # really started once, not only found: a broken one fails on every take
+            result['preview']['warnings'] = film_warnings.warnings(play, cards, faces=faces, speech=speech)
             if isinstance(play.get('brand'), str):
                 from ..finish import brands
                 if play['brand'] not in [row['id'] for row in brands(self.jobs.port.input_root)]:
