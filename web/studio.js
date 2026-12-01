@@ -88,7 +88,7 @@ import { isChinese, translator } from './i18n.js';
 import { attachPromptCheck } from './prompt_check.js';
 import { nextSteps } from './next_steps.js';
 import { readablePrompt } from './prompt_text.js';
-import { recipeRow, selectFirstBlank } from './recipes.js';
+import { recipeRow, recipeCards, selectFirstBlank } from './recipes.js';
 
 const cn = isChinese();
 const t = translator(cn);
@@ -1066,7 +1066,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
     attachPromptCheck(prompt, promptEditor, t);   // plan 6.5: what the model often gets wrong, under the prompt
     promptEditor.append(ensembleHint);
     // Recipes under an empty prompt: a starting prompt with [parts to replace] and the right shape, length and quality.
-    const recipes = recipeRow(t, async recipe => {
+    const pickRecipe = async recipe => {
         if (recipe.film) {
             const {openFilmPaste} = await import('./film_paste.js');
             openFilmPaste(t);
@@ -1079,8 +1079,22 @@ export function openStudio(node, {extendFrom = null} = {}) {
         }
         const result = await tryTourExample(recipe.example);
         if (result?.ok) { syncRecipes(); selectFirstBlank(prompt); }
-    });
-    const syncRecipes = () => { recipes.hidden = Boolean(prompt.value.trim()) && !untouched(); };
+    };
+    const recipes = recipeRow(t, pickRecipe);
+    // Before the first video the same starting points fill the empty stage as cards (recipeCards), and the row in the
+    // prompt box stands back; once a video is on the stage, the row comes back under an empty prompt.
+    let starts = null;
+    const syncRecipes = () => {
+        const fresh = !prompt.value.trim() || untouched();
+        const onStage = Boolean(starts) && fresh && stage?.dataset.empty === 'true';
+        if (starts) {
+            starts.hidden = !onStage;
+            // The empty frame's line says what comes next: describe a scene, or (with words in) press Generate.
+            stage.style.setProperty('--fvs-empty-hint', JSON.stringify(prompt.value.trim()
+                ? t('Ready when you are: press Generate video', '准备好了：点“生成视频”') : t('Describe a scene to start', '写一句描述，开始生成')));
+        }
+        recipes.hidden = !fresh || onStage;
+    };
     prompt.addEventListener('input', syncRecipes);
     promptEditor.append(recipes); syncRecipes();
     promptSection.append(enhancer.element);
@@ -1823,6 +1837,11 @@ export function openStudio(node, {extendFrom = null} = {}) {
     const nextSize = el('span', null, 'fvs-next-size');
     let nextShown = false;
     stage.append(stageMedia); previewSpace.append(stage);
+    starts = recipeCards(t, pickRecipe); output.append(starts);
+    const startsWatch = new MutationObserver(syncRecipes);
+    startsWatch.observe(stage, {attributes: true, attributeFilter: ['data-empty']});
+    cleanup.push(() => startsWatch.disconnect());
+    syncRecipes();
     // Plays two seconds either side of a seam and stops there; pausing or jumping elsewhere hands the video back.
     let seamFrame = 0;
     function playAround(seconds) {
