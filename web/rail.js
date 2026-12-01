@@ -163,7 +163,7 @@ function makeRail({api, t, can = {}, actions = {}}) {
     const tour = el('button', 'fv-home-link', t('Show me around', '带我看看')); tour.type = 'button'; tour.onclick = () => run('tour');
     foot.append(tour);
     const startHead = el('h2', 'fv-home-or', t('Or start from', '或者从这里开始'));
-    inner.append(head, make, startHead, tiles, castBox, recentBox, foot); home.append(inner);
+    inner.append(head, make, recentBox, startHead, tiles, castBox, foot); home.append(inner);
     // Escape leaves Home for the view under it (not the view itself, which a modal's Escape would close).
     home.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); showHome(false); } });
     home.addEventListener('cancel', event => event.preventDefault());
@@ -185,7 +185,7 @@ function makeRail({api, t, can = {}, actions = {}}) {
     async function fillRecent() {
         const {libraryPage, videoThumbnailURL, videoTimestamp} = await import('./library.js');
         const items = await libraryPage(t, {limit: 12}).then(d => d.items || []).catch(() => []);
-        const rows = items.filter(row => row.kind !== 'image' && row.video).slice(0, 8);
+        const rows = items.filter(row => row.kind !== 'image' && row.video).slice(0, 4);
         recentGrid.replaceChildren();
         for (const row of rows) {
             const b = el('button'); b.type = 'button';
