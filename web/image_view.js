@@ -257,7 +257,7 @@ export function openImageView(node, {studio = null, client: given = null, poll =
     // Left panel: head, the groups, the foot with the status slot and Generate.
     const leftHead = el('div', 'fv-iv-panel-head');
     const leftCollapse = button('fv-iv-icon-btn fv-iv-collapse', {iconName: 'panelL', name: t('Hide settings', '收起设置栏'), use: t('More room for the image', '给画面腾出空间')});
-    leftHead.append(el('h2', 'fv-iv-panel-title', t('Generate', '生成')), el('span', 'fv-iv-grow'), leftCollapse);
+    leftHead.append(el('h2', 'fv-iv-panel-title', t('Create', '创作')), el('span', 'fv-iv-grow'), leftCollapse);
     const scroll = el('div', 'fv-iv-panel-scroll');
     const inputs = el('div', 'fv-image-inputs');
 
@@ -1146,7 +1146,7 @@ export function openImageView(node, {studio = null, client: given = null, poll =
             tip(go, t('Install and generate', '安装并生成'), t('Downloads {short}, then makes the image', '先下载 {short}，再生成图片', { short: model.short }), `${mod}+Enter`);
         } else {
             // The size is said once, on its own chip; Generate says only how long it may take.
-            goLabel.textContent = t('Generate', '生成'); goSub.textContent = est ? t('about {est} s', '约 {est} 秒', { est }) : '';
+            goLabel.textContent = t('Generate picture', '生成图片'); goSub.textContent = est ? t('about {est} s', '约 {est} 秒', { est }) : '';
             tip(go, t('Generate', '生成'), t('Makes a {size} image', '生成一张 {size} 的图片', { size: sizeText(now) }), `${mod}+Enter`);
             if (!hasWords()) go.dataset.fvTipWhy = t('Describe the image first', '先写一句描述');
         }
