@@ -1,0 +1,37 @@
+name: Tests
+# Every merge to main and every pull request: the unit tests and the browser module checks, on the CPU with no models.
+# (The installation workflow only runs on pull requests, and merges here usually go straight to main.)
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+      - name: Check every browser module
+        run: |
+          for file in web/*.js; do node --input-type=module --check < "$file"; done
+          node scripts/test_freevideo_entry.mjs
+      - name: Install what the tests import
+        run: python -m pip install numpy pillow scipy av aiohttp opencv-python-headless
+      - name: Unit tests
+        run: |
+          status=0
+          for folder in freevideo_engine/report_card/tests freevideo_engine/agent/tests freevideo_engine/lora_studio/tests freevideo_engine/image_gen/tests; do
+            python -m unittest discover -s "$folder" -t . || status=1
+          done
+          exit $status
