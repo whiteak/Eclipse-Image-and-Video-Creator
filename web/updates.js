@@ -10,7 +10,7 @@ import { localized } from './i18n_tables.js';
 
 // Every platform downloads from one release: the latest vX.Y.Z.
 // Personal fork: release notes and downloads come from your own repository, not upstream's.
-const releasePage = 'https://github.com/whiteak/FreeVideo-AI-/releases/latest';
+const releasePage = 'https://github.com/whiteak/Eclipse-Image-and-Video-Creator/releases/latest';
 const storageKey = 'freevideo.dismissed-update';
 const CANCEL_FAILURE = {en: 'Cancellation failed. Please use the launcher.', zh: '取消没成功，请在启动器里操作'};
 const listeners = new Set();
