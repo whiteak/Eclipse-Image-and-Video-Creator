@@ -536,9 +536,10 @@ def cast_references(play, shot, cards, *, continues=False):
         # An empty list is the shot's own choice of no pictures: no cards are added.
         result['cast_reference'] = 'own'
         return result
-    # Two or more carded people with a first frame (a storyboard picture): the Ensemble model takes the first frame and
-    # their pictures together, so the first frame is Picture 1 (the shot's own picture) and the cards follow it.
-    first_and_cast = shot.get('first') is not None and own is None and len(keys) >= 2
+    # Carded people with a first frame (a storyboard picture): the Ensemble model takes the first frame and their pictures
+    # together, so the first frame is Picture 1 (the shot's own picture) and the cards follow it. One person too: with the
+    # first frame alone (no pictures, no LoRA) Scarlett's face came out 0.53-0.61 (1 Dec 2026).
+    first_and_cast = shot.get('first') is not None and own is None and len(keys) >= 1
     if first_and_cast:
         own = [dict(shot['first'])]
     if shot.get('first') is not None and own is None:
@@ -597,8 +598,8 @@ def cast_references(play, shot, cards, *, continues=False):
     # and marked for the ensemble model (productions.ensemble_shot).
     width, _, height = str(play.get('aspect') or '9:16').partition(':')
     wide = width.isdigit() and height.isdigit() and int(width) > int(height)
-    solo = len(chosen) == 1 and not continues and not wide
-    result['solo_wide'] = len(chosen) == 1 and not continues and wide
+    solo = len(chosen) == 1 and not continues and not wide and not first_and_cast
+    result['ensemble'] = first_and_cast or (len(chosen) == 1 and not continues and wide)
     for key, card, images, voice in chosen:
         result['cards'][card['id']] = card['revision']
         result['references'].extend(dict(item, cast=dict(id=card['id'])) if solo else dict(item) for item in images)

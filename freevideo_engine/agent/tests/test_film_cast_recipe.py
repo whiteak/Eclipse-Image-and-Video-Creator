@@ -26,6 +26,15 @@ class FilmCastRecipeTest(unittest.TestCase):
         tall = cast_references(dict(PLAY, aspect='9:16'), {'action': 'Scarlett walks in.'}, CARDS)
         self.assertFalse(ensemble_shot(tall, {'continues': False}, {}))
 
+    def test_one_person_with_a_storyboard_frame_keeps_their_pictures(self):
+        from freevideo_engine.agent.productions import ensemble_shot
+        first = {'file': 'storyboard/frame.png'}
+        resolved = cast_references(dict(PLAY, aspect='9:16'), {'action': 'Scarlett walks in.', 'first': first}, CARDS)
+        refs = resolved['references']
+        self.assertEqual(refs[0], first)                       # the frame is Picture 1, the card's pictures follow
+        self.assertTrue(len(refs) > 1 and not any('cast' in r for r in refs))   # no LoRA tag: the Ensemble model takes none
+        self.assertTrue(ensemble_shot(resolved, {'continues': False}, {}))
+
     def test_two_people_name_no_card(self):
         refs = cast_references(PLAY, {'action': 'Scarlett and James talk.'}, CARDS)['references']
         self.assertTrue(refs and not any('cast' in r for r in refs))
