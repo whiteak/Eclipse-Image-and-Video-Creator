@@ -43,3 +43,10 @@ class QuietShots(unittest.TestCase):
         self.assertIn('overall_soundscape: Soft music. No dialogue and no speech: nobody talks.', quiet)
         talks = prompt(play, {'id': 'b', 'seconds': 5, 'action': 'James smiles.', 'lines': [{'who': 'james', 'line': 'Hello.'}]})
         self.assertNotIn('nobody talks', talks)
+
+
+class OffCamera(unittest.TestCase):
+    def test_someone_off_camera_keeps_the_cast_alone(self):
+        from freevideo_engine.agent.drama import prompt
+        text = prompt({'characters': {'james': {'name': 'James'}}}, {'id': 'a', 'seconds': 5, 'action': 'James sees someone off camera and smiles.'})
+        self.assertIn('James is the only person in the frame', text)
