@@ -46,8 +46,8 @@ Rules:
   with the door already open. Opening doors, sitting down and getting into cars are hard: give them their own shot.
 - Give every shot a "set": the place at its start with nobody in it (and "end_set" with "end"). The storyboard draws the
   set and places your cast into it from their own photos, which keeps their faces true on video.
-- Play actions (doors, walking in, arriving) in a wider shot, then cut to a waist-up shot for faces and spoken lines:
-  faces hold their likeness best waist-up. Use "end" on a shot that changes something (the door now open) so the
+- Play actions (doors, walking in, arriving) in a wider shot, then cut closer for faces and spoken lines: a close-up
+  (head and shoulders) for one person alone, waist-up for two. Faces hold their likeness best that close. Use "end" on a shot that changes something (the door now open) so the
   storyboard can draw where it must finish.
 - Keep hands off handles, knobs, buttons and other small parts (the model grabs the wrong one): start with doors
   already open, or frame the shot so the hand on the handle is out of view.

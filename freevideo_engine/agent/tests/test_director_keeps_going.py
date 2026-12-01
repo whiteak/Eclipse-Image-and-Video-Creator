@@ -44,5 +44,27 @@ class ReaderUnavailable(unittest.TestCase):
         self.assertEqual((decision.action, decision.take, decision.reason), ('choose', 2, answer['ratings'][1]['reason']))
 
 
+class TruestFace(unittest.TestCase):
+    @staticmethod
+    def shot(state, scores):
+        face = lambda n, f: dict(take=n, state='succeeded', stale=False, generation=0,
+                                 qa=dict(ok=True, problems=[], notes=["Scarlett's face %.2f" % f]))
+        return dict(id='rail', state=state, takes=[face(n, f) for n, f in scores], decisions=[])
+
+    def answer(self, *scores):
+        return dict(ratings=[dict(take=n, score=s, reason='fine', note='-', captions=False) for n, s in scores])
+
+    def test_waits_for_every_take_while_shooting(self):
+        shot = self.shot('shooting', [(1, .60), (2, .70)])
+        sheets = dict(takes=[dict(take=n, image=b'') for n in (1, 2)])
+        self.assertEqual(judge(shot, sheets, ask=lambda *a, **k: self.answer((1, 9), (2, 8))).action, 'wait')
+
+    def test_keeps_the_truest_face_among_close_ratings(self):
+        shot = self.shot('done', [(1, .60), (2, .70), (3, .75)])
+        sheets = dict(takes=[dict(take=n, image=b'') for n in (1, 2, 3)])
+        # Take 3 has the best face but the reader rates it 2 points under the best: not kept.
+        decision = judge(shot, sheets, ask=lambda *a, **k: self.answer((1, 9), (2, 8.5), (3, 7)))
+        self.assertEqual((decision.action, decision.take), ('choose', 2))
+
 if __name__ == '__main__':
     unittest.main()

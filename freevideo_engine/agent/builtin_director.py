@@ -454,6 +454,14 @@ def judge(shot_view, sheets, *, ask):
             if row['captions'] and not shot.get('captions', False):
                 row['score'] = min(row['score'], 3)
         best = max(ratings, key=lambda r: (r['score'], -r['take']))
+        faces = {t['take']: _likeness(t) for t in takes}
+        if any(score < 1 for score in faces.values()):
+            # Cast faces were scored: they swing a lot between takes, so all takes are waited for, and among the takes
+            # the reader rates within a point of the best, the truest face is kept.
+            if shooting:
+                return Decision('wait', shot['id'], _say('等全部版本完成，选人脸最像的一版。', 'Waiting for every take, to keep the truest face.'))
+            best = max((r for r in ratings if r['score'] >= best['score'] - 1),
+                       key=lambda r: (faces.get(r['take'], 1.), r['score'], -r['take']))
         if best['score'] < 7 and shooting:
             return Decision('wait', shot['id'], _say('已完成的版本不够好，等待其余版本。', 'The finished takes are not good enough; waiting for the rest.'))
         if best['score'] >= 7:

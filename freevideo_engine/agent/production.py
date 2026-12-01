@@ -102,6 +102,10 @@ def _fields(play, problems):
             problems.append(dict(path=prefix + name, message='is not a field here; use ' + ', '.join(known)))
 
 
+# Takes of a shot with one carded person alone, when the built-in director makes the film and no count was given.
+SOLO_TAKES = 3
+
+
 def plan(request, *, fields=True, single_seconds=drama.BLOCK_SECONDS):
     """Return {'request': normalized copy, 'preview': {'shots': [...], 'total': N}}.
 
@@ -126,6 +130,14 @@ def plan(request, *, fields=True, single_seconds=drama.BLOCK_SECONDS):
     count = request.get('takes_per_shot', 2 if director == 'builtin' else 1)
     count_ok = _count(count, '/takes_per_shot', problems)
     rows = play.get('shots', []) if isinstance(play, dict) else []
+    if play_ok and director == 'builtin' and 'takes_per_shot' not in request:
+        # One carded person alone: their face swings about 0.2 from take to take (1 Dec 2026), so three takes give the
+        # director a better face to keep. Written into the shot, so the film keeps it.
+        people = play.get('characters', {})
+        for shot in rows:
+            if 'takes' not in shot and not shot.get('continue') and len(
+                    [k for k in drama.cast(play, shot) if isinstance(people.get(k, {}).get('card'), str)]) == 1                     and len(drama.cast(play, shot)) == 1:
+                shot['takes'] = SOLO_TAKES
     total = 0
     if isinstance(rows, list):
         for i, shot in enumerate(rows):
