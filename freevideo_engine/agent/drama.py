@@ -461,6 +461,9 @@ def prompt(play, shot):
         body += (' %s is the only person in the frame; the space around them is empty.' % who if len(names) == 1 else
                  ' %s are the only people in the frame; the space around them is empty.' % who)
     sound = shot.get('sound') or 'Natural ambience of the scene.'
+    if not shot.get('lines') and not any(c.get('lines') for c in cuts or []):
+        # Without this the model fills a quiet shot with made-up words (James's bar shot babbled "Gering, ling round the seas").
+        sound = sound.rstrip().rstrip('.') + '. No dialogue and no speech: nobody talks.'
     # Only a shot's own music is written; a score for the whole film is imported and laid on the sound track.
     music = shot.get('music') or 'N/A'
     return ('integrated_multimodal_description: ' + body +

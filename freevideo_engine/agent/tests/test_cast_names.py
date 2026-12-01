@@ -33,3 +33,13 @@ class AloneInFrame(unittest.TestCase):
         self.assertIn('James and Ava are the only people in the frame', pair)
         busy = prompt(play, {'id': 'c', 'seconds': 5, 'action': 'James walks through a crowd of guests.'})
         self.assertNotIn('only person', busy)
+
+
+class QuietShots(unittest.TestCase):
+    def test_a_shot_without_lines_asks_for_no_speech(self):
+        from freevideo_engine.agent.drama import prompt
+        play = {'characters': {'james': {'name': 'James'}}}
+        quiet = prompt(play, {'id': 'a', 'seconds': 5, 'action': 'James smiles.', 'sound': 'Soft music'})
+        self.assertIn('overall_soundscape: Soft music. No dialogue and no speech: nobody talks.', quiet)
+        talks = prompt(play, {'id': 'b', 'seconds': 5, 'action': 'James smiles.', 'lines': [{'who': 'james', 'line': 'Hello.'}]})
+        self.assertNotIn('nobody talks', talks)

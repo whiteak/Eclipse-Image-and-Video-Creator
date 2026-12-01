@@ -22,6 +22,7 @@ from pathlib import Path
 DEFAULT_BAR = 0.72
 MIN_FACE_PX = 80          # Smaller faces are listed but not scored, as in the promo checks.
 SAME_PERSON = 0.3         # Under this a face is someone else (another person, or a face with no card).
+UNSCRIPTED_WORDS = 3     # Words heard in a shot with no lines before it counts as talking (fewer may be a sigh read as a word).
 SMALL_WIDTH = 64          # Frames are compared at this width.
 FILE = 'video.report-card.json'   # video.* is a name the library owns, so deleting the take still works
 FACE_TIMEOUT = 600
@@ -273,6 +274,15 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
     faces, notes, words, span = [], [], [], None
     from . import speech
     lines, audio = speech.spoken_lines(folder), None
+    if not lines:
+        # A shot with no lines can still come out talking (made-up words, even another language): that is a problem.
+        try:
+            from ..subtitle_ears import decode_mono
+            heard = [w['text'].strip() for w in speech.heard_words(decode_mono(video)) if w['text'].strip(' .,!?;:"')]
+            if len(heard) >= UNSCRIPTED_WORDS:
+                flags.append(dict(check='speech', t=0, text='Someone talks in a shot with no lines: "%s".' % ' '.join(heard)[:120]))
+        except Exception as error:   # no checker, no sound, a decode error: the other checks go on
+            notes.append('Speech not checked: %s' % error)
     if lines:
         try:
             from ..subtitle_ears import decode_mono, EarsError
@@ -559,7 +569,7 @@ def register():
 
 # Flags that make a take unusable for the director's judge; the rest are worth a look (a pop is trimmed, a lip-sync
 # offset is shifted).
-PROBLEMS = ('back_to_start', 'walk_back', 'line', 'people', 'changes', 'differences', 'problems')
+PROBLEMS = ('back_to_start', 'walk_back', 'line', 'speech', 'people', 'changes', 'differences', 'problems')
 
 
 def take_qa_part(report):

@@ -21,3 +21,10 @@ class PromptCheckTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UnscriptedSpeech(unittest.TestCase):
+    def test_talking_in_a_quiet_shot_is_a_problem(self):
+        from freevideo_engine.report_card import take_qa_part
+        problems, _ = take_qa_part({'flags': [dict(check='speech', t=0, text='Someone talks in a shot with no lines: "ling round".')]})
+        self.assertTrue(problems and problems[0].startswith('Someone talks'))
