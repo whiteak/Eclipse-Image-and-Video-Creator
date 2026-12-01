@@ -7,24 +7,40 @@ import { openTrackedGraphic } from './tracked_graphics.js';
 import { openEffects } from './effects_menu.js';
 
 const css = `
-.fv-next{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin:6px auto 0;max-width:100%}
-.fv-next button{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--border-color,#4a4a4a);
-  background:rgba(255,255,255,.04);color:inherit;font:12.5px/1.2 system-ui,sans-serif;cursor:pointer}
-.fv-next button:hover{background:rgba(255,255,255,.1)}
+.fv-next{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin:8px auto 0;max-width:100%;font-family:var(--fv-font,system-ui,sans-serif)}
+.fv-next button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:999px;border:1px solid var(--fv-line,#3a3a44);
+  background:rgb(var(--fv-solid2,30 30 36));color:var(--fv-fg2,#d8d3c8);font:500 12px/1.2 var(--fv-font,system-ui,sans-serif);cursor:pointer;white-space:nowrap;
+  transition:border-color .12s,color .12s,background .12s}
+.fv-next button:hover:not(:disabled){border-color:var(--fv-accent-line,#8a6a2a);color:var(--fv-fg,#f4f1ea)}
 .fv-next button:disabled{opacity:.55;cursor:default}
+.fv-next button svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.fv-next .fv-next-actions{flex-basis:100%;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 8px}
+.fv-next .fv-next-group{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.fv-next .fv-next-group+.fv-next-group{padding-left:8px;border-left:1px solid var(--fv-line,#3a3a44)}
+.fv-next .fv-next-group:last-child{border-left:0;padding-left:0}
+.fv-next button.fv-next-finish{border-color:var(--fv-accent-line,#8a6a2a);color:var(--fv-accent-ink,#f2b544);font-weight:600}
 .fv-next .fv-next-verdict[data-state=pass]{border-color:#3d7a52;color:#8fe0a9}
 .fv-next .fv-next-verdict[data-state=look]{border-color:#8a6a2a;color:#f0c76a}
-.fv-next .fv-next-say{flex-basis:100%;text-align:center;font-size:12px;opacity:.8;min-height:0}
-.fv-next .fv-next-checks{flex-basis:100%;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0;padding:0;list-style:none}
+.fv-next .fv-next-say{flex-basis:100%;text-align:center;font-size:12px;color:var(--fv-fg2,#cdc8be);min-height:0}
+.fv-next .fv-next-say:empty{display:none}
+.fv-next .fv-next-checks{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0;padding:0;list-style:none}
 .fv-next .fv-next-checks:empty{display:none}
-.fv-next .fv-next-checks li{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font:12px/1.3 system-ui,sans-serif;
-  background:rgb(var(--fv-solid2,23 23 31));border:1px solid var(--fv-line,#2a2a35);color:var(--fv-fg2,#cdc8be)}
+.fv-next .fv-next-checks li{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 10px;border-radius:999px;font:12px/1.3 var(--fv-font,system-ui,sans-serif);
+  background:transparent;border:1px solid var(--fv-line,#2a2a35);color:var(--fv-fg2,#cdc8be)}
 .fv-next .fv-next-checks li::before{content:"";width:7px;height:7px;border-radius:50%;background:#5fcf86}
 .fv-next .fv-next-checks li[data-state=look]::before{background:#f0c76a}
 .fv-next .fv-next-checks li b{color:var(--fv-fg,#f4f1ea);font-weight:600}
-.fv-next .fv-next-fix{background:var(--fv-accent-fill,#f2b544);border-color:transparent;color:var(--fv-on-accent,#1a1204);font-weight:600}
-.fv-next .fv-next-fix:hover{background:var(--fv-accent-fill-hover,#ffc65f)}`;
+.fv-next button.fv-next-fix{background:var(--fv-accent-fill,#f2b544);border-color:transparent;color:var(--fv-on-accent,#1a1204);font-weight:600}
+.fv-next button.fv-next-fix:hover:not(:disabled){background:var(--fv-accent-fill-hover,#ffc65f);color:var(--fv-on-accent,#1a1204)}`;
 let styled = false;
+const ICONS = {
+    again: '<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5V5h-2.5"/>',
+    best: '<path d="M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2l-3.6 1.9.7-4L2.2 6.3l4-.6z"/>',
+    notes: '<path d="M3 3.5h10v7H7l-3 2.5v-2.5H3z"/>',
+    effects: '<path d="M8 2v2M8 12v2M2 8h2M12 8h2M4 4l1.3 1.3M10.7 10.7 12 12M4 12l1.3-1.3M10.7 5.3 12 4"/><circle cx="8" cy="8" r="2"/>',
+    pin: '<path d="M8 14s4.5-4 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 10 8 14 8 14z"/><circle cx="8" cy="6.5" r="1.6"/>',
+    finish: '<path d="M8 10V2.5M5 5.5l3-3 3 3"/><path d="M3 9.5V13h10V9.5"/>',
+};
 
 // The checks one by one, in plain words: each face's likeness, the movement, the voice. state 'pass' or 'look'.
 const MOTION = new Set(['pop', 'end_pop', 'cut', 'flicker', 'back_to_start', 'walk_back']);
@@ -57,6 +73,11 @@ export function nextSteps(record, t = (en) => en) {
     if (!styled) { const s = document.createElement('style'); s.textContent = css; document.head.append(s); styled = true; }
     ensureStyle();
     const button = (text, tip, run) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.title = tip; b.onclick = run; return b; };
+    // A small line icon before a button's words (the words stay the button's text, so code that renames it still works).
+    const iconed = (b, name) => {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('aria-hidden', 'true');
+        svg.innerHTML = ICONS[name]; b.prepend(svg); return b;
+    };
     const say = document.createElement('div'); say.className = 'fv-next-say';
     const verdict = button(t('Checking…', '检查中…'), t('Faces, jumps, cuts and speech, checked on every take', '每条视频都会检查人脸、跳帧、剪切和台词'), () => openReportCard(id, t));
     verdict.className = 'fv-next-verdict';
@@ -168,6 +189,12 @@ export function nextSteps(record, t = (en) => en) {
     };
     const effects = button(t('Effects', '效果'), t('Clean up the picture, remove people, day to night, relight or expand the frame; the original is kept', '清理画面、去掉行人、白天变夜晚、重新布光或扩展画面；原片会保留'),
         () => openEffects(id, t, {onChange: reloadVideo}));
-    bar.append(verdict, checks, fix, another, best, notes, effects, finish, pin, say);
+    // The things to do next in three groups: another go at the shot, changes to this take, and finishing it.
+    const actions = document.createElement('div'); actions.className = 'fv-next-actions';
+    const group = (...buttons) => { const g = document.createElement('div'); g.className = 'fv-next-group'; g.append(...buttons); return g; };
+    iconed(another, 'again'); iconed(best, 'best'); iconed(notes, 'notes'); iconed(effects, 'effects'); iconed(pin, 'pin'); iconed(finish, 'finish');
+    finish.classList.add('fv-next-finish');
+    actions.append(group(another, best), group(notes, effects, pin), group(finish));
+    bar.append(verdict, checks, fix, actions, say);
     return bar;
 }
