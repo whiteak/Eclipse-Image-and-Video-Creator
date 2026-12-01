@@ -45,11 +45,15 @@ def heard_words(audio):
 
 
 def spoken_lines(folder):
-    from ..prompt_vlm.rules import spoken_lines as lines
+    """The take's spoken lines: H3 dialogue tags (<d>[English] ...</d>, as films write them) and quoted speech."""
+    import re
+    from ..prompt_vlm.rules import split_source
     try:
-        return lines((folder / 'prompt.txt').read_text(encoding='utf-8'))
+        text = (folder / 'prompt.txt').read_text(encoding='utf-8')
     except OSError:
         return []
+    # Reading only quotes missed every film line, so the line check never ran for films.
+    return [re.sub(r'^\[[^\]]*\]\s*', '', line).strip() for line in split_source(text)[2]]
 
 
 def line_flags(lines, words):
