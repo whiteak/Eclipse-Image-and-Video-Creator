@@ -40,10 +40,95 @@ except Exception:
 '''
 
 HELP = dict(
-    faces='Set FREEVIDEO_FACE_PYTHON to a Python that has insightface, onnxruntime and opencv-python, then restart Eclipse.',
-    speech='Set FREEVIDEO_SPEECH_PYTHON to a Python that has faster-whisper, then restart Eclipse.')
+    faces='Press Set up, or set FREEVIDEO_FACE_PYTHON to a Python that has insightface, onnxruntime and opencv-python, then restart Eclipse.',
+    speech='Press Set up, or set FREEVIDEO_SPEECH_PYTHON to a Python that has faster-whisper, then restart Eclipse.')
 
 _kept, _lock = {}, threading.Lock()
+
+# Set up (one click in Settings): each checker gets a Python environment of its own under the user's home folder, with a
+# fixed list of packages and its model. Nothing in a request chooses a folder, a package or a program.
+PACKAGES = dict(faces=('insightface', 'onnxruntime', 'opencv-python-headless', 'numpy'),
+                speech=('faster-whisper', 'numpy'))
+MODEL = dict(
+    faces="from insightface.app import FaceAnalysis; FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider'])",
+    speech="from faster_whisper.utils import download_model; download_model('small.en')")
+SETUP_TIMEOUT = 1800
+_setups = {}
+
+
+def home():
+    from pathlib import Path
+    return Path.home() / '.eclipse' / 'checkers'
+
+
+def own_python(name):
+    """Where the Python of a checker set up by Eclipse sits (it may not exist yet)."""
+    folder = home() / name
+    return folder / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+
+
+def setup_state(name):
+    with _lock:
+        return dict(_setups.get(name) or dict(phase='idle', error=''))
+
+
+def _last_line(text):
+    lines = [line.strip() for line in (text or '').splitlines() if line.strip()]
+    return lines[-1][:300] if lines else 'no message'
+
+
+def _setup(name, run=subprocess.run):
+    """Makes the environment, installs the packages and fetches the model; returns '' or what went wrong."""
+    import sys
+    flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+    python = own_python(name)
+
+    def step(phase, command):
+        with _lock:
+            _setups[name] = dict(phase=phase, error='')
+        try:
+            result = run(command, capture_output=True, text=True, timeout=SETUP_TIMEOUT, creationflags=flags)
+        except subprocess.TimeoutExpired:
+            return 'it took more than %d minutes' % (SETUP_TIMEOUT // 60)
+        except OSError as error:
+            return str(error)
+        return '' if result.returncode == 0 else _last_line(result.stderr or result.stdout)
+    if not python.is_file():
+        python.parent.parent.parent.mkdir(parents=True, exist_ok=True)
+        wrong = step('environment', [sys.executable, '-m', 'venv', str(python.parent.parent)])
+        if wrong:
+            return 'this Python could not make an environment of its own (%s)' % wrong
+    wrong = step('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', *PACKAGES[name]])
+    if wrong:
+        return 'a package could not be installed (%s)' % wrong
+    wrong = step('model', [str(python), '-c', MODEL[name]])
+    if wrong:
+        return 'the model could not be fetched (%s)' % wrong
+    return ''
+
+
+def start_setup(name, run=subprocess.run, wait=False):
+    """Starts setting a checker up in the background (once at a time); its progress is in status()."""
+    if name not in PACKAGES:
+        raise ValueError('Unknown checker')
+    with _lock:
+        if (_setups.get(name) or {}).get('phase') in ('environment', 'packages', 'model'):
+            return False
+        _setups[name] = dict(phase='environment', error='')
+
+    def work():
+        try:
+            wrong = _setup(name, run)
+        except Exception as error:  # noqa: BLE001 - shown on the row, never raised into the server
+            wrong = str(error) or type(error).__name__
+        with _lock:
+            _setups[name] = dict(phase='failed' if wrong else 'done', error=wrong)
+            _kept.pop(name, None)       # the next status() tests it again
+    thread = threading.Thread(target=work, name='eclipse-checker-setup-' + name, daemon=True)
+    thread.start()
+    if wait:
+        thread.join()
+    return True
 
 
 def probe(python, test, timeout=TIMEOUT):
@@ -73,7 +158,7 @@ def status(refresh=False, now=time.monotonic):
                 kept = (python, now(), probe(python, test))
                 _kept[name] = kept
         ok, why = kept[2]
-        found[name] = dict(ok=ok, python=python, why=why, help='' if ok else HELP[name])
+        found[name] = dict(ok=ok, python=python, why=why, help='' if ok else HELP[name], setup=setup_state(name))
     return found
 
 

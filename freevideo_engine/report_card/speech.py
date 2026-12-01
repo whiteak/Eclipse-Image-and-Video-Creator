@@ -19,7 +19,8 @@ DIGIT = re.compile(r'\d')
 
 
 def speech_python():
-    for value in (os.environ.get('FREEVIDEO_SPEECH_PYTHON'), SPEECH_PYTHON_FALLBACK):
+    from .checkers import own_python
+    for value in (os.environ.get('FREEVIDEO_SPEECH_PYTHON'), own_python('speech'), SPEECH_PYTHON_FALLBACK):
         if value and Path(value).is_file():
             return str(value)
     return None

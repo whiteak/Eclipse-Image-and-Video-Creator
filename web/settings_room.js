@@ -671,14 +671,32 @@ export async function openSetup(options) {
     // Film checks: the face check and the speech check each need a Python of their own; when one cannot run, films
     // keep takes nobody scored, so it is said here (and at the film's Check) instead of only in the log.
     const checkAgain = button(t('Check again', '重新检查'));
-    const checkRows = {faces: row({iconName: 'person', title: t('Face check', '人脸检查'), sub: t('Checking…', '正在检查…')}),
-        speech: row({iconName: 'film', title: t('Speech and lip-sync check', '语音与口型检查'), sub: t('Checking…', '正在检查…'), end: [checkAgain]})};
+    // Set up: one press makes the checker its own Python environment with its packages and model (checkers.py).
+    const setUp = {faces: button(t('Set up', '安装')), speech: button(t('Set up', '安装'))};
+    for (const control of Object.values(setUp)) control.hidden = true;
+    const checkRows = {faces: row({iconName: 'person', title: t('Face check', '人脸检查'), sub: t('Checking…', '正在检查…'), end: [setUp.faces]}),
+        speech: row({iconName: 'film', title: t('Speech and lip-sync check', '语音与口型检查'), sub: t('Checking…', '正在检查…'), end: [setUp.speech, checkAgain]})};
+    const SETUP_PHASE = {environment: t('Setting up: making its environment…', '正在安装：创建环境…'), packages: t('Setting up: installing packages (a few minutes)…', '正在安装：安装组件（需要几分钟）…'),
+        model: t('Setting up: fetching the model…', '正在安装：下载模型…')};
+    let setupTimer = null;
     const readCheckers = async refresh => {
         checkAgain.disabled = true;
         for (const item of Object.values(checkRows)) { item.sub.className = ''; item.sub.textContent = t('Checking…', '正在检查…'); }
         const found = await api.fetchApi('/freevideo/checkers' + (refresh ? '?refresh=1' : '')).then(r => r.ok ? r.json() : null).catch(() => null);
+        let busy = false;
         for (const [name, item] of Object.entries(checkRows)) {
             const state = found?.[name];
+            const phase = state?.setup?.phase;
+            if (SETUP_PHASE[phase]) {
+                busy = true; setUp[name].hidden = true; item.sub.className = ''; item.sub.textContent = SETUP_PHASE[phase];
+                continue;
+            }
+            setUp[name].hidden = !state || state.ok; setUp[name].disabled = false;
+            if (state && !state.ok && phase === 'failed') {
+                item.sub.className = 'is-warn';
+                item.sub.textContent = t('Set up did not finish: {why}.', '安装未完成：{why}。').replace('{why}', state.setup.error);
+                continue;
+            }
             item.sub.className = state?.ok ? 'is-ok' : 'is-warn';
             item.sub.textContent = !state ? t('Could not be read. Restart Eclipse and look again.', '无法读取。请重启 Eclipse 后再看。')
                 : state.ok ? t('Working: every film take is checked', '正常：影片的每一条都会检查')
@@ -686,8 +704,18 @@ export async function openSetup(options) {
                     .replace('{why}', state.why).replace('{help}', state.help);
         }
         checkAgain.disabled = false;
+        clearTimeout(setupTimer);
+        if (busy) setupTimer = setTimeout(() => readCheckers(false), 4000);
     };
     checkAgain.onclick = () => readCheckers(true);
+    for (const [name, control] of Object.entries(setUp)) control.onclick = async () => {
+        control.disabled = true;
+        await api.fetchApi('/freevideo/checkers/setup', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({which: name})}).catch(() => null);
+        readCheckers(false);
+    };
+    for (const [name, control] of Object.entries(setUp)) tip(control, t('Set up', '安装'), name === 'faces'
+        ? t('Installs the face checker on this computer (about 1 GB). Its face model is for non-commercial use.', '在本机安装人脸检查（约 1 GB）。其人脸模型仅限非商业用途。')
+        : t('Installs the speech checker on this computer (about 1 GB)', '在本机安装语音检查（约 1 GB）'));
     health.append(groupHead(t('Film checks', '影片检查')), card(checkRows.faces.element, checkRows.speech.element));
     let checkersRead = false;
     new IntersectionObserver(entries => { if (!checkersRead && entries.some(e => e.isIntersecting)) { checkersRead = true; readCheckers(false); } }).observe(checkRows.faces.element);

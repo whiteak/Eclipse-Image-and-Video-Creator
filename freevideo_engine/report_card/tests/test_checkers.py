@@ -45,3 +45,54 @@ class Status(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Setup(unittest.TestCase):
+    def run_setup(self, fail_at=None):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        calls = []
+        with tempfile.TemporaryDirectory() as root:
+            def run(command, **options):
+                calls.append(command)
+                if '-m' in command and 'venv' in command:
+                    python = checkers.own_python('speech')
+                    python.parent.mkdir(parents=True)
+                    python.write_text('')
+                wrong = fail_at is not None and len(calls) == fail_at
+                return SimpleNamespace(returncode=1 if wrong else 0, stdout='', stderr='line one\nERROR: no wheel' if wrong else '')
+            checkers._setups.clear()
+            with mock.patch.object(checkers, 'home', lambda: Path(root)):
+                started = checkers.start_setup('speech', run=run, wait=True)
+                return started, calls, checkers.setup_state('speech')
+
+    def test_environment_then_fixed_packages_then_model(self):
+        started, calls, state = self.run_setup()
+        self.assertTrue(started)
+        self.assertEqual(state, dict(phase='done', error=''))
+        self.assertEqual(calls[0][1:3], ['-m', 'venv'])
+        self.assertEqual(calls[1][-2:], ['faster-whisper', 'numpy'])
+        self.assertIn('small.en', calls[2][-1])
+
+    def test_a_failed_step_is_said_in_plain_words(self):
+        _, calls, state = self.run_setup(fail_at=2)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(state, dict(phase='failed', error='a package could not be installed (ERROR: no wheel)'))
+
+    def test_only_known_checkers(self):
+        with self.assertRaises(ValueError):
+            checkers.start_setup('anything')
+
+    def test_an_eclipse_made_checker_is_found(self):
+        import tempfile
+        from pathlib import Path
+        from freevideo_engine.report_card import speech
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(checkers, 'home', lambda: Path(root)), \
+                mock.patch.dict('os.environ', {}, clear=False), mock.patch.object(speech, 'SPEECH_PYTHON_FALLBACK', Path(root) / 'none'):
+            __import__('os').environ.pop('FREEVIDEO_SPEECH_PYTHON', None)
+            self.assertIsNone(speech.speech_python())
+            python = checkers.own_python('speech')
+            python.parent.mkdir(parents=True)
+            python.write_text('')
+            self.assertEqual(speech.speech_python(), str(python))

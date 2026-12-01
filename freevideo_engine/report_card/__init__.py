@@ -119,7 +119,8 @@ def face_python():
             return sys.executable
     except (ImportError, ValueError):
         pass
-    for value in (os.environ.get('FREEVIDEO_FACE_PYTHON'), FACE_PYTHON_FALLBACK):
+    from .checkers import own_python
+    for value in (os.environ.get('FREEVIDEO_FACE_PYTHON'), own_python('faces'), FACE_PYTHON_FALLBACK):
         if value and Path(value).is_file():
             return str(value)
     return None
@@ -487,6 +488,21 @@ def register():
         # The page shows whether each works and why not; where its Python sits stays on this computer.
         return web.json_response({name: {k: v for k, v in row.items() if k != 'python'} for name, row in found.items()},
                                  headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/checkers/setup')
+    async def checkers_setup(request):
+        """Set a checker up on this computer: its own environment, a fixed list of packages and its model. The body
+        names only which one ('faces' or 'speech')."""
+        if request.headers.get('X-FreeVideo-Library') != '1':
+            raise web.HTTPForbidden(text='Missing header')
+        from .checkers import start_setup, PACKAGES
+        try:
+            name = (await request.json()).get('which')
+        except Exception:
+            name = None
+        if name not in PACKAGES:
+            return web.json_response(dict(error='which must be faces or speech'), status=400)
+        return web.json_response(dict(started=start_setup(name)))
 
     @server.routes.post('/freevideo/report-card/rank')
     async def ranked(request):
