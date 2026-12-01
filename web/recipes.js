@@ -76,3 +76,32 @@ export function recipeRow(t, onPick) {
     }
     return row;
 }
+
+// The same starting points as cards for an empty stage: an icon, the name and what it makes.
+const CARD_ICON = {
+    film: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 4.5v15M16.5 4.5v15M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4"/>',
+    promo: '<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+    product: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+    'two-people': '<circle cx="9" cy="9" r="3.5"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="8" r="2.5"/><path d="M16 13.2c2.4.2 4.2 1.8 5 4.3"/>',
+    scenery: '<path d="M3 18l5.5-7 4 5 3-3.5L21 18z"/><circle cx="16.5" cy="7.5" r="2"/>',
+};
+export function recipeCards(t, onPick) {
+    const box = document.createElement('div'); box.className = 'fvs-starts'; box.hidden = true;
+    const title = document.createElement('p'); title.className = 'fvs-starts-title'; title.textContent = t('Start from an idea', '从一个想法开始');
+    const sub = document.createElement('p'); sub.className = 'fvs-starts-sub';
+    sub.textContent = t('Pick one to fill in the prompt and settings, then change the [bracketed] words. Or just describe your own scene on the left.',
+        '选一个，自动填好提示词和设置，再改掉[方括号]里的词。也可以直接在左边描述你自己的画面。');
+    const grid = document.createElement('div'); grid.className = 'fvs-starts-grid';
+    for (const recipe of RECIPES) {
+        const card = document.createElement('button'); card.type = 'button'; card.className = 'fvs-start'; card.dataset.recipe = recipe.id;
+        const art = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); art.setAttribute('viewBox', '0 0 24 24'); art.setAttribute('aria-hidden', 'true');
+        art.innerHTML = CARD_ICON[recipe.id] || CARD_ICON.scenery;
+        const name = document.createElement('b'); name.textContent = t(...recipe.name);
+        const use = document.createElement('span'); use.textContent = t(...recipe.use);
+        card.append(art, name, use);
+        card.onclick = () => onPick(recipe);
+        grid.append(card);
+    }
+    box.append(title, sub, grid);
+    return box;
+}
