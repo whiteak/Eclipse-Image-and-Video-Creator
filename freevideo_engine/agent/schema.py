@@ -272,6 +272,7 @@ def assemble(*, local=False):
         transition=enum(TRANSITIONS, default='cut'), transition_seconds=number(1 / 24, 3, default=.5),
         transitions=nullable(array(enum(TRANSITIONS), 0, 199, description='One kind per join; overrides transition')),
         look=enum(LOOKS, default='none'), letterbox={'type': 'boolean', 'default': False},
+        match_skin={'type': 'boolean', 'default': False, 'description': 'Clips of one film: bring skin colour that is stronger or paler than the rest to the film\'s middle (a small saturation change per clip)'},
         width=nullable(number(64, 4096, integer=True, multipleOf=2)), height=nullable(number(64, 4096, integer=True, multipleOf=2)),
         audio={'type': 'boolean', 'default': True}, name=SLUG, **common()), ('kind', 'clips'),
         **{'x-job-kind': 'assemble'})

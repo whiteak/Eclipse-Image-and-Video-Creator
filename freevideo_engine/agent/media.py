@@ -220,6 +220,52 @@ def sound_gains(levels, group=SOUND_GROUP, limit=SOUND_LIMIT):
     return [max(-limit, min(limit, anchor - level)) if math.isfinite(level) and level >= top - group else 0. for level in levels]
 
 
+SKIN_SAMPLES = 5          # frames read from each clip for its skin colour
+SKIN_DEADBAND = .05       # a clip within 5 % of the film's middle is left exactly as it is
+SKIN_LIMITS = (.85, 1.18)  # no clip's colour is weakened or strengthened more than this
+
+
+def skin_gains(levels, deadband=SKIN_DEADBAND, limits=SKIN_LIMITS):
+    """One saturation factor per clip from its skin saturation (None: no skin seen), so people keep one skin colour
+    through a film whose shots were made separately. Clips are brought to the film's median; one already close to
+    it, or with no skin in it, is left alone (1.0), and none is changed by more than `limits`."""
+    seen = sorted(level for level in levels if level)
+    if len(seen) < 2:
+        return [1.] * len(levels)
+    middle = len(seen) // 2
+    anchor = seen[middle] if len(seen) % 2 else (seen[middle - 1] + seen[middle]) / 2
+    gains = []
+    for level in levels:
+        ratio = anchor / level if level else 1.
+        gains.append(1. if abs(ratio - 1) <= deadband else round(max(limits[0], min(limits[1], ratio)), 3))
+    return gains
+
+
+def _clip_skin(plans, width, height):
+    """Skin saturation of every clip (report_card.continuity.skin_colour on a few of its frames); an empty list when
+    it cannot be measured, and then nothing is matched."""
+    try:
+        from ..report_card.continuity import skin_colour
+        levels = []
+        for plan in plans:
+            wanted = {round(2 + (plan['frames'] - 5) * i / (SKIN_SAMPLES - 1)) for i in range(SKIN_SAMPLES)} if plan['frames'] > 8 else {0}
+            scale = min(1., max(.25, 256 / width))   # about 256 wide, as the continuity check measures
+            small = (max(16, round(width * scale) // 2 * 2), max(16, round(height * scale) // 2 * 2))
+            frames = [array for index, array in enumerate(_frames(plan, *small)) if index in wanted]
+            levels.append(skin_colour(frames)[0])
+        return levels
+    except Exception:  # noqa: BLE001 - matching is a finish; the film joins without it
+        return []
+
+
+def _saturate(array, factor):
+    """An RGB uint8 frame with its colour scaled about its own grey."""
+    import numpy as np
+    image = array.astype(np.float32)
+    grey = (image @ np.array([.299, .587, .114], np.float32))[..., None]
+    return (grey + (image - grey) * factor).clip(0, 255).astype(np.uint8)
+
+
 def _clip_levels(plans, starts, joins, overlaps, rate):
     """The loudness of every clip's own sound in LUFS; nothing is matched (an empty list) when it cannot be measured."""
     try:
@@ -234,12 +280,14 @@ def _clip_levels(plans, starts, joins, overlaps, rate):
 
 
 def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions=None, look='none', letterbox=False,
-             width=None, height=None, audio=True, progress=None, cancelled=None, smooth_sound=True, master=False):
+             width=None, height=None, audio=True, progress=None, cancelled=None, smooth_sound=True, master=False,
+             match_skin=False):
     """Join trimmed clips into one 24 fps H.264/AAC MP4.
 
     `smooth_sound` brings the clips' sound to one level (sound_gains) and fades a few hundredths of a second on each
     side of every hard cut, so separately made shots do not jump in volume or click where they meet.
     `master` saves at MASTER_OPTIONS, for a file that will be encoded again.
+    `match_skin` evens out skin colour between the clips of one film (skin_gains).
 
     `transition` is how every clip hands over to the next (film_look.TRANSITIONS: a cut, a crossfade, or a styled
     move), unless `transitions` lists one kind per join. `look` grades every frame (film_look.LOOKS) and
@@ -293,6 +341,10 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
         starts.append(position)
         position += plan['frames'] - (overlaps[index] if index < joins else 0)
     total = position
+    if type(match_skin) is not bool:
+        raise ValueError('match_skin must be true or false')
+    colours = skin_gains(_clip_skin(plans, width, height)) if match_skin and joins else []
+    colours = colours if len(colours) == len(plans) else [1.] * len(plans)
     rate = next((plan['sample_rate'] for plan in plans if plan['sample_rate']), None) if audio else None
     gains = sound_gains(_clip_levels(plans, starts, joins, overlaps, rate)) if rate and smooth_sound and joins else []
     gains = gains if len(gains) == len(plans) else [0.] * len(plans)
@@ -347,6 +399,8 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
                     sound.add(_sample(begin, rate), samples)
                 kept = []
                 for number, array in enumerate(_frames(plan, width, height)):
+                    if colours[index] != 1.:
+                        array = _saturate(array, colours[index])
                     if number < inner:
                         weight = number + 1
                         if kinds[index - 1] == 'crossfade':
@@ -373,7 +427,7 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
     return dict(path=str(out), seconds=total / FPS, frames=total, width=width, height=height,
                 has_audio=rate is not None, sample_rate=rate, transition=transition,
                 transition_seconds=longest / FPS if longest else 0., transitions=kinds,
-                look=finisher.look, letterbox=letterbox, sound_gains_db=[round(g, 2) for g in gains],
+                look=finisher.look, letterbox=letterbox, sound_gains_db=[round(g, 2) for g in gains], skin_gains=colours,
                 clips=[dict(source=plan['path'], start=float(plan['start']), end=float(plan['end']),
                             seconds=plan['frames'] / FPS, frames=plan['frames'], output_start=starts[index] / FPS)
                        for index, plan in enumerate(plans)])

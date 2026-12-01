@@ -2516,6 +2516,7 @@ class Jobs:
             made = self.port.assemble(clips, out, transition=spec['transition'],
                                       transition_seconds=spec['transition_seconds'], transitions=spec.get('transitions'),
                                       look=spec.get('look') or 'none', letterbox=bool(spec.get('letterbox')),
+                                      match_skin=bool(spec.get('match_skin')),
                                       width=spec.get('width'),
                                       height=spec.get('height'), audio=spec['audio'], progress=progress,
                                       cancelled=lambda: bool(row.get('_cancel')))
