@@ -70,7 +70,7 @@ export function recipeRow(t, onPick) {
     row.append(label);
     for (const recipe of RECIPES) {
         const chip = document.createElement('button'); chip.type = 'button'; chip.textContent = t(...recipe.name); chip.title = t(...recipe.use);
-        chip.style.cssText = 'padding:3px 10px;border-radius:999px;border:1px solid var(--border-color,#555);background:transparent;color:inherit;cursor:pointer';
+        chip.style.cssText = 'padding:4px 12px;border-radius:999px;border:1px solid var(--fv-line,#555);background:rgb(var(--fv-solid2,30 30 36));color:var(--fv-fg2,inherit);cursor:pointer';
         chip.onclick = () => onPick(recipe);
         row.append(chip);
     }
