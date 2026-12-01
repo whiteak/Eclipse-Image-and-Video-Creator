@@ -10,7 +10,7 @@ import tempfile
 import traceback
 
 FILE = 'startup-error.txt'
-ISSUES = 'https://github.com/FlashML-org/FreeVideo/issues/new'
+ISSUES = 'https://github.com/whiteak/Eclipse-Image-and-Video-Creator/issues/new'
 TITLE = 'Eclipse Image and Video Creator'
 
 

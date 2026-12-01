@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 from .feedback import scrub
 from .long_paths import io_path
 
-ISSUE_FORM = 'https://github.com/FlashML-org/FreeVideo/issues/new'
+ISSUE_FORM = 'https://github.com/whiteak/Eclipse-Image-and-Video-Creator/issues/new'
 # GitHub refuses very long addresses.
 MAX_ADDRESS = 7000
 MAX_PROBLEM = 600

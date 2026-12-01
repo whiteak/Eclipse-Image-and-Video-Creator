@@ -6,7 +6,7 @@ import {focusReportTip, reportIssue, showReportTip} from './report_issue.js';
 import { translatorFor } from './i18n.js';
 
 const MESSAGE = 300, TAIL = 1500;
-const ISSUE_FORM = 'https://github.com/FlashML-org/FreeVideo/issues/new';
+const ISSUE_FORM = 'https://github.com/whiteak/Eclipse-Image-and-Video-Creator/issues/new';
 
 /**
  * Title, text and summary for the prefilled form. `where` is [English, Chinese] words for the place
