@@ -179,12 +179,16 @@ def run_faces(video, cards, step=1., mouth=None):
     return json.loads(result.stdout)
 
 
-def assign(samples, names, min_px=MIN_FACE_PX):
-    """Per second, each card keeps at most its best-matching face of at least min_px; smaller faces are counted."""
+def assign(samples, names, min_px=MIN_FACE_PX, strangers=False):
+    """Per second, each card keeps at most its best-matching face of at least min_px; smaller faces are counted.
+
+    strangers=True also gives a card that matched nobody that second the biggest unclaimed face whose closest card it
+    is, with its low score: a face that has drifted so far it reads as someone else (under SAME_PERSON) used to be
+    left out, so a take whose person no longer looked like the card at all was "not scored" and passed."""
     tracks = {name: [] for name in names}
     small = 0
     for sample in samples:
-        taken = set()
+        taken, loose = set(), []
         faces = sorted(sample['faces'], key=lambda f: -(f.get('score') or 0))
         for face in faces:
             x0, y0, x1, y1 = face['box']
@@ -195,7 +199,41 @@ def assign(samples, names, min_px=MIN_FACE_PX):
             if name in tracks and name not in taken and (face.get('score') or 0) >= SAME_PERSON:
                 taken.add(name)
                 tracks[name].append(dict(t=sample['t'], score=face['score'], x=(x0 + x1) / 2, size=y1 - y0))
+            elif name in tracks:
+                loose.append(face)
+        if strangers:
+            for face in sorted(loose, key=lambda f: -(f['box'][3] - f['box'][1])):
+                name = face['name']
+                if name not in taken:
+                    taken.add(name)
+                    x0, y0, x1, y1 = face['box']
+                    tracks[name].append(dict(t=sample['t'], score=face.get('score') or 0., x=(x0 + x1) / 2, size=y1 - y0,
+                                             stranger=True))
     return tracks, small
+
+
+ONLY_PEOPLE = re.compile(r'([^.\n]*?) (?:is the only person|are the only people) in the frame')
+
+
+def only_cast(folder, names, samples, min_px=MIN_FACE_PX):
+    """Whether every face big enough to score should be one of the named cards, so a face that matches none of them is
+    a cast member who no longer looks like their card (and not somebody else the shot brings in). True when no second
+    shows more big faces than there are cards, unless the prompt's own "… are the only people in the frame" line
+    (drama.prompt) names somebody who has no card."""
+    if not names:
+        return False
+    if any(sum(1 for f in sample['faces'] if f['box'][3] - f['box'][1] >= min_px) > len(names) for sample in samples):
+        return False
+    try:
+        prompt = (Path(folder) / 'prompt.txt').read_text(encoding='utf-8')
+    except OSError:
+        return True
+    listed = ONLY_PEOPLE.search(prompt)
+    if not listed:
+        return True
+    people = [x.strip() for x in re.split(r',| and ', listed.group(1)) if x.strip()]
+    known = {name.lower() for name in names}
+    return all(re.fullmatch(r'<Subject \d+>', person) or person.lower() in known for person in people)
 
 
 def reversal(values, threshold):
@@ -243,10 +281,14 @@ def face_summary(card, track, min_px=MIN_FACE_PX):
     median = values[len(values) // 2]
     share = sum(v >= card['bar'] for v in values) / len(values)
     passed = median >= card['bar']
+    # Seconds in which the only face on screen read as somebody else: the person no longer looks like the card.
+    lost = sum(1 for p in track if p.get('stranger'))
+    text = ('%s: median %.2f, worst %.2f, %d%% of seconds at %.2f or more (%s).'
+            % (card['name'], median, values[0], round(100 * share), card['bar'], 'pass' if passed else 'below the bar'))
+    if lost:
+        text += ' For %d of %d seconds the face on screen did not look like %s at all.' % (lost, len(values), card['name'])
     return dict(name=card['name'], scored=len(values), median=round(median, 3), worst=round(values[0], 3),
-                share=round(share, 2), bar=card['bar'], passed=passed,
-                text='%s: median %.2f, worst %.2f, %d%% of seconds at %.2f or more (%s).'
-                     % (card['name'], median, values[0], round(100 * share), card['bar'], 'pass' if passed else 'below the bar'))
+                share=round(share, 2), bar=card['bar'], passed=passed, text=text, **({'lost': lost} if lost else {}))
 
 
 # --- The card -----------------------------------------------------------------------------------------------------
@@ -301,7 +343,9 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
             notes += said
         # A half-size draft (preview) has half-size faces: the smallest scored face scales with the picture.
         min_px = min(MIN_FACE_PX, max(32, round(MIN_FACE_PX * (result.get('height') or 1472) / 1472)))
-        tracks, small = assign(result['samples'], [c['name'] for c in cards], min_px)
+        known = [c['name'] for c in cards if c['name'] in result.get('refs', {})]
+        tracks, small = assign(result['samples'], known, min_px, strangers=only_cast(folder, known, result['samples'], min_px))
+        tracks = {c['name']: tracks.get(c['name'], []) for c in cards}
         faces = [face_summary(card, tracks[card['name']], min_px) for card in cards]
         flags += motion_flags(tracks, result.get('width') or 0, [f['t'] for f in flags if f['check'] in ('cut', 'pop')])
         for card in cards:
@@ -584,13 +628,42 @@ def take_qa_part(report):
         (problems if flag.get('check') in PROBLEMS else notes).append(flag['text'].rstrip('.'))
     for flag in (report.get('exposure') or {}).get('flags') or []:
         notes.append(flag['text'].rstrip('.'))
+    # A check that could not run is said, so a film never looks checked when it was not (see unchecked()).
+    notes += [str(note).rstrip('.') for note in report.get('notes') or () if str(note).startswith(NOT_CHECKED)]
     return problems, notes
 
 
-def for_take(output_root, input_root, identity):
-    """The take's Report Card (made now unless the background check already saved one), as take_qa problems/notes."""
+NOT_CHECKED = ('Faces not checked', 'Speech not checked')
+CUT_MATCH = 0.6   # s, as take_qa: a cut this close to a planned one is that cut
+
+
+def unchecked(lines):
+    """Which of 'faces' and 'speech' a take's check lines say could not be checked."""
+    starts = (('faces', ('Faces not checked',)), ('speech', ('Speech not checked', 'lines not checked')))
+    return [name for name, begin in starts if any(str(line).startswith(begin) for line in lines or ())]
+
+
+def unplanned_cuts(report, planned, seen=None):
+    """Seconds where the take jumps to another shot although its prompt asks for no cut there. `planned` lists the
+    cuts the prompt asks for (empty for one continuous shot); `seen` are the cuts take_qa found, and when given both
+    checks must agree, so a flash or a fast move is not taken for a cut."""
+    found = [f['t'] for f in report.get('flags') or () if f.get('check') == 'cut']
+    return [t for t in found if all(abs(t - p) > CUT_MATCH for p in planned)
+            and (seen is None or any(abs(t - c) <= CUT_MATCH for c in seen))]
+
+
+def for_take(output_root, input_root, identity, planned=None, seen=None):
+    """The take's Report Card (made now unless the background check already saved one), as take_qa problems/notes.
+    With `planned` (the cuts the prompt asks for), a jump to another shot it does not ask for is a problem: the take
+    restarted or changed angle on its own, which the cut then shows as a jump."""
     report = saved(output_root, identity) or build(output_root, input_root, identity)
-    return take_qa_part(report)
+    problems, notes = take_qa_part(report)
+    if planned is not None:
+        jumps = unplanned_cuts(report, planned, seen)
+        if jumps:
+            problems.append('the picture jumps to another shot at %s, which the script does not ask for'
+                            % ', '.join('%.1f s' % t for t in jumps))
+    return problems, notes
 
 
 def score(report):

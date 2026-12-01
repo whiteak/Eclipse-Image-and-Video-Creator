@@ -226,6 +226,14 @@ export async function openFilmPaste(t = (en) => en) {
             && shot.framing.trim().toLowerCase() !== play.shots[i - 1].framing.trim().toLowerCase() ? i + 1 : 0).filter(Boolean);
         if (jumps.length) result.append(el('p', t('Shot {list} continues the shot before but asks for a new framing, so the video will probably cut there. Keep the same framing and put the change in "camera" (for example "the camera pushes in to a close-up").',
             '镜头 {list} 接续上一镜，却换了景别，视频很可能会在那里切镜。请保持同样的景别，把变化写进 "camera"（例如"镜头推近到特写"）。', {list: jumps.join(', ')}).replace('{list}', jumps.join(', ')), 'fv-rc-note'));
+        // What the finished film would show (voices, faces, checks that cannot run): said now, while a change is free.
+        const warnings = Array.isArray(answer.preview?.warnings) ? answer.preview.warnings : [];
+        if (warnings.length) {
+            result.append(el('p', t('Before you film:', '开拍前请留意：'), 'fv-rc-note'));
+            const advice = el('ul'); advice.style.cssText = 'margin:2px 0 0 18px;padding:0';
+            for (const text of warnings.slice(0, 8)) advice.append(el('li', String(text), 'fv-rc-note'));
+            result.append(advice);
+        }
         if (unknown.length) result.append(el('p', t('Not in your cast (described from the script instead): ', '不在角色库中（按剧本描述生成）：') + unknown.join(', '), 'fv-rc-note'));
         request = body; planRows = shots; make.disabled = false; board.disabled = false;
         reach(2, 2);

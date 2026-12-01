@@ -348,6 +348,30 @@ def _likeness(take):
     return min(scores, default=1.)
 
 
+def film_summary(shots):
+    """What the film's chosen takes still carry, in one short line for the end of the film: the shots whose kept take
+    has a check problem (it was the best there was after the reshoot), and the checks that could not run on this
+    computer. Empty when every kept take is clean and checked."""
+    from ..report_card import unchecked
+    weak, missed = [], []
+    for shot in shots:
+        take = next((t for t in shot.get('takes') or () if t.get('take') == shot.get('chosen')), None)
+        qa = (take or {}).get('qa') or {}
+        if qa.get('problems'):
+            weak.append('%s (%s)' % (shot['id'], str(qa['problems'][0])[:70]))
+        if qa.get('error'):
+            missed.append('picture and sound')
+        missed += unchecked(qa.get('notes'))
+    parts = []
+    if weak:
+        more = len(weak) - 3
+        parts.append(_say('仍有问题的镜头：', 'Worth another look: ') + '; '.join(weak[:3])
+                     + (_say('，另有 %d 镜', ' and %d more') % more if more > 0 else '') + '.')
+    if missed:
+        parts.append(_say('本机未能检查：', 'Not checked on this computer: ') + ', '.join(dict.fromkeys(missed)) + '.')
+    return ' '.join(parts)
+
+
 def _selectable(shot):
     return [t for t in shot['takes'] if t['state'] == 'succeeded' and not t['stale']]
 
@@ -630,7 +654,12 @@ def run(tools, production_id, *, ask, stop, wait=25):
                     chosen = dict(snapshot)
                     # The parts of a shot are kept with its chosen take in the production.
                     tools.finish(production_id, by='builtin', ref=_ref(production_id, 'finish', snapshot))
-                    yield dict(shot=None, action='finish', reason=_say('每镜已选定，开始接成影片。', 'Every shot is chosen; joining the film.'))
+                    try:
+                        summary = film_summary(view['shots'])
+                    except Exception:  # noqa: BLE001 - the summary is extra; the film joins either way
+                        summary = ''
+                    yield dict(shot=None, action='finish', reason=(_say('每镜已选定，开始接成影片。', 'Every shot is chosen; joining the film.')
+                                                                   + (' ' + summary if summary else ''))[:400])
                     return
                 if action not in ('choose', 'reshoot'):
                     continue

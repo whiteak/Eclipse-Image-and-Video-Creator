@@ -70,6 +70,34 @@ class Motion(unittest.TestCase):
         self.assertEqual([p['score'] for p in tracks['A']], [.8])
         self.assertEqual(small, 1)
 
+    def test_a_face_that_matches_nobody_counts_against_the_card(self):
+        # The person on screen no longer looks like the card at all: scored low, not left out as "no face".
+        samples = [dict(t=float(i), faces=[dict(name='A', score=.12, box=[100, 100, 400, 500])]) for i in range(6)]
+        tracks, _ = rc.assign(samples, ['A'], strangers=True)
+        summary = rc.face_summary(dict(name='A', bar=.72), tracks['A'])
+        self.assertFalse(summary['passed'])
+        self.assertEqual((summary['median'], summary['lost']), (.12, 6))
+        self.assertEqual(rc.take_qa_part(dict(faces=[summary], flags=[]))[0], ["A's face 0.12, under 0.72"])
+        # A second with a real match keeps it; the stranger beside them is not counted then.
+        both = [dict(t=0., faces=[dict(name='A', score=.8, box=[0, 0, 100, 100]), dict(name='A', score=.1, box=[200, 0, 300, 100])])]
+        self.assertEqual([p['score'] for p in rc.assign(both, ['A'], strangers=True)[0]['A']], [.8])
+
+    def test_only_cast(self):
+        import tempfile
+        from pathlib import Path
+        one = [dict(t=0., faces=[dict(name='A', score=.1, box=[0, 0, 100, 100])])]
+        two = [dict(t=0., faces=[dict(name='A', score=.1, box=[0, 0, 100, 100]), dict(name='A', score=.1, box=[200, 0, 300, 100])])]
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertTrue(rc.only_cast(folder, ['A'], one))           # no prompt saved
+            self.assertFalse(rc.only_cast(folder, ['A'], two))          # more faces than cards: someone else is there
+            self.assertFalse(rc.only_cast(folder, [], one))
+            Path(folder, 'prompt.txt').write_text('[Shot 1] x. <Subject 1> and Ben are the only people in the frame; the space', encoding='utf-8')
+            self.assertFalse(rc.only_cast(folder, ['A'], one))          # Ben has no card
+            Path(folder, 'prompt.txt').write_text('[Shot 1] x. <Subject 1> is the only person in the frame; the space', encoding='utf-8')
+            self.assertTrue(rc.only_cast(folder, ['A'], one))
+            Path(folder, 'prompt.txt').write_text('[Shot 1] x. A is the only person in the frame; the space', encoding='utf-8')
+            self.assertTrue(rc.only_cast(folder, ['A'], one))
+
     def test_face_summary(self):
         card = dict(name='A', bar=.72)
         summary = rc.face_summary(card, [dict(score=s) for s in (.6, .75, .8)])
@@ -162,6 +190,22 @@ class BestTake(unittest.TestCase):
         close = dict(passed=False, faces=[dict(name='Ada', median=.9, bar=.72, passed=True)], flags=[dict(check='pop', text='p')])
         ranked = sorted([weak, close, good], key=rc.score, reverse=True)
         self.assertEqual(ranked, [good, close, weak])
+
+
+class FilmGate(unittest.TestCase):
+    def test_unplanned_cut_is_a_problem_only_where_no_cut_was_asked(self):
+        report = dict(flags=[dict(check='cut', t=4.0, text='Hard cut at 4.0 s.')])
+        self.assertEqual(rc.unplanned_cuts(report, []), [4.0])
+        self.assertEqual(rc.unplanned_cuts(report, [4.3]), [])            # the prompt asks for a cut there
+        self.assertEqual(rc.unplanned_cuts(report, [], seen=[1.0]), [])   # the other check saw no cut there
+        self.assertEqual(rc.unplanned_cuts(report, [], seen=[3.8]), [4.0])
+
+    def test_a_check_that_could_not_run_is_said(self):
+        report = dict(faces=[], flags=[], notes=['Faces not checked: No face checker.', 'Heard: "hello"'])
+        problems, notes = rc.take_qa_part(report)
+        self.assertEqual((problems, notes), ([], ['Faces not checked: No face checker']))
+        self.assertEqual(rc.unchecked(notes), ['faces'])
+        self.assertEqual(rc.unchecked(['Speech not checked: x', "Ada's face 0.80"]), ['speech'])
 
 
 class Continuity(unittest.TestCase):
@@ -260,7 +304,10 @@ class Drafts(unittest.TestCase):
 
 class LoRAStartStep(unittest.TestCase):
     def test_gate_skips_branches_for_the_first_steps(self):
-        import torch
+        try:
+            import torch
+        except ImportError:
+            self.skipTest('needs torch')
         from freevideo_engine import lora_online
         module = torch.nn.Module()
         branch = torch.nn.Module()
@@ -345,7 +392,10 @@ class Ensemble(unittest.TestCase):
         self.assertEqual([r['take'] for r in out['results']], ['t1111', 't2111', 't111'])
 
     def test_build_hybrid(self):
-        import torch
+        try:
+            import torch
+        except ImportError:
+            self.skipTest('needs torch')
         from safetensors.torch import save_file, load_file
         from freevideo_engine import ensemble
         with tempfile.TemporaryDirectory() as folder:

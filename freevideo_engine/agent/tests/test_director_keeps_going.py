@@ -1,6 +1,6 @@
 import unittest
 
-from freevideo_engine.agent.builtin_director import judge
+from freevideo_engine.agent.builtin_director import film_summary, judge
 
 
 def take(n, problems, generation):
@@ -24,6 +24,18 @@ class DirectorKeepsGoing(unittest.TestCase):
         shot = dict(id='rail', state='done', takes=[face(1, .39, 0), face(2, .42, 0), face(3, .61, 1), face(4, .57, 1)],
                     decisions=[dict(action='reshoot', shot='rail')])
         self.assertEqual(judge(shot, {}, ask=None).take, 3)
+
+
+class FilmSummary(unittest.TestCase):
+    def test_names_weak_shots_and_checks_that_did_not_run(self):
+        clean = dict(id='walk', chosen=1, takes=[dict(take=1, qa=dict(ok=True, problems=[], notes=["Ada's face 0.80"]))])
+        self.assertEqual(film_summary([clean]), '')
+        weak = dict(id='rail', chosen=2, takes=[dict(take=1, qa=dict(problems=['x'])),
+                                                dict(take=2, qa=dict(problems=["Ada's face 0.61, under 0.72"], notes=['Speech not checked: no checker']))])
+        text = film_summary([clean, weak])
+        self.assertIn("rail (Ada's face 0.61, under 0.72)", text)
+        self.assertIn('speech', text)
+        self.assertNotIn('walk', text)
 
 
 class ReaderUnavailable(unittest.TestCase):

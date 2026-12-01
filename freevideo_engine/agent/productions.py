@@ -471,6 +471,14 @@ class Productions:
             except spec.SpecError as error:
                 problems.extend(error.errors)
         _domain(production._invalid, problems)
+        try:   # what the finished film would show, said before anything is shot (film_warnings.py)
+            from . import film_warnings
+            from ..report_card import face_python
+            from ..report_card.speech import speech_python
+            result['preview']['warnings'] = film_warnings.warnings(play, cards, faces=face_python() is not None,
+                                                                   speech=speech_python() is not None)
+        except Exception as error:  # noqa: BLE001 - advice only: the plan stands without it
+            logging.getLogger(__name__).warning('Film warnings not made (%s)', type(error).__name__)
         preview = dict(state=state, estimates={})
         with self.changed:
             self._prepare_estimates(preview)
@@ -1236,11 +1244,15 @@ class Productions:
                     # Report Card (fork addition): faces under the card's bar, walking back or a return to the
                     # opening shot fail the take, so the judge picks among the rest or reshoots once.
                     from ..report_card import for_take
-                    problems, notes = for_take(self.jobs.port.output_root, self.jobs.port.input_root, library)
+                    problems, notes = for_take(self.jobs.port.output_root, self.jobs.port.input_root, library,
+                                               planned=planned, seen=result.get('cuts'))
                     result = dict(result, problems=result['problems'] + problems, notes=result['notes'] + notes,
                                   ok=result['ok'] and not problems)
                 except Exception as error:  # noqa: BLE001 - the Report Card is extra evidence, never a blocker
                     logging.getLogger(__name__).warning('Report Card not added to a take check (%s)', error)
+                    # Said on the take, so the film's summary can tell which shots went unchecked.
+                    result = dict(result, notes=result['notes'] + ['Faces not checked: the Report Card could not run (%s)'
+                                                                   % type(error).__name__])
         except Exception as error:  # noqa: BLE001 - a failed check must not block the film; the judge sees it as unchecked
             logging.getLogger(__name__).warning('A take could not be checked (%s)', type(error).__name__)
             result = dict(error=type(error).__name__, problems=[], notes=[], ok=True)
