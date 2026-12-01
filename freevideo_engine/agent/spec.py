@@ -294,7 +294,7 @@ def normalize(value, *, port=None):
             if isinstance(row, str):
                 row = {'from_job' if JOB_ID.fullmatch(row) else 'library' if LIBRARY_ID.fullmatch(row) else 'file': row}
             result['clips'].append(dict(row))
-        result.update({k: value[k] for k in ('transition', 'transition_seconds', 'transitions', 'look', 'letterbox', 'match_skin', 'width', 'height', 'audio', 'name')
+        result.update({k: value[k] for k in ('transition', 'transition_seconds', 'transitions', 'look', 'letterbox', 'match_skin', 'master', 'width', 'height', 'audio', 'name')
                        if k in value})
     elif kind == 'vlm':
         rows = value['questions'] if isinstance(value['questions'], list) else [value['questions']]

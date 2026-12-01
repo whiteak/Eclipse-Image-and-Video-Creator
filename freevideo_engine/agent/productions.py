@@ -1408,6 +1408,8 @@ class Productions:
                     item = dict(kind='assemble', clips=clips, transition=item['transition'],
                                 transition_seconds=record['state']['screenplay'].get('transition_seconds', .5),
                                 match_skin=True,   # shots made one by one: skin colour evened out across the film
+                                # A film with an end card is saved once more by the finisher, so its join is kept finer.
+                                master=isinstance(record['state']['screenplay'].get('brand'), str),
                                 **join_finish(record['state'], item))
                 else:
                     take = next(t for s in record['state']['shots'] for t in s['takes'] if t['job'] == ref)

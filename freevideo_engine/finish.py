@@ -303,7 +303,7 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
     with av.open(str(part), 'w') as container:
         vs = container.add_stream('libx264', rate=round(fps))
         vs.width, vs.height, vs.pix_fmt = width, height, 'yuv420p'
-        vs.options = {'crf': '18', 'preset': 'medium'}
+        vs.options = {'crf': '17', 'preset': 'medium'}   # the film's last save
         aus = container.add_stream('aac', rate=rate)
         aus.layout = 'stereo'
         for index, frame in enumerate(_held(video, total)):

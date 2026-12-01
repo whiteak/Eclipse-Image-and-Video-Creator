@@ -341,6 +341,8 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
         starts.append(position)
         position += plan['frames'] - (overlaps[index] if index < joins else 0)
     total = position
+    if type(master) is not bool:
+        raise ValueError('master must be true or false')
     if type(match_skin) is not bool:
         raise ValueError('match_skin must be true or false')
     colours = skin_gains(_clip_skin(plans, width, height)) if match_skin and joins else []
