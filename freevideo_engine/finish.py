@@ -2,7 +2,7 @@
 
 A preset is a folder under <input>/eclipse-brands/<name>/ with brand.json and its files:
   {"card": "card.png",                      full-frame RGBA end card, faded and risen in
-   "logo": {"frames": ["f00.png", ...], "frame_seconds": 0.12, "x": 300, "y": 1090, "mask": "mask.png"},   optional
+   "logo": {"frames": ["f00.png", ...], "frame_seconds": 0.12, "x": 300, "y": 1090, "width": 480, "mask": "mask.png"},   optional
    "music": "music.flac", "music_start": 6.0, optional
    "saturation": 0.82, "sharpen": 0.6, "grain": 5,  the look (Style D: unsharp 0.6, grain 5)
    "skin_reference": 120.5, "skin_ratio": 0.83,      optional (plan 4.2): saturation chosen per take so the skin inside
@@ -254,8 +254,13 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
     if preset.get('logo'):
         spec = preset['logo']
         scale = fit * design.width / 1080           # logo x/y are given on a 1080-wide card
-        art = [np.asarray(Image.open(folder / name).convert('RGB').resize(
-            (round(Image.open(folder / name).width * scale), round(Image.open(folder / name).height * scale)))) for name in spec['frames']]
+        art = []
+        for name in spec['frames']:
+            frame = Image.open(folder / name).convert('RGB')
+            # "width" is the logo's size on the 1080-wide card; the frames may be drawn larger than that (7 Sins' are 760
+            # wide for a 480 spot, so unscaled the mask cut off the 7).
+            w = spec.get('width', frame.width) * scale
+            art.append(np.asarray(frame.resize((round(w), round(frame.height * w / frame.width)), Image.LANCZOS)))
         logo = (art, float(spec.get('frame_seconds', .12)), ox + round(spec.get('x', 0) * scale), oy + round(spec.get('y', 0) * scale))
         if spec.get('mask'):
             shaped = Image.new('L', (width, height))
