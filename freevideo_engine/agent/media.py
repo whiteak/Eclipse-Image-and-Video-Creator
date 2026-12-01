@@ -13,7 +13,7 @@ MAX_SAMPLES = 64
 MAX_CLIPS = 100
 # As the sharing export: browsers play it, and quality survives one more encode.
 VIDEO_OPTIONS = {'crf': '18', 'preset': 'fast'}
-AUDIO_BIT_RATE = 128_000
+AUDIO_BIT_RATE = 192_000   # stereo AAC; 128k dulled voices over music after a second encode
 AUDIO_CHUNK = 1024
 EPSILON = Fraction(1, 10_000)  # Seconds given as floats may land a hair before a frame time.
 SHARP_SIDE = 384  # Sharpness is measured on a copy this size: fast, and blind to pixel-level noise.
@@ -193,9 +193,49 @@ def clock(seconds):
     return '%02d:%02d.%03d' % (milliseconds // 60000, milliseconds // 1000 % 60, milliseconds % 1000)
 
 
+SOUND_GROUP = 8.     # LU: clips this close to the loudest one are the film's "speaking" level and are matched
+SOUND_LIMIT = 6.     # dB: no clip is turned up or down more than this
+SOUND_PEAK = .98     # a clip that is turned up never passes this sample peak
+CUT_FADE = .03       # s: each side of a hard cut fades this long, so two unrelated soundtracks do not click
+
+
+def sound_gains(levels, group=SOUND_GROUP, limit=SOUND_LIMIT):
+    """One gain in dB per clip from its loudness in LUFS (-inf: silent), so shots made separately sit at one level.
+
+    Takes are generated one by one and come out at different volumes, which a cut then shows as a jump. The clips
+    within `group` LU of the loudest are brought to their median, by at most `limit` dB. Quieter clips (a shot of
+    room tone or footsteps with nobody speaking) are left as they are: they are meant to be quiet."""
+    finite = [level for level in levels if math.isfinite(level)]
+    if len(finite) < 2:
+        return [0.] * len(levels)
+    top = max(finite)
+    loud = sorted(level for level in finite if level >= top - group)
+    if len(loud) < 2:
+        return [0.] * len(levels)
+    middle = len(loud) // 2
+    anchor = loud[middle] if len(loud) % 2 else (loud[middle - 1] + loud[middle]) / 2
+    return [max(-limit, min(limit, anchor - level)) if math.isfinite(level) and level >= top - group else 0. for level in levels]
+
+
+def _clip_levels(plans, starts, joins, overlaps, rate):
+    """The loudness of every clip's own sound in LUFS; nothing is matched (an empty list) when it cannot be measured."""
+    try:
+        from ..audio_loudness import integrated
+        levels = []
+        for index, plan in enumerate(plans):
+            count = _sample(starts[index] + plan['frames'], rate) - _sample(starts[index], rate)
+            levels.append(integrated(_clip_audio(plan, count, rate).T, rate))
+        return levels
+    except Exception:  # noqa: BLE001 - levelling is a finish; the film joins without it
+        return []
+
+
 def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions=None, look='none', letterbox=False,
-             width=None, height=None, audio=True, progress=None, cancelled=None):
+             width=None, height=None, audio=True, progress=None, cancelled=None, smooth_sound=True):
     """Join trimmed clips into one 24 fps H.264/AAC MP4.
+
+    `smooth_sound` brings the clips' sound to one level (sound_gains) and fades a few hundredths of a second on each
+    side of every hard cut, so separately made shots do not jump in volume or click where they meet.
 
     `transition` is how every clip hands over to the next (film_look.TRANSITIONS: a cut, a crossfade, or a styled
     move), unless `transitions` lists one kind per join. `look` grades every frame (film_look.LOOKS) and
@@ -250,6 +290,8 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
         position += plan['frames'] - (overlaps[index] if index < joins else 0)
     total = position
     rate = next((plan['sample_rate'] for plan in plans if plan['sample_rate']), None) if audio else None
+    gains = sound_gains(_clip_levels(plans, starts, joins, overlaps, rate)) if rate and smooth_sound and joins else []
+    gains = gains if len(gains) == len(plans) else [0.] * len(plans)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     temporary = out.with_name('.assemble-%s.mp4' % uuid.uuid4().hex)
@@ -282,7 +324,23 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
                 begin, end = starts[index], starts[index] + plan['frames']
                 limit = _sample(end - outer, rate) if rate else 0
                 if sound is not None:
-                    sound.add(_sample(begin, rate), _clip_audio(plan, _sample(end, rate) - _sample(begin, rate), rate))
+                    samples = _clip_audio(plan, _sample(end, rate) - _sample(begin, rate), rate)
+                    if gains[index]:
+                        gain = 10 ** (gains[index] / 20)
+                        peak = float(np.abs(samples).max()) if samples.size else 0.
+                        if gain > 1 and peak * gain > SOUND_PEAK:
+                            gain = max(1., SOUND_PEAK / peak)
+                        gains[index] = round(20 * math.log10(gain), 2)
+                        samples *= gain
+                    if smooth_sound:
+                        edge = min(round(CUT_FADE * rate), len(samples) // 2)
+                        if edge > 1:
+                            curve = np.sin((np.arange(edge, dtype=np.float32) + .5) / edge * (np.pi / 2))[:, None]
+                            if index and kinds[index - 1] == 'cut':
+                                samples[:edge] *= curve
+                            if index < joins and kinds[index] == 'cut':
+                                samples[-edge:] *= curve[::-1]
+                    sound.add(_sample(begin, rate), samples)
                 kept = []
                 for number, array in enumerate(_frames(plan, width, height)):
                     if number < inner:
@@ -311,7 +369,7 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
     return dict(path=str(out), seconds=total / FPS, frames=total, width=width, height=height,
                 has_audio=rate is not None, sample_rate=rate, transition=transition,
                 transition_seconds=longest / FPS if longest else 0., transitions=kinds,
-                look=finisher.look, letterbox=letterbox,
+                look=finisher.look, letterbox=letterbox, sound_gains_db=[round(g, 2) for g in gains],
                 clips=[dict(source=plan['path'], start=float(plan['start']), end=float(plan['end']),
                             seconds=plan['frames'] / FPS, frames=plan['frames'], output_start=starts[index] / FPS)
                        for index, plan in enumerate(plans)])

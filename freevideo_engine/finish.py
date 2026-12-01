@@ -218,6 +218,22 @@ def read_audio(path, rate, start=0.):
     return data[:, int(start * rate):]
 
 
+def _held(video, total):
+    """`total` RGB frames of a video, one at a time; past its end the last frame is repeated."""
+    import av
+    last, given = None, 0
+    with av.open(str(video)) as container:
+        for frame in container.decode(container.streams.video[0]):
+            if given == total:
+                return
+            last = frame.to_ndarray(format='rgb24')
+            given += 1
+            yield last
+    while last is not None and given < total:
+        given += 1
+        yield last
+
+
 def finish(video, out, folder, preset, words, seed=0, saturation=None):
     """Writes the finished take to `out`; returns (card start in seconds, saturation used)."""
     import av
@@ -226,13 +242,17 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
     rng = np.random.default_rng(seed)
     if saturation is None:
         saturation = take_saturation(video, preset)
+    # Counted first and then read one frame at a time: a whole film held in memory at once (about 6 MB a frame at
+    # 1080p, 9 GB a minute) stopped the finisher on anything much longer than a single take.
     with av.open(str(video)) as container:
         stream = container.streams.video[0]
         fps = float(stream.average_rate or 24)
-        frames = [f.to_ndarray(format='rgb24') for f in container.decode(stream)]
-    height, width = frames[0].shape[:2]
-    start, duration = card_timing(words, len(frames) / fps)
-    frames += [frames[-1]] * (round(duration * fps) - len(frames))   # hold the last frame under the card
+        width, height = stream.width, stream.height
+        count = sum(1 for _ in container.decode(stream))
+    if not count:
+        raise ValueError('The video has no frames.')
+    start, duration = card_timing(words, count / fps)
+    total = max(count, round(duration * fps))   # the last frame is held under the card when the take is shorter
     # The card is scaled to fit inside the frame, never cropped (other shapes than the card's own keep its small print).
     design = Image.open(folder / preset['card']).convert('RGBA')
     fit = min(width / design.width, height / design.height)
@@ -280,7 +300,7 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
         vs.options = {'crf': '18', 'preset': 'medium'}
         aus = container.add_stream('aac', rate=rate)
         aus.layout = 'stereo'
-        for index, frame in enumerate(frames):
+        for index, frame in enumerate(_held(video, total)):
             t = index / fps
             if neutral:
                 frame = neutral_skin(frame, float(neutral.get('white_balance', 0)), float(neutral.get('skin_saturation', 1)),

@@ -411,6 +411,20 @@ class Ensemble(unittest.TestCase):
 
 
 class TrimOpening(unittest.TestCase):
+    def test_a_film_take_is_trimmed_only_when_it_opens_with_a_jump(self):
+        from unittest import mock
+        clean = dict(fps=24, faces=[], flags=[dict(check='cut', t=3., text='c')])
+        with mock.patch.object(rc, 'saved', lambda o, i: clean), mock.patch.object(rc, 'trim_opening') as trim:
+            self.assertFalse(rc.trim_film_take('o', 'i', 'x'))
+            trim.assert_not_called()
+        popped = dict(fps=24, faces=[], flags=[dict(check='pop', frame=2, text='p')])
+        with mock.patch.object(rc, 'saved', lambda o, i: popped), \
+                mock.patch.object(rc, 'trim_opening', lambda o, i, t: dict(popped, flags=[], trimmed_frames=3)):
+            self.assertTrue(rc.trim_film_take('o', 'i', 'x'))
+        with mock.patch.object(rc, 'saved', lambda o, i: dict(popped, flags=[dict(check='pop', frame=9, text='late')])), \
+                mock.patch.object(rc, 'trim_opening', lambda o, i, t: popped):   # too late to be a pop: nothing cut
+            self.assertFalse(rc.trim_film_take('o', 'i', 'x'))
+
     def test_cuts_only_an_early_pop_and_keeps_the_original(self):
         from unittest import mock
         with tempfile.TemporaryDirectory() as root:

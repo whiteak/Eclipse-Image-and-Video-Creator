@@ -1238,6 +1238,14 @@ class Productions:
     def _inspect(self, identity, job, library, seconds, lines, planned=None, first=None, last=None):
         try:
             with self.jobs.cpu:
+                try:
+                    # An opening jump (the first frames flash or blend before the take settles) shows at every cut of a
+                    # film, so it is cut away before the take is checked; the original stays beside it. Two-person takes
+                    # already had this; one-person takes joined with it left in.
+                    from ..report_card import trim_film_take
+                    trim_film_take(self.jobs.port.output_root, self.jobs.port.input_root, library)
+                except Exception as error:  # noqa: BLE001 - an untrimmed take is still a take
+                    logging.getLogger(__name__).warning('A film take was not trimmed (%s)', type(error).__name__)
                 result = take_qa.check(self.jobs.port.library_video(library), seconds=seconds,
                                        lines=lines, transcribe=self.transcribe, planned=planned, first=first, last=last)
                 try:

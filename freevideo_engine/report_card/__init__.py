@@ -720,6 +720,15 @@ def _trim_opening(output_root, input_root, identity):
     return report
 
 
+def trim_film_take(output_root, input_root, identity):
+    """A film take's opening jump cut away before the take is judged and joined (trim_opening); True when it was cut.
+    A take without one is left untouched."""
+    report = saved(output_root, identity) or build(output_root, input_root, identity)
+    if not any(f.get('check') == 'pop' for f in report.get('flags') or ()):
+        return False
+    return trim_opening(output_root, input_root, identity).get('trimmed_frames', 0) > report.get('trimmed_frames', 0)
+
+
 def line_up_voice(output_root, input_root, identity):
     """Moves a take's sound by the Report Card's lip-sync offset, so the voice meets the lips without a new take. The
     first original is kept as video.unsynced.mp4 and every shift starts from it (the total offset is saved as
