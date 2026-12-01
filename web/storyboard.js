@@ -85,8 +85,19 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     const present = kind === 'start' && named.length ? named : people;
                     const photos = photosFor(present), faces = present.flatMap(key => photos[key]);
                     const carded = present.filter(key => typeof play.characters?.[key]?.card === 'string');
-                    // Every shot, one person included, starts from a picture drawn in its own set: the card's approved still has its own
-                    // backdrop, and a take starting from it cut to the scripted set after a frame or two (1 Dec 2026).
+                    // One person with a LoRA Studio recipe in a tall film: the shot starts from their own approved still, with their
+                    // LoRA; no picture is drawn. Every Scarlett take at 0.74-0.88 was made this way (the take may cut off the still
+                    // after a few frames, which the Report Card trims). Wide films draw the picture: the stills are tall.
+                    const [aw, ah] = String(play.aspect || '9:16').split(':').map(Number);
+                    const still = kind === 'start' && !ends[i] && people.length === 1 && carded.length === 1 && !(aw > ah)
+                        ? castPhotos[play.characters[carded[0]].card]?.still : null;
+                    if (still) {
+                        frames[i] = {own: true};
+                        img.src = api.apiURL('/view?' + new URLSearchParams({filename: still.split('/').pop(), subfolder: still.split('/').slice(0, -1).join('/'), type: 'input'}));
+                        say.textContent = t(`Starts from ${play.characters[carded[0]].name || carded[0]}'s own approved still.`, `从${play.characters[carded[0]].name || carded[0]}自己的定妆照开始。`);
+                        check();
+                        return;
+                    }
                     if (setText && present.length && carded.length === present.length) {
                         // Composite: the set drawn empty (from the words box), then the cast placed from their photos.
                         if (kind === 'end' && !frames[i]?.start) throw new Error(t('Draw the start picture first.', '请先画开始画面。'));
