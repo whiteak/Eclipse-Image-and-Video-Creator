@@ -10,7 +10,7 @@ import { productVersion } from './updates.js';
 import { skin } from './glass/library.js';
 import { copyText as copySelected } from './clipboard_text.js';
 
-const ISSUE_FORM = 'https://github.com/FlashML-org/FreeVideo/issues/new';
+const ISSUE_FORM = 'https://github.com/whiteak/Eclipse-Image-and-Video-Creator/issues/new';
 const DRAFT_KEY = 'freevideo.feedback-draft';
 const MAX_TEXT = 1500;
 const MAX_DIAGNOSTICS = 3000;

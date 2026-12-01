@@ -566,7 +566,7 @@ function details(problems) {
 
 // "Report a problem": the feedback form with the failed checks in it. This card runs when other files
 // fail to load, so it builds the address itself (no shared module) and removes places and addresses.
-const ISSUE_FORM = 'https://github.com/FlashML-org/FreeVideo/issues/new';
+const ISSUE_FORM = 'https://github.com/whiteak/Eclipse-Image-and-Video-Creator/issues/new';
 const forgetPlaces = text => String(text)
     // A local file written as a URL (file:///C:/Users/..., file://localhost/..., %-escaped) is a place too.
     .replace(/(^|[^A-Za-z0-9_\/])file:(?:\/\/[^\/\s'"<>]*)?(?:\/+|(?=[A-Za-z]:[\\/]))[^'"<>|\r\n]*/gi, '$1<path>')
@@ -657,7 +657,7 @@ function show(problems, asked = false) {
     for (const [index, text] of adviceText.split('GitHub issue').entries()) {
         if (index) {
             const link = document.createElement('a');
-            link.textContent = 'GitHub issue'; link.href = 'https://github.com/FlashML-org/FreeVideo/issues';
+            link.textContent = 'GitHub issue'; link.href = 'https://github.com/whiteak/Eclipse-Image-and-Video-Creator/issues';
             link.target = '_blank'; link.rel = 'noopener noreferrer';
             Object.assign(link.style, {color: '#f2b544', textDecoration: 'underline', font: 'inherit'});
             advice.append(link);
