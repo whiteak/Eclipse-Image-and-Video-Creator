@@ -71,6 +71,22 @@ def neutral_blacks(source, target):
     return target
 
 
+def neutral_copy(input_root, name):
+    """The input name of a neutral-black copy of an input picture (neutral_blacks), made once under
+    input/freevideo/ensemble/ and named by the picture's content."""
+    import hashlib
+    input_root = Path(input_root)
+    source = (input_root / name).resolve()
+    if not source.is_relative_to(input_root.resolve()) or not source.is_file():
+        raise ValueError('Picture not found in the input folder: %s' % name)
+    folder = input_root / 'freevideo' / 'ensemble'
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / ('neutral-%s.png' % hashlib.sha256(source.read_bytes()).hexdigest()[:16])
+    if not target.is_file():
+        neutral_blacks(source, target)
+    return target.relative_to(input_root).as_posix()
+
+
 def card_pictures(card, link=None):
     """(face, second photo, outfit still) input names of a character card; any may be None."""
     by_label = {}
@@ -169,7 +185,6 @@ def graph(prompt, pictures, width, height, seconds, seed, *, steps=20, turbo=Fal
 def prepare(output_root, input_root, card_ids, opening, text, voices=False):
     """(reference picture names, full prompt, cards) for the cards (ids, in order) and the opening picture (an input
     name). The opening picture and outfit stills are replaced by neutral-black copies under input/freevideo/ensemble/."""
-    import hashlib
     input_root = Path(input_root)
     store = Path(output_root) / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
     cards = []
@@ -184,17 +199,11 @@ def prepare(output_root, input_root, card_ids, opening, text, voices=False):
     links = read_links(input_root)
     pictures, head = plan(cards, links, opening, voices)
     outfits = {card_pictures(c, links.get(c['id']))[2] for c in cards}
-    folder = input_root / 'freevideo' / 'ensemble'
-    folder.mkdir(parents=True, exist_ok=True)
     for i, name in enumerate(pictures):
-        source = (input_root / name).resolve()
-        if not source.is_relative_to(input_root.resolve()) or not source.is_file():
-            raise ValueError('Picture not found in the input folder: %s' % name)
         if i == 0 or name in outfits:
-            target = folder / ('neutral-%s.png' % hashlib.sha256(source.read_bytes()).hexdigest()[:16])
-            if not target.is_file():
-                neutral_blacks(source, target)
-            pictures[i] = target.relative_to(input_root).as_posix()
+            pictures[i] = neutral_copy(input_root, name)
+        elif not (input_root / name).resolve().is_relative_to(input_root.resolve()) or not (input_root / name).is_file():
+            raise ValueError('Picture not found in the input folder: %s' % name)
     return pictures, head + text, cards
 
 

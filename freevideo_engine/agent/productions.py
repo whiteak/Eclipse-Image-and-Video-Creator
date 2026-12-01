@@ -1432,6 +1432,8 @@ class Productions:
             frames = {k: v for k, v in (item.get('media') or {}).items()
                       if k in ('first', 'last') and not (isinstance(v, dict) and 'from_job' in v)}
             item['media'] = dict(frames, references=self._own(item) + deepcopy(resolved['references']))
+            if ensemble_shot(resolved, shot, item) and resolved.get('photos'):
+                self._neutral(item, resolved, self._current(play))
             if ensemble_shot(resolved, shot, item):
                 try:   # made once on first use (hybrid_cache); without its model files the shot stays on the usual model
                     from ..ensemble import build_package
@@ -1444,6 +1446,29 @@ class Productions:
         item['metadata'] = dict(item.get('metadata') or {}, cast=dict(resolved['cards']),
                                 cast_reference=resolved['cast_reference'])
         return resolved
+
+    def _neutral(self, item, resolved, cards):
+        """'photos' mode (drama.CAST_PICTURES): the first frame and each person's front view go in as copies with the
+        colour taken out of their dark pixels, as the Ensemble shot does (a plum cast in dark clothes otherwise comes out
+        as a purple dress). A picture that is not a plain input file is left as it is."""
+        from ..ensemble import neutral_copy
+        fronts = set()
+        for person in resolved.get('people') or ():
+            for row in (cards.get(person['card']) or {}).get('images') or ():
+                if row.get('label') == 'front' and isinstance((row.get('media') or {}).get('file'), str):
+                    fronts.add(row['media']['file'])
+        media = item['media']
+        first = media.get('first') if isinstance(media.get('first'), dict) else None
+        if first is not None and isinstance(first.get('file'), str):
+            fronts.add(first['file'])
+        made = {}
+        for row in [first] + list(media.get('references') or ()):
+            if isinstance(row, dict) and row.get('file') in fronts:
+                try:
+                    made.setdefault(row['file'], neutral_copy(self.jobs.port.input_root, row['file']))
+                    row['file'] = made[row['file']]
+                except (OSError, ValueError) as error:
+                    logging.getLogger(__name__).warning('A reference picture kept its colours: %s', error)
 
     @staticmethod
     def _own(item):

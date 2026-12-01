@@ -63,6 +63,11 @@ CARD = re.compile(r'c[0-9a-f]{12}')  # characters.<key>.card names a cast librar
 # How a shot carries its cast cards. Change these after the reference tests; nothing else needs to.
 # Each person is two pictures: one sheet of every view (made by the cast library when the card has none), then
 # the face close-up. A continuing shot with several people has no room for two each: it carries one picture a person.
+# screenplay.cast_pictures: which of a card's pictures a shot with several carded people carries. 'sheet' (the default):
+# the sheet of every view and the face. 'photos': the face, a second photo and the front view, as the Ensemble shot does
+# (ensemble.card_pictures), which held two faces at 0.85 and 0.73 where films on the sheet scored 0.41-0.61 (2 Dec 2026).
+CAST_PICTURES = ('sheet', 'photos')
+PHOTO_ORDER = ('face', 'other', 'front')
 FACE_ORDER = ('face', 'front', 'three_quarter')  # the one picture standing for a person, then any other label, in card order
 MAX_VOICES = 3      # voice clips per shot, the model limit
 MAX_REFERENCES = 32
@@ -121,6 +126,8 @@ def check(play, single_seconds=BLOCK_SECONDS):
     if 'letterbox' in play and type(play['letterbox']) is not bool:
         problem('/letterbox', 'must be true or false')
     # The brand preset whose end card, look and sound finish the joined film (finish.py); a folder name, never a path.
+    if 'cast_pictures' in play and play['cast_pictures'] not in CAST_PICTURES:
+        problem('/cast_pictures', 'must be one of: %s' % ', '.join(CAST_PICTURES))
     if 'brand' in play and (not isinstance(play['brand'], str) or not BRAND.fullmatch(play['brand'])):
         problem('/brand', 'must be the name of a brand preset')
     if 'transition_seconds' in play and (type(play['transition_seconds']) not in (int, float)
@@ -515,6 +522,21 @@ def sheet_of(card):
     return own or card.get('_sheet')
 
 
+def person_photos(card, count=3):
+    """The pictures one person carries in 'photos' mode: the face (else the front view), a second photo and the front
+    view for the clothes; a card without those labels falls back to its other pictures. No sheet."""
+    by_label, rest = {}, []
+    for row in card.get('images') or []:
+        if row['label'] != 'sheet':
+            by_label.setdefault(row['label'], row['media'])
+            rest.append(row['media'])
+    chosen = []
+    for media in [by_label.get(label) for label in PHOTO_ORDER] + _views(card) + rest:
+        if media is not None and media.get('file') not in [seen.get('file') for seen in chosen]:
+            chosen.append(media)
+    return chosen[:count]
+
+
 def person_pictures(card, *, alone=True, continues=False):
     """The pictures one person carries into a shot, in order: the sheet, then the face close-up (the front view
     when there is no face). Two of them on every device. A card that has no sheet (one picture, or none could be
@@ -576,6 +598,7 @@ def cast_references(play, shot, cards, *, continues=False):
         result['cast_reference'] = 'missing' if result['missing'] else 'own'
         return result
     offset = len(own or [])  # the shot's own pictures come first; the cards follow them
+    photos = play.get('cast_pictures') == 'photos' and (len(keys) >= 2 or first_and_cast)
     spoken = {}
     for line in shot.get('lines', []):
         spoken[line['who']] = spoken.get(line['who'], 0) + 1
@@ -589,7 +612,10 @@ def cast_references(play, shot, cards, *, continues=False):
         if card is None:
             result['missing'].append(key)
             continue
-        images = person_pictures(card, alone=alone, continues=continues)
+        if photos and not continues:
+            images = person_photos(card, 3 if len(keys) <= 2 else 2)
+        else:
+            images = person_pictures(card, alone=alone, continues=continues)
         if continues:
             if images and offset + len(chosen) < specs.CONTINUED_PICTURES:
                 chosen.append((key, card, images, False))
@@ -642,6 +668,7 @@ def cast_references(play, shot, cards, *, continues=False):
                                  pictures=None, audio=None))
     result['references'].extend(clips)
     result['own_pictures'] = offset
+    result['photos'] = bool(photos)
     result['pictures_each'] = max((len(images) for _, _, images, _ in chosen), default=0) or None
     if subjects:
         result['prefix'] = subject_definitions(subjects)
