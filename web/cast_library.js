@@ -144,6 +144,11 @@ export function createCastLibrary({api, text, viewURL, uploadOne, onChange = () 
         name.placeholder = word(text('Name', '名字'), text('Name', '名称')); name.setAttribute('aria-label', name.placeholder);
         name.oninput = () => sync();
         name.onkeydown = event => { if (event.key === 'Enter') event.preventDefault(); };
+        // A person's height, so two people in one storyboard picture stand at the right size beside each other.
+        const tall = el('input', 'fv-cast-name fv-cast-height'); tall.type = 'number'; tall.min = 50; tall.max = 250; tall.step = 1; tall.hidden = scene || prop;
+        tall.placeholder = text('Height in cm (optional), for example 175', '身高（厘米，可选），例如 175'); tall.setAttribute('aria-label', text('Height in cm', '身高（厘米）'));
+        tall.onkeydown = name.onkeydown;
+        const heightOf = () => { const v = Math.round(Number(tall.value)); return tall.value.trim() && v >= 50 && v <= 250 ? v : null; };
         const tabs = el('div', 'fv-cast-tabs'); tabs.setAttribute('role', 'tablist');
         tabs.setAttribute('aria-label', text('Images', '图片'));
         const uploadTab = button('', text('Upload images', '上传图片'), () => select('upload'));
@@ -174,7 +179,7 @@ export function createCastLibrary({api, text, viewURL, uploadOne, onChange = () 
             : text('Make the images from a prompt', '按提示词生成图片'));
         tipOf(photoTab, text('From a photo', '从照片生成'), text('Make the face close-up, front, side and back from one photo of the person', '用一张人物照片生成脸部特写、正面、侧面和背面'));
         const issue = issueButton(text, () => ({where: CAST_ISSUE, message: status.textContent})); issue.hidden = true;
-        dialog.append(top, name, tabs, photoPane, uploadPane, imagePane, aiPane, status, issue, actions); tabs.append(photoTab, uploadTab, aiTab);
+        dialog.append(top, name, tall, tabs, photoPane, uploadPane, imagePane, aiPane, status, issue, actions); tabs.append(photoTab, uploadTab, aiTab);
 
         // A refresh notice is plain secondary text; only failures are shown as errors.
         const message = (content, notice = false) => {
@@ -306,7 +311,7 @@ export function createCastLibrary({api, text, viewURL, uploadOne, onChange = () 
             try {
                 const card = await get(id);
                 if (closed) return;
-                revision = card.revision; name.value = card.name;
+                revision = card.revision; name.value = card.name; tall.value = Number.isFinite(card.height_cm) ? card.height_cm : '';
                 for (let i = 0; i < SLOTS; i++) release(i);
                 // A card may have no front picture (the API does not require one): all its pictures stay, in order, and
                 // saving does not ask for a front; the front slot is only reserved while there is a front to keep first.
@@ -361,7 +366,7 @@ export function createCastLibrary({api, text, viewURL, uploadOne, onChange = () 
                 }
                 if (id && scene) images.push(...beyond);
                 if (closed) return;
-                const body = {name: name.value.trim(), images, ...(scene && pickedLoras ? {loras: pickedLoras} : {})};
+                const body = {name: name.value.trim(), images, ...(scene && pickedLoras ? {loras: pickedLoras} : {}), ...(tall.hidden ? {} : {height_cm: heightOf()})};
                 await value(await (id ? agentSend(api, 'PATCH', path(id), {revision, ...body})
                     : agentPost(api, '/freevideo/agent/cast', {kind, ...body})));
                 maker?.markSaved?.();

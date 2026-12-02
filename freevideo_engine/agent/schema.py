@@ -793,6 +793,7 @@ def cast_schema(name, *, local=False):
     sound['oneOf'][1]['properties']['url'] = picture['oneOf'][1]['properties']['url']
     sound['oneOf'][1]['allOf'] = sound['oneOf'][1]['allOf'][:1]
     fields = dict(name=string(120), description=nullable(string(1000)),
+                  height_cm=nullable(number(50, 250, integer=True, description='A person\'s height in cm, so people in one picture are drawn to scale.')),
                   images=array(obj(dict(media=picture, label=enum(LABELS)), ('media',)), 0, 6),
                   voice=nullable(obj(dict(media=sound, start=number(0, 3600, default=0), end=number(0, 3600)), ('media',))),
                   loras=image_loras())

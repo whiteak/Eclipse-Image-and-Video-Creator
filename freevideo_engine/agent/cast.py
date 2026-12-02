@@ -504,6 +504,7 @@ class Cast:
             supplied = dict(name=True, description=value.get('description') is not None,
                             images=bool(images), voice=voice is not None)
             card = dict(id=identity, kind=value['kind'], name=value['name'], description=value.get('description'),
+                        height_cm=value.get('height_cm'),
                         images=images, voice=voice, loras=loras, revision=1, created_at=stamp, updated_at=stamp, by=by,
                         origin=by, made_for=made_for, used_by=[],
                         edited_by_user={k: by == 'user' and supplied[k] for k in EDITABLE},
@@ -608,6 +609,8 @@ class Cast:
         for key in ('name', 'description'):
             if key in value and value[key] != card[key]:
                 changes[key] = value[key]
+        if 'height_cm' in value and value['height_cm'] != card.get('height_cm'):   # cards from before 2 Dec 2026 have none
+            changes['height_cm'] = value['height_cm']
         if 'images' in value:
             known = {row['media']['file']: row for row in card['images']}
             offered = {row['media']['file']: row for row in card['candidates']}
