@@ -430,6 +430,18 @@ def check_kept(output_root, input_root, frame, cards, people=None):
     return check_picture(output_root, input_root, picture, ids, people if isinstance(people, int) else None)
 
 
+def look_kept(service, output_root, input_root, frame, cards, people=None, words=None):
+    """The picture reader's answers (report_card.look.look_picture) about a kept storyboard picture."""
+    inputs = Path(input_root).resolve()
+    picture = (inputs / str(frame)).resolve()
+    if not picture.is_relative_to(inputs / KEPT) or not picture.is_file():
+        raise ValueError('Unknown picture: %s' % frame)
+    ids = [c for c in cards or [] if isinstance(c, str) and c.isalnum()]
+    from .report_card.look import look_picture
+    return look_picture(service, output_root, input_root, picture, ids, people if isinstance(people, int) else None,
+                        words if isinstance(words, str) else None)
+
+
 def register():
     from aiohttp import web
     import asyncio
@@ -481,6 +493,29 @@ def register():
         except (ValueError, TypeError, KeyError, OSError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result or dict(unchecked=True), headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/storyboard/look')
+    async def look_route(request):
+        """{frame, cards, people, words}: the picture reader's check of a kept picture (people, hands, placing, clothes,
+        pose). It uses the graphics card, so it is refused while anything renders."""
+        guarded(request)
+        service = getattr(server, '_freevideo_prompt_vlm', None)
+        running, pending = server.prompt_queue.get_current_queue()
+        if service is None:
+            return web.json_response(dict(error='The picture reader is not available in this installation.'), status=409)
+        if running or pending:
+            return web.json_response(dict(error='The picture reader uses the graphics card: ask again when nothing is rendering.'), status=409)
+        try:
+            body = await request.json()
+            result = await asyncio.to_thread(look_kept, service, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
+                                             body.get('frame'), body.get('cards'), body.get('people'), body.get('words'))
+        except ValueError as error:
+            words = {'busy': 'The picture reader is busy with another job; try again in a moment.',
+                     'model_missing': 'The picture reader is not installed yet (Settings, prompt helper).'}
+            return web.json_response(dict(error=words.get(str(error), str(error))), status=409)
+        except (TypeError, KeyError, OSError, RuntimeError) as error:
+            return web.json_response(dict(error=str(error)), status=400)
+        return web.json_response(result, headers={'Cache-Control': 'no-store'})
 
     @server.routes.post('/freevideo/storyboard/keep')
     async def keep_route(request):

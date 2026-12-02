@@ -59,6 +59,26 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
     const board = el('div'); board.className = 'fv-film-board'; board.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:52vh;overflow:auto';
     host.append(board);
     const frames = {};   // shot index -> {start: {frame, reference}, end: {frame}}
+    // The picture reader's check (people, hands, placing, clothes, pose) of every drawn picture, asked for with a button
+    // once the board is drawn: it uses the graphics card, so it does not run between pictures.
+    const readable = new Map();   // "shot:kind" -> {frame, cards, people, words, note}
+    const read = el('button', t('Check pictures (hands, clothes, pose)', '检查画面（手、服装、姿势）')); read.disabled = true; read.style.cssText = 'margin:6px 0';
+    read.title = t('Has the picture reader look at every storyboard picture before filming. Takes a few seconds per picture.', '拍摄前让读图模型检查每张分镜。每张几秒钟。');
+    read.onclick = async () => {
+        read.disabled = true;
+        for (const row of readable.values()) {
+            row.note.style.color = ''; row.note.textContent = t('Checking…', '检查中…');
+            try {
+                const found = await (await api.fetchApi('/freevideo/storyboard/look', {method: 'POST', headers: library,
+                    body: JSON.stringify({frame: row.frame, cards: row.cards, people: row.people, words: row.words})})).json();
+                if (found.error) { row.note.textContent = found.error; if (!found.flags) break; }
+                else if (found.flags?.length) { row.note.style.color = '#e0a030'; row.note.textContent = found.flags.map(f => f.text).join(' '); }
+                else row.note.textContent = t('Looks right.', '看起来没问题。');
+            } catch (error) { row.note.textContent = error.message; break; }
+        }
+        read.disabled = false;
+    };
+    host.append(read);
     const jobs = [];
     (play.shots || []).forEach((shot, i) => {
         if (shot.continue) return;      // a continuing shot starts from the shot before it
@@ -73,7 +93,8 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
             const setText = (sets[i] || {})[kind] || '';
             words.value = setText || (kind === 'start' ? firstSentence(shot.action || shot.idea || shot.prompt) : ends[i]);
             words.title = t('What this picture shows. Change it, then press Redo.', '这张画面要表现的内容。修改后点重画。');
-            redo.disabled = true; box.append(el('b', kind === 'start' ? t('Start', '开始') : t('End', '结尾')), img, words, say, redo);
+            const look = el('div'); look.style.cssText = 'font-size:11px';
+            redo.disabled = true; box.append(el('b', kind === 'start' ? t('Start', '开始') : t('End', '结尾')), img, words, say, look, redo);
             let seed = 1000 + i * 10 + (kind === 'end' ? 5 : 0);
             // Each kept picture is face-checked before any film is shot from it: a film cannot look more like someone
             // than its first frame, and an extra figure in the picture is an extra figure in the take.
@@ -89,8 +110,9 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     else if (scores) say.textContent = t(`Faces: ${scores}.`, `人脸：${scores}。`);
                 } catch { /* the check is advice: without it the picture stands as before */ }
             };
+            const offer = (frame, cards, count, moment) => { readable.set(`${i}:${kind}`, {frame, cards, people: count, words: moment, note: look}); read.disabled = false; };
             const draw = async () => {
-                drawn += 1; say.style.color = '';
+                drawn += 1; say.style.color = ''; look.textContent = ''; readable.delete(`${i}:${kind}`);
                 redo.disabled = true; say.textContent = t('Drawing…', '绘制中…');
                 try {
                     // The start picture shows who is there at the first moment (named in the action's first sentence);
@@ -173,7 +195,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         const name = kept.frame.split('/').pop();
                         img.src = api.apiURL('/view?' + new URLSearchParams({filename: name, subfolder: kept.frame.split('/').slice(0, -1).join('/'), type: 'input'}));
                         say.textContent = ''; redo.disabled = false; seed += 1; check();
-                        void inspect(kept.frame, cast.map(c => c[0]), present.length);
+                        void inspect(kept.frame, cast.map(c => c[0]), present.length); offer(kept.frame, cast.map(c => c[0]), present.length, placing);
                         return;
                     }
                     let prompt, images;
@@ -189,6 +211,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     img.src = api.apiURL('/view?' + new URLSearchParams({filename: file.split('/').pop(), subfolder: file.split('/').slice(0, -1).join('/'), type: 'output'}));
                     say.textContent = '';
                     if (carded.length) void inspect(kept.frame, carded.map(key => play.characters[key].card), present.length);
+                    offer(kept.frame, carded.map(key => play.characters[key].card), present.length, kind === 'start' ? firstSentence(shot.action || shot.idea || shot.prompt) : ends[i]);
                 } catch (error) { say.textContent = error.message; }
                 redo.disabled = false; seed += 1; check();
             };

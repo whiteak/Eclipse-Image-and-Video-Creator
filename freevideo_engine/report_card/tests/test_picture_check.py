@@ -62,3 +62,30 @@ class Routes(unittest.TestCase):
         from freevideo_engine import storyboard
         self.assertTrue(callable(storyboard.register))
         self.assertTrue(callable(storyboard.check_kept))
+
+
+class Reader(unittest.TestCase):
+    def setUp(self):
+        from freevideo_engine.report_card import look
+        self.look = look
+        self.cards = [dict(id='c1', name='James', description='black suit, white shirt')]
+
+    def test_questions_cover_people_hands_placing_clothes_pose(self):
+        request, kinds = self.look.picture_questions('freevideo/storyboard/a.png', self.cards, {}, 'James sits at the table.')
+        self.assertEqual(kinds, ['people', 'hands', 'placing', 'wardrobe:James', 'posture'])
+        self.assertEqual(len(request['questions']), 5)
+        self.assertIn('black suit', request['questions'][3]['text'])
+        self.assertTrue(all(q['images'][0]['file'].endswith('a.png') for q in request['questions']))
+
+    def test_answers_become_warnings(self):
+        kinds = ['people', 'hands', 'placing', 'wardrobe:James', 'posture']
+        answers = [dict(text='{"count": 3}'), dict(text='{"problems": ["six fingers on the left hand"]}'),
+                   dict(text='{"problems": []}'), dict(text='{"problems": [{"what": "shirt is blue"}]}'), dict(text='not json')]
+        flags = self.look.read_picture_answers(kinds, answers, people=2)
+        self.assertEqual([f['check'] for f in flags], ['people', 'hands', 'wardrobe'])
+        self.assertEqual(flags[0]['text'], '3 people in the picture, but the shot has 2.')
+        self.assertEqual(flags[2]['text'], 'Clothes (James): shirt is blue')
+
+    def test_right_picture_has_no_warnings(self):
+        answers = [dict(text='{"count": 2}')] + [dict(text='{"problems": []}')] * 2
+        self.assertEqual(self.look.read_picture_answers(['people', 'hands', 'placing'], answers, people=2), [])

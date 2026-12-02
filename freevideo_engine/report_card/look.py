@@ -175,3 +175,83 @@ def look(service, output_root, input_root, identity, report):
     report['passed'] = report.get('checks_passed', report['passed']) and not flags
     (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
     return report
+
+
+def picture_questions(image, cards, links, action=None):
+    """The ask request for one still (a storyboard picture, input name `image`): people, hands, each card's clothes and
+    the posture the shot's words give, asked before any film is shot from it."""
+    shown = [dict(file=image, label='the picture')]
+    rows = [
+        dict(text='How many people are visible in the picture? Look at the whole picture, the background and the edges '
+                  'too: count everyone, including people who are small, far away, out of focus, partly hidden, seen from '
+                  'behind or reflected in glass, and count a second copy of the same person as another person. '
+                  'Return JSON: {"count": integer}.', images=shown),
+        dict(text='Look at every visible hand. Are there extra, missing, fused or bent-wrong fingers, extra hands or '
+                  'limbs, or hands melting into objects? Return JSON: {"problems": [short text]}, an empty list when '
+                  'the hands look right.', images=shown),
+        dict(text='Does any person look pasted in: floating above the floor, cut off at an edge of their body, the wrong '
+                  'size for the room or for the person beside them, or lit from a clearly different side than the room? '
+                  'Return JSON: {"problems": [short text]}, an empty list when everyone sits naturally in the place.',
+             images=shown),
+    ]
+    kinds = ['people', 'hands', 'placing']
+    for card in cards[:5]:
+        wear = wardrobe_of(card, links)
+        if wear:
+            rows.append(dict(text='%s should be wearing: %s. If %s is visible, check only these: a wrong colour, fabric '
+                                  'that is sheer or see-through where it should be solid, a missing item, or an accessory '
+                                  'on the wrong side. Do not report whether a coat is open or closed, seams, folds, '
+                                  'creases or lighting. Return JSON: {"problems": [short text]}, an empty list when it '
+                                  'matches.' % (card['name'], wear, card['name']), images=shown))
+            kinds.append('wardrobe:' + card['name'])
+    if action:
+        rows.append(dict(text='The script for this moment says: "%s". For each person the script describes, is their '
+                              'posture what the script says: standing, sitting, lying, kneeling or walking? Report only a '
+                              'clear mismatch. Return JSON: {"problems": [short text]}, an empty list when it matches or '
+                              'the script does not say.' % ' '.join(str(action).split())[:600], images=shown))
+        kinds.append('posture')
+    return dict(mode='ask', format='json', max_tokens=300, system=SYSTEM, questions=rows), kinds
+
+
+LABELS = dict(hands='Hands', placing='Placing', posture='Pose')
+
+
+def read_picture_answers(kinds, answers, people=None):
+    """[{check, text}] from the reader's answers about one still; an unusable answer is left out (the check is advice)."""
+    from ..prompt_vlm.rules import parse_json
+    flags = []
+    for kind, answer in zip(kinds, answers):
+        try:
+            value = parse_json(answer.get('text', ''))[1]
+        except (ValueError, AttributeError):
+            continue
+        if not isinstance(value, dict):
+            continue
+        if kind == 'people':
+            count = value.get('count')
+            if isinstance(count, int) and not isinstance(count, bool) and isinstance(people, int) and people > 0 and count > people:
+                flags.append(dict(check='people', text='%d people in the picture, but the shot has %d.' % (count, people)))
+            continue
+        label = 'Clothes (%s)' % kind.split(':', 1)[1] if kind.startswith('wardrobe:') else LABELS[kind]
+        for what in (value.get('problems') if isinstance(value.get('problems'), list) else [])[:3]:
+            what = what.get('what') if isinstance(what, dict) else what
+            if isinstance(what, str) and what.strip():
+                flags.append(dict(check=kind.split(':')[0], text='%s: %s' % (label, what.strip()[:160])))
+    return flags
+
+
+def look_picture(service, output_root, input_root, picture, ids, people=None, words=None):
+    """The picture questions on one kept picture under the input folder: dict(flags=[{check, text}])."""
+    from . import cast_cards
+    from ..lora_studio.cast_loras import read_links
+    root = Path(input_root).resolve()
+    picture = Path(picture).resolve()
+    cards = cast_cards(output_root, input_root, picture.parent / '.none', wanted=ids)
+    store = Path(output_root) / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
+    for card in cards:
+        try:
+            card['description'] = json.loads((store / (card['id'] + '.json')).read_text(encoding='utf-8'))['card'].get('description')
+        except (OSError, ValueError, KeyError, TypeError):
+            card['description'] = ''
+    request, kinds = picture_questions(picture.relative_to(root).as_posix(), cards, read_links(input_root), words)
+    return dict(flags=read_picture_answers(kinds, ask(service, request), people))
