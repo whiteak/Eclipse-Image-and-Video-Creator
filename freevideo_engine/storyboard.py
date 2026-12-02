@@ -449,7 +449,7 @@ def one_face(path):
     return _faces[key]
 
 
-STANDING_FACE = .125   # a face under this share of the cut figure's height: a whole standing figure (seated: about .14+)
+STANDING_FACE = .115   # a face under this share of the cut figure's height: a whole standing figure (seated: about .14+)
 
 
 def stands(path):
