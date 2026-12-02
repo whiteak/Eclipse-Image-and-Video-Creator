@@ -593,6 +593,16 @@ async function checkpointList() {
         }, state.ds.lora?.step === c.step || (c.final && state.ds.lora && state.ds.lora.step == null) ? 'primary' : ''))));
 }
 
+// The face score of a test video against the set's person, written under the video; null when it cannot be scored.
+async function likenessLine(holder, video) {
+    if (state.ds?.kind !== 'character') return null;
+    const line = el('div', {class: 'muted', text: 'Scoring the face…'}); holder.append(line);
+    const found = await studio('test-score', {dataset: state.ds.id, video}).catch(() => null);
+    if (!found || typeof found.score !== 'number') { line.textContent = found?.unscored === 'no_face' ? 'No face found to score.' : 'Face not scored.'; return null; }
+    line.textContent = `Likeness ${found.score.toFixed(2)} (lowest ${found.worst.toFixed(2)})`;
+    return found;
+}
+
 // ── 5 · Use & test ─────────────────────────────────────────────────────────────────────────────────────────────
 async function renderUse() {
     const ds = state.ds, host = $('#tab-use'), lora = ds.lora;
@@ -604,7 +614,7 @@ async function renderUse() {
     const seconds = el('input', {type: 'number', min: 1.625, max: 10, step: 0.5, value: ds.settings?.test_seconds || 3});
     const seed = el('input', {type: 'number', value: 1234});
     const portrait = el('input', {type: 'checkbox'});
-    const grid = el('div', {class: 'tests'});
+    const grid = el('div', {class: 'tests'}), compare = el('div', {class: 'tests'});
     host.replaceChildren(
         el('div', {class: 'card'}, el('h2', {text: 'Your LoRA'}),
             lora ? el('div', {class: 'row'}, el('code', {text: lora.name}), lora.step != null ? el('span', {class: 'muted', text: `(step ${lora.step})`}) : null,
@@ -620,7 +630,44 @@ async function renderUse() {
             el('div', {class: 'row'}, el('label', {class: 'f'}, 'Strengths', strengths), el('label', {class: 'f'}, 'Seconds', seconds), el('label', {class: 'f'}, 'Seed', seed),
                 ds.kind === 'character' ? el('label', {}, portrait, ' Portrait') : null,
                 el('button', {class: 'btn primary', text: 'Make test grid', disabled: !lora, onclick: () => runTests()})),
-            grid));
+            grid),
+        ds.kind === 'character' ? el('div', {class: 'card'}, el('h2', {text: 'Compare checkpoints'}),
+            el('p', {class: 'muted', text: 'Makes the same short test video from each checkpoint of the last training run, scores how much the face looks like your character, and recommends the earliest checkpoint that is as good as the best (later ones tend to repeat the training pictures). Uses the prompt, seconds and seed above. Each takes a few minutes.'}),
+            el('div', {class: 'row'}, el('button', {class: 'btn primary', text: 'Compare checkpoints', onclick: event => compareCheckpoints(event.target)})),
+            compare) : null);
+    async function compareCheckpoints(button) {
+        const all = (await studio('checkpoints', {dataset: ds.id}).catch(() => ({checkpoints: []}))).checkpoints;
+        if (!all.length) { toast('No checkpoints found: train the LoRA first.', true); return; }
+        // At most eight, spread over the run and always with the last ones, where the best usually is.
+        const picked = all.length <= 8 ? all : [...new Set(Array.from({length: 8}, (_, i) => all[Math.round(i * (all.length - 1) / 7)]))];
+        button.disabled = true; compare.replaceChildren();
+        const cells = picked.map(c => {
+            const holder = el('div', {class: 'card', style: 'margin:0'}, el('b', {text: c.final ? 'Final' : `Step ${c.step}`}), el('div', {class: 'muted', text: 'Queued…'}));
+            compare.append(holder); return {c, holder};
+        });
+        try {
+            for (const cell of cells) {   // one at a time: each checkpoint is copied in, then rendered
+                try {
+                    const graph = await studio('test-graph', {dataset: ds.id, checkpoint: cell.c.name, strength: Number(strength.value) || 1, seed: Number(seed.value), seconds: Number(seconds.value), prompt: testPrompt.value.trim(), portrait: portrait.checked});
+                    const id = await comfy.queue(graph.prompt);
+                    cell.holder.lastChild.textContent = 'Making…';
+                    let result = null;
+                    while (!(result = await comfy.result(id).catch(() => null))?.done) await sleep(4000);
+                    if (!result.video) { cell.holder.lastChild.textContent = result.message || 'No video came back.'; continue; }
+                    const src = '/view?' + new URLSearchParams({filename: result.video.filename, subfolder: result.video.subfolder || '', type: result.video.type || 'output'});
+                    cell.holder.lastChild.replaceWith(el('video', {src, controls: true, loop: true, muted: true, playsInline: true}));
+                    cell.score = (await likenessLine(cell.holder, result.video))?.score;
+                } catch (error) { cell.holder.lastChild.textContent = message(error); }
+            }
+            const best = (await studio('recommend', {rows: cells.map(x => ({name: x.c.name, step: x.c.final ? null : x.c.step, score: x.score ?? null}))})).checkpoint;
+            const cell = cells.find(x => x.c.name === best);
+            if (!cell) { compare.append(el('p', {class: 'muted', text: 'No face could be scored, so there is no recommendation: judge the videos by eye.'})); return; }
+            cell.holder.style.outline = '2px solid #4caf50';
+            cell.holder.append(el('div', {}, el('b', {text: 'Recommended. '}), act('Use this checkpoint', async () => {
+                const result = await studio('promote', {dataset: ds.id, checkpoint: best}); setDataset(result.dataset); toast(`Now using ${result.lora.name}`);
+            }, 'primary')));
+        } finally { button.disabled = false; }
+    }
     const values = () => strengths.value.split(/[ ,;]+/).map(Number).filter(v => Number.isFinite(v) && v >= 0 && v <= 2).slice(0, 6);
     async function runTests() {
         const list = values();
@@ -648,7 +695,9 @@ async function renderUse() {
                 if (result.video) {
                     const src = '/view?' + new URLSearchParams({filename: result.video.filename, subfolder: result.video.subfolder || '', type: result.video.type || 'output'});
                     cell.holder.lastChild.replaceWith(el('video', {src, controls: true, loop: true, muted: true, autoplay: true, playsInline: true}));
-                    test.cells.push({strength: cell.value, video: result.video});
+                    const row = {strength: cell.value, video: result.video};
+                    test.cells.push(row);
+                    row.likeness = await likenessLine(cell.holder, result.video);
                 } else cell.holder.lastChild.textContent = result.message || 'No video came back.';
             }
             if (!pending) break;
