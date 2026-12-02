@@ -1190,8 +1190,9 @@ class Productions:
             self._bump(draft)
             self._save(draft)
             record = self._record(identity)
-            if saved['path']:
-                self._noted(identity, dict(action='finish', shot=None, reason=('Film report saved: %s' % saved['path'])[:400]))
+            if saved['path']:   # off the lock, as the end card's note is: the conversation has a lock of its own
+                threading.Thread(target=self._noted, daemon=True, name='film-report-' + identity, args=(
+                    identity, dict(action='finish', shot=None, reason=('Film report saved: %s' % saved['path'])[:400]))).start()
 
     def _projects(self, identity):
         """Open every finished film as an editing project too, cut at its shots; the MP4 stays as it was.
