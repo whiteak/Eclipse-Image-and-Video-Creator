@@ -56,6 +56,10 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
     const cast = cardIds.length ? await (await api.fetchApi('/freevideo/storyboard/cast', {method: 'POST', headers: library, body: JSON.stringify({cards: cardIds})})).json() : {};
     const castPhotos = cast;   // (a shot's own "cast" list shadows the name below)
     const photosFor = keys => Object.fromEntries(keys.map(key => [key, (cast[play.characters?.[key]?.card]?.photos || []).slice(0, 2)]));
+    // A character's name as the script's sentences use it ("the waiter" -> "waiter"), and the sentences naming them.
+    const bare = key => String(play.characters?.[key]?.name || key).toLowerCase().replace(/^(the|a|an)\s+/, '');
+    const named = (key, text) => new RegExp(`\\b${bare(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(String(text || ''));
+    const sentencesOf = (key, text) => String(text || '').split(/(?<=[.!?;])\s+/).filter(part => named(key, part)).join(' ');
     const board = el('div'); board.className = 'fv-film-board'; board.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;max-height:52vh;overflow:auto';
     host.append(board);
     const frames = {};   // shot index -> {start: {frame, reference}, end: {frame}}
@@ -118,8 +122,11 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     // The start picture shows who is there at the first moment (named in the action's first sentence);
                     // the end picture shows everyone in the shot.
                     const opening = firstSentence(shot.action || shot.idea || shot.prompt).toLowerCase();
-                    const named = people.filter(key => opening.includes(String(play.characters?.[key]?.name || key).toLowerCase()));
-                    const present = kind === 'start' && named.length ? named : people;
+                    const opens = people.filter(key => opening.includes(String(play.characters?.[key]?.name || key).toLowerCase()));
+                    // Only when someone comes into the shot does it open on fewer people: a shot whose first sentence is
+                    // about the waiter still has the couple at their table from its first frame (2 Dec 2026).
+                    const arrival = /\b(enters?|arrives?|walks? in|comes? in|steps? in|appears?|joins?|approach(es)?|returns?)\b/i.test(String(shot.action || shot.idea || ''));
+                    const present = kind === 'start' && opens.length && arrival ? opens : people;
                     const photos = photosFor(present), faces = present.flatMap(key => photos[key]);
                     const carded = present.filter(key => typeof play.characters?.[key]?.card === 'string');
                     // One person with a LoRA Studio recipe in a tall film: the shot starts from their own approved still, with their
@@ -142,22 +149,36 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         check();
                         return;
                     }
-                    if (setText && present.length && carded.length === present.length) {
+                    if (setText && carded.length && present.every(key => typeof play.characters?.[key]?.card === 'string' || typeof play.characters?.[key]?.look === 'string')) {
                         // Composite: the set drawn empty (from the words box), then the cast placed from their photos.
                         if (kind === 'end' && !frames[i]?.start) throw new Error(t('Draw the start picture first.', '请先画开始画面。'));
                         // The framing's people words ("two-shot", "full figures") made the picture model draw strangers
                         // into the set (29 Nov 2026), so only its camera distance is kept, and the set is called deserted.
                         const camera = (shot.framing || '').replace(/\b(two[- ]shot|full[- ]figures?|figures?|waist[- ]up|over[- ]the[- ]shoulder)\b/gi, '')
                             .replace(/\s*,(\s*,)+/g, ',').replace(/^[\s,]+|[\s,]+$/g, '');
-                        const parts = ['Photoreal cinematic film still of a deserted place, before anyone arrives.'];
+                        const whole = String(shot.action || shot.idea || shot.prompt || '');
+                        const moment = kind === 'start' ? firstSentence(whole) : ends[i];
+                        // People with no cast card (a waiter, a passer-by) cannot be placed from a photo, and were left out
+                        // or had their part given to a cast member (James held the waiter's menu, 2 Dec 2026): they are
+                        // drawn into the set by the picture model, and the cast is placed beside them.
+                        const extras = Object.keys(play.characters || {}).filter(key => typeof play.characters[key]?.card !== 'string'
+                            && named(key, kind === 'start' && !arrival ? whole : moment));
+                        const parts = [extras.length ? 'Photoreal cinematic film still.' : 'Photoreal cinematic film still of a deserted place, before anyone arrives.'];
                         if (kind === 'end') parts.push('The same place, camera position, framing and light as <Picture 1>.');
                         if (camera) parts.push(camera + ' of the place.');
                         if (play.style) parts.push(play.style + '.');
-                        parts.push(words.value.trim(), 'The place is deserted and still: empty furniture, empty floor, open space ready for actors.');
+                        parts.push(words.value.trim());
+                        if (extras.length) {
+                            for (const key of extras) parts.push(`${bare(key)}: ${play.characters[key].look || 'a person'}. ${sentencesOf(key, whole) || moment}`);
+                            parts.push(`${extras.length === 1 ? 'That person is' : 'They are'} the only ${extras.length === 1 ? 'person' : 'people'} in the picture; the rest of the place is still, with empty chairs and open space ready for other actors.`);
+                        } else parts.push('The place is deserted and still: empty furniture, empty floor, open space ready for actors.');
                         const set = await picture(parts.join(' '), kind === 'end' ? [frames[i].start.setReference] : [], size, seed);
                         const setKept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file: set})})).json();
                         const cast = carded.map(key => [play.characters[key].card, play.characters[key].name || key]);
-                        const placing = kind === 'start' ? firstSentence(shot.action || shot.idea || shot.prompt) : ends[i];
+                        // The moment's words, with the sentences that name a cast member the moment does not (a shot that
+                        // opens on the waiter still seats Scarlett and James as its second sentence says).
+                        const placing = [moment, ...carded.filter(key => !named(key, moment)).map(key => sentencesOf(key, whole))]
+                            .filter((part, at, all) => part && all.indexOf(part) === at).join(' ');
                         // Each person drawn in this moment's pose from their card photos, on a studio backdrop, then
                         // cut out: card photos stand straight with arms down, and the film kept that stiff pose.
                         const poses = {};
@@ -166,7 +187,9 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                             if (!refs.length) continue;
                             const name = play.characters[key].name || key;
                             // Only this person's part of the moment: a sentence naming both drew extra people (29 Nov 2026).
-                            const others = carded.filter(k => k !== key).map(k => String(play.characters[k].name || k).toLowerCase());
+                            // Everyone else in the script, with or without a card: their part is not this person's.
+                            const others = Object.keys(play.characters || {}).filter(k => k !== key).map(bare);
+                            const sits = /\b(sit|sits|sitting|seated|sat)\b/i.test(sentencesOf(key, placing));
                             const mine_words = placing.split(/[;,.]|\band\b/).map(part => part.trim()).filter(part => part
                                 && (part.toLowerCase().includes(name.toLowerCase()) || !others.some(o => part.toLowerCase().includes(o))))
                                 .join(', ').replace(/\bboth\b/gi, '')
@@ -175,18 +198,20 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                                 .replace(/\b(side[- ]by[- ]side|shoulder[- ]to[- ]shoulder|arm[- ]in[- ]arm|hand[- ]in[- ]hand|together|as a couple|as a pair|next to each other|beside each other|close to each other|facing each other)\b/gi, '')
                                 .replace(/\s*,(\s*,)+/g, ',').replace(/^[\s,]+|[\s,]+$/g, '').replace(/\s+/g, ' ').trim() || `${name} stands`;
                             say.textContent = t(`Posing ${name}…`, `正在为${name}摆姿势…`);
-                            poses[card] = await picture(['Photoreal full-length studio photo of one person on a plain light grey backdrop, soft even light, head to shoes in the frame.',
+                            poses[card] = await picture([sits ? 'Photoreal full-length studio photo of one person seated on a plain low stool, on a plain light grey backdrop, soft even light, head to shoes in the frame.'
+                                : 'Photoreal full-length studio photo of one person on a plain light grey backdrop, soft even light, head to shoes in the frame.',
                                 refs.length > 1 ? `<Picture 1> shows ${name}'s face, <Picture 2> their body and clothes.` : `<Picture 1> shows ${name}.`,
                                 'Exactly the same face, hair, body, clothes, shoes and accessories.',
                                 // Named too: from the pictures alone a pose redraw dropped Ava's blazer (29 Nov 2026).
                                 ...(play.characters[key].look ? [`${name}: ${play.characters[key].look}; every item worn exactly as listed.`] : []),
                                 `${name}'s pose: ${mine_words}.`,
-                                `A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, standing on their own.`].join(' '),
+                                sits ? `A relaxed, natural, candid seated pose: sitting upright and easy, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, seated on their own.`
+                                    : `A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, standing on their own.`].join(' '),
                                 refs, [832, 1472], seed);
                         }
                         say.textContent = t('Drawing…', '绘制中…');
                         const kept = await (await api.fetchApi('/freevideo/storyboard/compose', {method: 'POST', headers: library,
-                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size, poses,
+                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size, poses, others: extras.map(bare),
                                 // What the script says of each person, so a tall man stands taller than a small woman.
                                 looks: Object.fromEntries(carded.map(key => [play.characters[key].card, play.characters[key].look || ''])),
                                 heights: Object.fromEntries(carded.filter(key => Number.isFinite(play.characters[key].height_cm)).map(key => [play.characters[key].card, play.characters[key].height_cm]))})})).json();
@@ -195,7 +220,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         const name = kept.frame.split('/').pop();
                         img.src = api.apiURL('/view?' + new URLSearchParams({filename: name, subfolder: kept.frame.split('/').slice(0, -1).join('/'), type: 'input'}));
                         say.textContent = ''; redo.disabled = false; seed += 1; check();
-                        void inspect(kept.frame, cast.map(c => c[0]), present.length); offer(kept.frame, cast.map(c => c[0]), present.length, placing);
+                        void inspect(kept.frame, cast.map(c => c[0]), cast.length + extras.length); offer(kept.frame, cast.map(c => c[0]), cast.length + extras.length, placing);
                         return;
                     }
                     let prompt, images;

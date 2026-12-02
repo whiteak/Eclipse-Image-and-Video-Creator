@@ -84,10 +84,37 @@ def keep(output_root, input_root, file):
 FRAMING = (('wide', 1., .66), ('full', 1., .7), ('close', .38, .78), ('waist', .52, .64), ('medium', .55, .64))
 
 
-def placements(framing, action, names):
+SEATED = re.compile(r'\b(sit|sits|sitting|seated|sat)\b', re.I)
+SEATED_CROPPED, SEATED_WHOLE = .86, .76    # a seated person's height in the frame beside the same person standing
+POSE_WIDEST_SEATED = 1.05                  # a seated figure is wider than a standing one
+
+
+def sentences_of(action, name):
+    """The sentences of the shot's words that name this person."""
+    return ' '.join(part for part in re.split(r'(?<=[.!?;])\s+', action or '')
+                    if re.search(r'\b%s\b' % re.escape(name), part, re.I))
+
+
+def seated(action, name):
+    """Whether the shot's words have this person sitting: the composite stood everyone, even at a table (2 Dec 2026)."""
+    return bool(SEATED.search(sentences_of(action, name)))
+
+
+def side_of(action, name):
+    """'left' or 'right' when the words soon after the name place that person on a side of the picture, else None."""
+    low = (action or '').lower()
+    at = low.find(name.lower())
+    near = low[at:at + 80] if at >= 0 else ''
+    sides = [(near.find(word), word) for word in ('left', 'right') if word in near]
+    return min(sides)[1] if sides else None
+
+
+def placements(framing, action, names, others=()):
     """[(x centre, feet y, height, crop top share)] for each name, from the shot's framing and words. Waist-up and close
     shots crop the person and stand them on the bottom edge; wide shots show them whole. "left" or "right" soon after a
-    name places that person; otherwise the first named stands left and the second right."""
+    name places that person; otherwise the first named stands left and the second right. A person the words seat is
+    drawn lower. `others`: people already drawn into the set (they have no card); the side the words give them is kept
+    clear, so the placed cast shares the rest of the picture."""
     low = '%s %s' % ((framing or '').lower(), (action or '').lower())
     crop, height = .52, .64
     for word, c, h in FRAMING:
@@ -109,7 +136,14 @@ def placements(framing, action, names):
         spots.append((x, feet, height, crop))
     if len(spots) == 2 and abs(spots[0][0] - spots[1][0]) < .2:   # both said to be on one side: spread them
         spots = [(.34,) + spots[0][1:], (.66,) + spots[1][1:]]
-    return spots
+    kept = {side_of(action, other) for other in others} - {None}
+    if others and len(kept) != 1:
+        kept = {'right'}            # no side given for the drawn person: the cast takes the left
+    if others:                      # the cast shares the part of the picture the drawn person does not stand in
+        share, start = .6, (.4 if kept == {'left'} else 0.)
+        spots = [(start + spot[0] * share,) + spot[1:] for spot in spots]
+    return [(x, feet, h * ((SEATED_CROPPED if c < 1 else SEATED_WHOLE) if seated(action, name) else 1.), c)
+            for name, (x, feet, h, c) in zip(names, spots)]
 
 
 def person_photo(output_root, input_root, identity, crop):
@@ -325,16 +359,22 @@ def composite(scene, people, out, size=None):
 POSE_WIDEST = .68   # width over height of a cut full-length pose: one standing person is 0.3 to 0.5, two touching 0.7 up
 
 
-def one_person(pose):
-    """False when a drawn pose is too wide to be one standing person: the picture model sometimes draws a second person
-    touching the first, the cut keeps both as one piece, and the shot then shows that person twice. The card photo is
-    used instead."""
+def one_person(pose, sitting=False):
+    """False when a drawn pose shows two faces, or is too wide to be one person (standing, or seated when `sitting`):
+    the picture model sometimes draws a second person touching the first, the cut keeps both as one piece, and the shot
+    then shows that person twice (two Scarletts beside James, 2 Dec 2026). The card photo is used instead."""
     from PIL import Image
+    try:
+        from .image_gen.face_box import detect
+        if len(detect(str(pose)).get('faces') or ()) > 1:
+            return False
+    except Exception:  # noqa: BLE001 - no face finder: the width still tells
+        pass
     try:
         figure = cut_person(Image.open(pose))
     except (OSError, ValueError):
         return True
-    return figure.width <= figure.height * POSE_WIDEST
+    return figure.width <= figure.height * (POSE_WIDEST_SEATED if sitting else POSE_WIDEST)
 
 
 # People placed together were all drawn the same height with heads level, so a man beside a woman looked short and
@@ -390,7 +430,7 @@ def stature(identity, output_root, given=None, words=None):
     return USUAL_CM
 
 
-def compose_shot(output_root, input_root, scene_file, cast, framing, action, size=None, poses=None, heights=None, looks=None):
+def compose_shot(output_root, input_root, scene_file, cast, framing, action, size=None, poses=None, heights=None, looks=None, others=()):
     """A composite storyboard picture: the drawn set (output/freevideo-image/...) with each cast member placed; `cast`
     is [(card id, name)] in the order the shot names them. `poses` {card id: picture in output/freevideo-image/}: the
     person drawn in the shot's pose on a studio backdrop, used instead of their card photo (card photos stand straight,
@@ -401,7 +441,7 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
         raise ValueError('Unknown set picture: %s' % scene_file)
     people = []
     tall = [stature(identity, output_root, (heights or {}).get(identity), (looks or {}).get(identity)) for identity, _ in cast]
-    for (identity, _), (x, feet, height, crop), cm in zip(cast, placements(framing, action, [name for _, name in cast]), tall):
+    for (identity, _), (x, feet, height, crop), cm in zip(cast, placements(framing, action, [name for _, name in cast], others), tall):
         if not isinstance(identity, str) or not identity.isalnum():
             raise ValueError('Unknown card: %s' % identity)
         pose = poses.get(identity) if isinstance(poses, dict) else None
@@ -409,7 +449,7 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
             path, use = (root / str(pose)).resolve(), crop
             if not path.is_relative_to(root / FOLDER) or not path.is_file():
                 raise ValueError('Unknown pose picture: %s' % pose)
-            if not one_person(path):
+            if not one_person(path, seated(action, dict(cast).get(identity, ''))):
                 path, use = person_photo(output_root, input_root, identity, crop)
         else:
             path, use = person_photo(output_root, input_root, identity, crop)
@@ -477,7 +517,8 @@ def register():
                                              body.get('set'), [tuple(c) for c in body.get('cast') or []], body.get('framing'),
                                              body.get('action'), body.get('size'), body.get('poses'),
                                              body.get('heights') if isinstance(body.get('heights'), dict) else None,
-                                             body.get('looks') if isinstance(body.get('looks'), dict) else None)
+                                             body.get('looks') if isinstance(body.get('looks'), dict) else None,
+                                             [o for o in body.get('others') or [] if isinstance(o, str)][:4])
         except (ValueError, TypeError, KeyError, OSError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
