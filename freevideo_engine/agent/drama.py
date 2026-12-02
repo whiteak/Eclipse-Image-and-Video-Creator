@@ -407,7 +407,10 @@ WAITS = re.compile(r'\b(paus\w*|beat|waits?|waiting|hesitat\w*|silence|silent|af
 LOOKS_AWAY = re.compile(r'\b(glanc\w*|looks? (away|down|up|over|out|back|around|at|to|toward|towards|past)|turns?|gaz\w* (at|out|toward|towards)|'
                         r'watch\w*|stares? (at|out)|eyes (on|to|toward|towards|follow))\b', re.I)
 PUSH_IN = re.compile(r'\b(push(es|ing)? in|zoom(s|ing)? in|doll(y|ies) in|moves? (in|closer)|closes? in|creeps? in|slow push)\b', re.I)
-SPEAKS_AT_ONCE = '%s %s speaking at once as the shot opens, head and neck held steady through the line.'
+# Steady is not stiff ("still has to look natural, not like a cardboard cutout"): the head faces one way through the
+# line, and the face stays alive with blinks, breathing and small expressions.
+SPEAKS_AT_ONCE = ('%s %s speaking at once as the shot opens and faces the same way through the whole line, relaxed and '
+                  'alive: natural blinks, easy breathing and small changes of expression while speaking.')
 STEADY_GAZE = '%s %s a steady gaze on the camera for the whole shot.'
 
 

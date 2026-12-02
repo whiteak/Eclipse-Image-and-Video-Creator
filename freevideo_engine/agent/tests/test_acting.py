@@ -20,7 +20,8 @@ class Delivery(unittest.TestCase):
     def test_a_speaker_starts_at_once_with_a_steady_head(self):
         line = [dict(who='ava', line='Welcome.')]
         text = drama.prompt(self.PLAY, dict(action='Ava stands at the bar.', lines=line))
-        self.assertIn('Ava begins speaking at once as the shot opens, head and neck held steady', text)
+        self.assertIn('Ava begins speaking at once as the shot opens and faces the same way through the whole line', text)
+        self.assertIn('natural blinks', text)
         waits = drama.prompt(self.PLAY, dict(action='Ava pauses, then says her line.', lines=line))
         self.assertNotIn('begins speaking at once', waits)
         self.assertNotIn('begins speaking at once', drama.prompt(self.PLAY, dict(action='Ava stands at the bar.')))

@@ -53,15 +53,16 @@ Rules:
   already open, or frame the shot so the hand on the handle is out of view.
 - Keep people alive: besides the one action, give each person a new small natural movement every two or three seconds
   (a weight shift, a blink, a hand to the hair, a breath and a nod). Never write frozen or posed stillness.
-  While a person speaks they stay steady: put these small movements after the last word of the line, never before or during it.
+  While a person speaks, keep the bigger movements (a turn of the head, a hand to the hair, a step) for after the last word; blinks, breathing and small expressions carry on through the line.
 - Keep expressions natural and understated, and let them change: a neutral, relaxed face first, then a brief soft
   smile with closed lips, then calm again. Never big grins, wide-open laughing mouths, held smiles or exaggerated reactions.
 - Eyes: a person speaking to someone in the story looks at that person, or just past the camera. Someone who speaks
   a line to the viewer keeps their head still and their eyes on the lens for the whole line: any glance away or turn of
   the head comes after the line, never before or during it. When the camera pushes in on one person, they hold their
   gaze on the camera for the whole shot.
-- A person with a line starts speaking as the shot opens, with a steady head and neck: write a pause, a look or a
-  movement before the line only when the story needs it.
+- A person with a line starts speaking as the shot opens and faces the same way through the line, still natural
+  and alive (blinks, breathing, small expressions), never stiff: write a pause, a look away or a head movement before
+  or during the line only when the story needs it.
 - Make the film flow: shots in one place use the same "set" words, the same light and the same "sound" bed, and each
   shot picks up where the last one ended (her line, then his reaction to it). Vary the framing from shot to shot
   (wide, then medium, then close) instead of repeating one framing.
