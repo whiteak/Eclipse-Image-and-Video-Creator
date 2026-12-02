@@ -430,6 +430,7 @@ def check_kept(output_root, input_root, frame, cards, people=None):
     return check_picture(output_root, input_root, picture, ids, people if isinstance(people, int) else None)
 
 
+def register():
     from aiohttp import web
     import asyncio
     import folder_paths

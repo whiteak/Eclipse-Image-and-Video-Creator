@@ -54,3 +54,11 @@ class PictureCheck(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Routes(unittest.TestCase):
+    def test_storyboard_still_registers_its_routes(self):
+        # The picture check was first merged with `def register():` lost from the module (2 Dec 2026).
+        from freevideo_engine import storyboard
+        self.assertTrue(callable(storyboard.register))
+        self.assertTrue(callable(storyboard.check_kept))
