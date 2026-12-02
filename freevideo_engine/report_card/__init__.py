@@ -763,6 +763,19 @@ def trim_opening(output_root, input_root, identity):
         return _trim_opening(output_root, input_root, identity)
 
 
+def _swap(source, destination):
+    """Path.replace that waits out a file still held open on Windows (a player, the browser's preview or a virus scan
+    holds a take for a moment after it is saved; a second take failed on "file in use" while the first was trimmed)."""
+    import time
+    for attempt in range(12):
+        try:
+            return source.replace(destination)
+        except PermissionError:
+            if attempt == 11:
+                raise
+            time.sleep(.25 * (attempt + 1))
+
+
 def _trim_opening(output_root, input_root, identity):
     """Cuts the frames before an opening jump (the Report Card's pop) from a take, sound with them, keeps the original
     as video.untrimmed.mp4 and checks the take again; a blend can span a few frames, so it repeats while a pop is left
@@ -779,10 +792,10 @@ def _trim_opening(output_root, input_root, identity):
             return report
         cut += pop['frame'] + 1
         if not original.exists():
-            video.replace(original)
+            _swap(video, original)
         trimmed = folder / 'video.trimmed.mp4'
         assemble([dict(path=str(original), start=Fraction(cut, int(report.get('fps') or 24)))], trimmed, master=True)
-        trimmed.replace(video)
+        _swap(trimmed, video)
         report = build(output_root, input_root, identity)
         report['trimmed_frames'] = cut
         (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
@@ -818,8 +831,8 @@ def hush_film_take(output_root, input_root, identity):
         cleaned = folder / 'video.hushed.mp4'
         cleaned.unlink(missing_ok=True)
         fill = hush_voice(video, cleaned, spans)
-        video.replace(original)
-        cleaned.replace(video)
+        _swap(video, original)
+        _swap(cleaned, video)
         kept = {key: report[key] for key in ('trimmed_frames', 'voice_shift_ms') if key in report}
         report = build(output_root, input_root, identity)
         report.update(kept, voice_removed=fill)
@@ -847,10 +860,10 @@ def line_up_voice(output_root, input_root, identity):
             raise ValueError('The voice is more than a second away from the lips; make another take instead.')
         video, original, moved = folder / 'video.mp4', folder / 'video.unsynced.mp4', folder / 'video.synced.mp4'
         if not original.exists():
-            video.replace(original)
+            _swap(video, original)
         moved.unlink(missing_ok=True)
         shift_audio(original, moved, total / 1000)
-        moved.replace(video)
+        _swap(moved, video)
         report = build(output_root, input_root, identity)
         report['voice_shift_ms'] = total
         (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
@@ -893,7 +906,7 @@ def sync_film_take(output_root, input_root, identity, match=None):
         folder = take_folder(output_root, identity)
         original = folder / 'video.unsynced.mp4'
         if original.exists():       # no better: the take goes back to how it was made
-            original.replace(folder / 'video.mp4')
+            _swap(original, folder / 'video.mp4')
             build(output_root, input_root, identity)
         return False
     return True

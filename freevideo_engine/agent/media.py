@@ -202,7 +202,9 @@ SOUND_PEAK = .98     # a clip that is turned up never passes this sample peak
 CUT_FADE = .03       # s: each side of a hard cut fades this long, so two unrelated soundtracks do not click
 
 
-AMBIENT_UNDER = (6., 18.)   # LU: a shot nobody speaks in sits this far under the film's speaking level, no nearer, no further
+# LU: a shot nobody speaks in sits this far under the film's speaking level, no nearer, no further. The far end was 18,
+# which left a quiet opening 13 dB under the rest of a film and still sounding like a drop-out (2 Dec 2026).
+AMBIENT_UNDER = (6., 10.)
 AMBIENT_LIMIT = 15.         # dB: such a shot is turned up or down by at most this
 
 

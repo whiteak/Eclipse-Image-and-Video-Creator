@@ -254,6 +254,24 @@ def match_light(rgb, alpha, around):
     return rgb
 
 
+# A cropped figure's height is a share of the frame's height, which on a wide frame left faces small: a waist-up pair on
+# 1344 x 768 had faces about 110 px and half the frame empty, and scored 0.44-0.63 on video against 0.65-0.68 when the
+# same picture was cropped 1.5 times closer (2 Dec 2026). So on a wide frame cropped figures stand taller, and on any
+# frame several people are kept narrow enough to stand side by side.
+WIDE_FRAME, WIDE_TALLER, TALLEST = 1.2, 1.45, .95
+SIDE_BY_SIDE = 1.1     # the widths of all the people together, as a share of the frame's width, at most
+
+
+def figure_height(height, crop, width_each, W, H, count):
+    """The height in pixels of one placed person: `height` of the frame, taller for a cropped figure on a wide frame,
+    and smaller when `count` people of `width_each` (width over height of the cut figure) would not fit side by side."""
+    share = min(TALLEST, height * WIDE_TALLER) if crop < 1 and W >= H * WIDE_FRAME else height
+    h = H * share
+    if count > 1 and width_each * h * count > W * SIDE_BY_SIDE:
+        h = W * SIDE_BY_SIDE / (width_each * count)
+    return max(1, int(h))
+
+
 def composite(scene, people, out, size=None):
     """Places people [(photo path, x, feet, height, crop)] on the scene picture, light-matched, with a contact shadow
     under whole figures; writes `out`."""
@@ -270,8 +288,8 @@ def composite(scene, people, out, size=None):
         person = person.crop(person.getchannel('A').getbbox())
         if crop < 1:
             person = person.crop((0, 0, person.width, int(person.height * crop)))
-        h = int(H * height)
-        w = int(person.width * h / person.height)
+        h = figure_height(height, crop, person.width / person.height, W, H, len(people))
+        w = max(1, int(person.width * h / person.height))
         person = person.resize((w, h), Image.LANCZOS)
         left, top = int(W * x - w / 2), int(H * feet - h)
         rgb = np.asarray(person.convert('RGB'), np.float32)

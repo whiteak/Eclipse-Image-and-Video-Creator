@@ -21,6 +21,16 @@ class Placement(unittest.TestCase):
         self.assertGreater(spots[1][0] - spots[0][0], .2)
 
 
+class Size(unittest.TestCase):
+    def test_cropped_people_stand_taller_on_a_wide_frame_and_pairs_fit_a_tall_one(self):
+        height = storyboard.figure_height
+        self.assertEqual(height(.64, .52, .5, 768, 1344, 1), int(1344 * .64))          # tall frame, one person: as before
+        self.assertEqual(height(.64, .52, .5, 1344, 768, 2), int(768 * .64 * 1.45))    # wide frame: 1.45 times closer
+        self.assertEqual(height(.78, .38, .5, 1344, 768, 1), int(768 * .95))           # never past the frame
+        self.assertEqual(height(.66, 1., .3, 1344, 768, 2), int(768 * .66))            # whole figures keep their size
+        self.assertEqual(height(.64, .52, .8, 768, 1344, 2), int(768 * 1.1 / 1.6))     # two broad figures: narrowed to fit
+
+
 class CutPerson(unittest.TestCase):
     def photo(self):
         # Grey backdrop; a dark figure with a backdrop-grey gap between the legs and a cream jacket the colour cut eats.

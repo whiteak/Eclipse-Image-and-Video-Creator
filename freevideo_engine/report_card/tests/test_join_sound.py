@@ -65,8 +65,8 @@ class Speaking(unittest.TestCase):
         gains = media.sound_gains([-40., -10., -10., -13., -16., -19.], speaking=[False, False, False, True, True, True])
         self.assertEqual(gains[3:], [-3., 0., 3.])                 # lines meet at -16
         self.assertEqual(gains[1:3], [-12., -12.])                 # street sound ends 6 under the lines
-        self.assertEqual(gains[0], 6.)                             # the opening is lifted to 18 under them
-        self.assertEqual(media.sound_gains([-25., -16., -16.], speaking=[False, True, True]), [0., 0., 0.])   # already in place
+        self.assertEqual(gains[0], 14.)                            # the opening is lifted to 10 under them
+        self.assertEqual(media.sound_gains([-24., -16., -16.], speaking=[False, True, True]), [0., 0., 0.])   # already in place
 
     def test_limits_and_silence(self):
         gains = media.sound_gains([-70., -16., -math.inf, -30.], speaking=[False, True, False, True])

@@ -538,6 +538,16 @@ class Productions:
         except Exception:  # The card is complete without it; a failure here must not reject a film.
             return {}
 
+    def _own_score(self, play):
+        """Whether the film's brand preset lays music over the whole film."""
+        if not isinstance(play.get('brand'), str):
+            return False
+        try:
+            from ..finish import brand
+            return bool(brand(self.jobs.port.input_root, play['brand'])[1].get('music'))
+        except Exception:  # noqa: BLE001 - an unknown or unreadable preset finishes without music
+            return False
+
     def _join_estimate(self, state, previous=None):
         """Use only successful local joins with the same input geometry and transition."""
         shapes = []
@@ -1408,7 +1418,10 @@ class Productions:
                     parts = item.get('pieces') or {}
                     shots = {t['job']: s['id'] for s in record['state']['shots'] for t in s['takes']}
                     clips, speaking, strip = [], [], []
-                    quiet = {s.get('id'): drama.no_music(s) for s in record['state']['screenplay'].get('shots') or ()}
+                    # A film whose end card brings its own music has one score: music heard in any shot goes, whether
+                    # the shot asked for it or not (shot music differs at every cut and would play under the film's).
+                    scored = self._own_score(record['state']['screenplay'])
+                    quiet = {s.get('id'): scored or drama.no_music(s) for s in record['state']['screenplay'].get('shots') or ()}
                     spoken = {s.get('id'): bool(s.get('lines')) for s in record['state']['screenplay'].get('shots') or ()}
                     for r in item['takes']:
                         rows = parts.get(shots.get(r))
