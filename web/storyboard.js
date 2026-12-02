@@ -139,11 +139,18 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     // after a few frames, which the Report Card trims). In a wide film the stills are tall, so the shot starts from
                     // her LoRA alone: no picture is drawn (a drawn picture sends the shot to the ensemble model, which takes no LoRA).
                     const [aw, ah] = String(play.aspect || '9:16').split(':').map(Number);
-                    const solo = kind === 'start' && !ends[i] && people.length === 1 && carded.length === 1;
+                    const lone = people.length === 1 && carded.length === 1;
+                    const solo = kind === 'start' && !ends[i] && lone;
                     const still = solo && !(aw > ah) ? castPhotos[play.characters[carded[0]].card]?.still : null;
-                    if (solo && aw > ah && castPhotos[play.characters[carded[0]].card]?.still) {
+                    // In a wide film this holds with an end picture too. A lone cast member's shot drawn as pictures went
+                    // to the model that takes no LoRA, and in a wide doorway shot her face read as somebody else for 7
+                    // of 8 seconds (0.19-0.23, with or without the end picture); her own LoRA with no picture passed
+                    // (0.72), and with the picture as first frame it showed one frame of it and jumped (2 Dec 2026).
+                    if (lone && aw > ah && castPhotos[play.characters[carded[0]].card]?.still) {
                         frames[i] = {own: true};
-                        say.textContent = t(`Starts from ${play.characters[carded[0]].name || carded[0]}'s own LoRA look, no picture needed.`, `用${play.characters[carded[0]].name || carded[0]}自己的LoRA开始，无需画面。`);
+                        say.textContent = kind === 'start'
+                            ? t(`Starts from ${play.characters[carded[0]].name || carded[0]}'s own LoRA look, no picture needed.`, `用${play.characters[carded[0]].name || carded[0]}自己的LoRA开始，无需画面。`)
+                            : t('No end picture: this shot is filmed from the LoRA look, which holds the face.', '不画结尾画面：此镜头用LoRA拍摄以保持人脸。');
                         check();
                         return;
                     }
@@ -276,7 +283,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
             if (place && !frames[i]?.start && !shot.continue && !(shot.continuity && shot.continuity.set))
                 shot.continuity = {...(shot.continuity || {}), set: `The place: ${place}`};
             if (frames[i]?.start) shot.first = {file: frames[i].start.frame};
-            if (frames[i]?.end) shot.last = {file: frames[i].end.frame};
+            if (frames[i]?.end && !frames[i]?.own) shot.last = {file: frames[i].end.frame};
             if (rows[i]?.ensemble || (rows[i]?.cast || []).length >= 2) shot.takes = Math.max(shot.takes || 0, 3);
         });
         return film;

@@ -28,8 +28,16 @@ class PictureCheck(unittest.TestCase):
 
     def test_small_face_is_not_judged(self):
         result = found(face('James', .5, tall=50), face('Ava', .8, x=600))
-        self.assertEqual(result['warnings'], [])
+        # Its score is not held against it, but a face this small is warned about: video does not hold it.
+        self.assertEqual(len(result['warnings']), 1)
+        self.assertIn("James's face is small here (3%", result['warnings'][0])
         self.assertTrue(result['faces'][0]['small'])
+
+    def test_a_face_that_scores_well_but_is_small_warns(self):
+        # The doorway picture: Scarlett 0.73 in a face 7% of the height, then 0.19-0.23 in every take.
+        result = found(face('James', .78, tall=100), face('Ava', .8, x=600))
+        self.assertEqual(len(result['warnings']), 1)
+        self.assertIn('small', result['warnings'][0])
 
     def test_same_person_twice(self):
         result = found(face('James', .78), face('James', .6, x=900), face('Ava', .8, x=600))

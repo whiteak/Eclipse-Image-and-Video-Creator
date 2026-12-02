@@ -274,6 +274,7 @@ def only_cast(folder, names, samples, min_px=MIN_FACE_PX):
     return all(re.fullmatch(r'<Subject \d+>', person) or person.lower() in known for person in people)
 
 
+SMALL_FACE = .1        # of the picture's height: a cast face smaller than this does not survive being filmed
 EXTRA_FACE_PX = 28     # at 1472 high: a face this tall counts as a person in the frame (smaller ones are specks)
 TWICE = .4             # two faces in one frame that both match one card this well are that person twice
 
@@ -341,7 +342,12 @@ def picture_findings(result, cards, people=None):
             continue
         size = best['box'][3] - best['box'][1]
         rows.append(dict(name=card['name'], score=best['score'], bar=card['bar'], small=size < scored))
-        if size >= scored and best['score'] < card['bar']:
+        if size < SMALL_FACE * height:
+            # A face this small is right in the picture and lost on video: a 56 px face (7% of the height) scored 0.73
+            # in its storyboard picture and 0.19-0.23 in every take filmed from it (2 Dec 2026).
+            warnings.append('%s\'s face is small here (%d%% of the picture\'s height): video will not hold a face this '
+                            'small. Use a closer framing, or show them from behind.' % (card['name'], round(100 * size / height)))
+        elif size >= scored and best['score'] < card['bar']:
             warnings.append('%s\'s face scores %.2f here, under the %.2f a film needs.' % (card['name'], best['score'], card['bar']))
     if isinstance(people, int) and people > 0 and len(shown) > people:
         if not any('twice' in w for w in warnings):
