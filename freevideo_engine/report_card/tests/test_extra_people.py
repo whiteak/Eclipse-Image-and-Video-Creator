@@ -88,3 +88,21 @@ class ReaderCount(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TwiceWithinTheCount(unittest.TestCase):
+    def test_the_same_person_twice_is_flagged_when_the_head_count_fits(self):
+        import tempfile
+        from pathlib import Path
+        from freevideo_engine.report_card import extra_people
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'prompt.txt').write_text('Scarlett, James and the waiter are the only people in the frame.', encoding='utf-8')
+            def face(name, score, x):
+                return dict(name=name, score=score, box=[x, 100, x + 150, 300])
+            # Two Scarletts and James, no waiter: three faces for three people.
+            samples = [dict(t=t, faces=[face('Scarlett', .6, 0), face('Scarlett', .5, 400), face('James', .7, 800)]) for t in range(6)]
+            flags = extra_people(folder, ['Scarlett', 'James'], samples)
+            self.assertEqual(len(flags), 1)
+            self.assertIn('Scarlett is in the picture twice', flags[0]['text'])
+            fine = [dict(t=t, faces=[face('Scarlett', .6, 0), face('Scarlett', .1, 400), face('James', .7, 800)]) for t in range(6)]
+            self.assertEqual(extra_people(folder, ['Scarlett', 'James'], fine), [])

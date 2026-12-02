@@ -291,19 +291,25 @@ def extra_people(folder, names, samples, height=1472):
         return []
     people = len([x for x in re.split(r',| and ', listed.group(1)) if x.strip()])
     least = max(16, round(EXTRA_FACE_PX * (height or 1472) / 1472))
-    over, twice = [], {}
+    over, twice, doubled = [], {}, []
     for sample in samples:
         faces = [f for f in sample['faces'] if f['box'][3] - f['box'][1] >= least]
+        seen = {}
+        for face in faces:
+            if face.get('name') in names and (face.get('score') or 0) >= TWICE:
+                seen[face['name']] = seen.get(face['name'], 0) + 1
+        again = [name for name, count in seen.items() if count > 1]
+        # The same person twice is a fault whatever the head count: a take with two Scarletts, James and no waiter had
+        # the three faces its three people allow, and passed (2 Dec 2026).
+        if again:
+            doubled.append(sample['t'])
         if len(faces) > people:
             over.append(sample['t'])
-            seen = {}
-            for face in faces:
-                if face.get('name') in names and (face.get('score') or 0) >= TWICE:
-                    seen[face['name']] = seen.get(face['name'], 0) + 1
-            for name, count in seen.items():
-                if count > 1:
-                    twice[name] = twice.get(name, 0) + 1
-    if len(over) < 2 and len(over) * 3 < len(samples):
+        for name in again:
+            twice[name] = twice.get(name, 0) + 1
+    if len(doubled) >= 2 or (doubled and len(doubled) * 3 >= len(samples)):
+        over = doubled
+    elif len(over) < 2 and len(over) * 3 < len(samples):
         return []
     who = max(twice, key=twice.get) if twice else None
     text = ('%s is in the picture twice at %.0f s' % (who, over[0]) if who else

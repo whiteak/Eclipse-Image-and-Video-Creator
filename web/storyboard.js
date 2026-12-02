@@ -208,7 +208,10 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                                 refs.length > 1 ? `<Picture 1> shows ${name}'s face, <Picture 2> their body and clothes.` : `<Picture 1> shows ${name}.`,
                                 'Exactly the same face, hair, body, clothes, shoes and accessories.',
                                 // Named too: from the pictures alone a pose redraw dropped Ava's blazer (29 Nov 2026).
-                                ...(play.characters[key].look ? [`${name}: ${play.characters[key].look}; every item worn exactly as listed.`] : []),
+                                // The card's own wardrobe words come before the script's "look": a script that said "a
+                                // black coat over a black dress" put Scarlett in a blazer in the two-person shots while her
+                                // close-ups wore the card's leather dress, and gave James a tie (2 Dec 2026).
+                                ...(mine.wear || play.characters[key].look ? [`${name}: ${mine.wear || play.characters[key].look}; every item worn exactly as listed, nothing added.`] : []),
                                 `${name}'s pose: ${mine_words}.`,
                                 sits ? `A relaxed, natural, candid seated pose: sitting upright and easy, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, seated on their own.`
                                     : `A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, standing on their own.`].join(' '),

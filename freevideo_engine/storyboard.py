@@ -52,9 +52,14 @@ def card_photos(output_root, input_root, card_ids):
             front = '%s/%s' % (FOLDER, target.name)
         # A card with a LoRA Studio recipe starts its own shots from its approved still (see lora_studio.cast_loras).
         from .lora_studio.cast_loras import read_links
-        frames = (read_links(root).get(identity) or {}).get('first_frames') or {}
+        link = read_links(root).get(identity)
+        link = link if isinstance(link, dict) else {}
+        frames = link.get('first_frames') or {}
         still = frames.get('waist') or frames.get('default') if isinstance(frames, dict) else None
-        result[identity] = dict(name=card.get('name') or identity, photos=photos, front=front,
+        # What the card says they wear (the LoRA recipe's wardrobe words, else the card's description): one wardrobe for
+        # every shot, whatever a script's own "look" says.
+        wear = ' '.join(str(link.get('prompt_suffix') or card.get('description') or '').split())[:700]
+        result[identity] = dict(name=card.get('name') or identity, photos=photos, front=front, wear=wear,
                                 still=still if isinstance(still, str) and (root / still).is_file() else None)
     return result
 
