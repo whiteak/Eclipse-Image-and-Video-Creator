@@ -912,6 +912,27 @@ def line_up_voice(output_root, input_root, identity):
 FILM_SYNC_LIMIT = 250   # ms: a film take's voice is moved at most this far by itself; further off is a real fault
 
 
+def film_look_on():
+    """Whether a finished film has its kept takes read by the picture reader (people, hands, set, wardrobe, pose)
+    before its report is written. Off unless FREEVIDEO_FILM_LOOK is set: the reader uses the graphics card, and the
+    pose question is new."""
+    return os.environ.get('FREEVIDEO_FILM_LOOK', '').strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+def look_film_take(service, output_root, input_root, identity):
+    """The picture questions on one kept take of a film, once: (problems, notes) in take_qa's words, or None when the
+    take was already read. The Report Card on disk gets the answers as it does from the Check pictures button."""
+    from .look import look
+    report = saved(output_root, identity) or build(output_root, input_root, identity)
+    if isinstance(report.get('look'), dict):
+        return None
+    report = look(service, output_root, input_root, identity, report)
+    found = report.get('look') or {}
+    problems = [f['text'].rstrip('.') for f in found.get('flags') or () if f.get('check') in PROBLEMS]
+    notes = [f['text'].rstrip('.') for f in found.get('flags') or () if f.get('check') not in PROBLEMS]
+    return problems, notes
+
+
 def film_sync_match():
     """How sure the lip-sync measurement must be (its match, 0-1) before a film take's voice is moved by itself. None
     (the default) leaves every take as it is: the right value has to come from measured takes first. Set with

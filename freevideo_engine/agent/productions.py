@@ -213,6 +213,7 @@ class Productions:
         self.transcribe = take_qa.recognise
         self._inspecting = set()
         self._branding = set()
+        self._looking = set()
         # note(session, event) writes what the built-in director did into the film's conversation.
         self.note = None
         # The built-in director of each film runs on its own thread: {id: (thread, revision it stopped at or None)}.
@@ -1183,6 +1184,58 @@ class Productions:
             self._save(draft)
         self._noted(identity, dict(action='finish', shot=None, reason=words[:400]))
 
+    def _film_look(self, identity, join, record):
+        """With FREEVIDEO_FILM_LOOK: has the picture reader look at each shot's kept take once the film is joined (the
+        graphics card is free then), so a wrong pose, an extra person or bad hands show in the film's report. Nothing is
+        reshot. True while this is still to do or running; False when done, switched off or not available."""
+        from ..report_card import film_look_on
+        if not film_look_on() or join in (record.get('looked') or {}):
+            return False
+        if (identity, join) in self._looking:
+            return True
+        service = getattr(getattr(self.jobs.port, 'server', None), '_freevideo_prompt_vlm', None)
+        kept = [(take['job'], take['library_id']) for shot in record['state']['shots'] for take in shot['takes']
+                if take.get('take') == shot.get('chosen') and take.get('library_id')]
+        if service is None or not kept:
+            return False
+        self._looking.add((identity, join))
+        threading.Thread(target=self._film_look_run, daemon=True, name='film-look-' + identity,
+                         args=(identity, join, service, kept)).start()
+        return True
+
+    def _film_look_run(self, identity, join, service, kept):
+        from ..report_card import look_film_take
+        found, failed = {}, None
+        for job, library in kept:
+            for attempt in range(40):      # the reader waits its turn behind a render or another reader job
+                try:
+                    found[job] = look_film_take(service, self.jobs.port.output_root, self.jobs.port.input_root, library)
+                    break
+                except ValueError as error:
+                    if str(error) != 'busy' or attempt == 39:
+                        failed = str(error)[:120]
+                        break
+                    time.sleep(15)
+                except Exception as error:  # noqa: BLE001 - the film is finished either way
+                    failed = type(error).__name__
+                    break
+            if failed:
+                break
+        with self.changed:
+            self._looking.discard((identity, join))
+            if identity not in self.records:
+                return
+            draft = deepcopy(self._record(identity))
+            for job, answer in found.items():
+                if answer and job in draft.get('qa', {}) and isinstance(draft['qa'][job], dict):
+                    qa = draft['qa'][job]
+                    qa['problems'] = list(qa.get('problems') or []) + answer[0]
+                    qa['notes'] = list(qa.get('notes') or []) + answer[1]
+            draft.setdefault('looked', {})[join] = dict(done=True, takes=len(found), **({'error': failed} if failed else {}))
+            self._bump(draft)
+            self._save(draft)
+            self._film_report(identity)
+
     def _film_report(self, identity):
         """Save film-report.html beside every joined film, once: each shot's kept take, its scores and what was not
         checked (film_report.py). A failure leaves the film as it is."""
@@ -1191,6 +1244,8 @@ class Productions:
             join = output['job']
             if join in (record.get('reports') or {}) or not output.get('library_id'):
                 continue
+            if self._film_look(identity, join, record):
+                continue      # the kept takes are being read first; the report is written when that is done
             try:
                 from . import film_report
                 view = self._view(record)

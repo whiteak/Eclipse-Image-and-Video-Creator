@@ -51,5 +51,28 @@ class LipLag(unittest.TestCase):
         self.assertIsNone(speech.lip_lag(ramp, list(np.linspace(0, 1, 120) ** 2)))    # best at the range's end
 
 
+
+
+class FilmLook(unittest.TestCase):
+    def test_off_unless_asked_for(self):
+        import os
+        from unittest import mock
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('FREEVIDEO_FILM_LOOK', None)
+            self.assertFalse(report_card.film_look_on())
+            os.environ['FREEVIDEO_FILM_LOOK'] = '1'
+            self.assertTrue(report_card.film_look_on())
+
+    def test_pose_answer_becomes_a_problem(self):
+        from freevideo_engine.report_card import look
+        request = look.questions(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'], [], {}, 'Ava stands beside a sofa.')
+        self.assertIn('Ava stands beside a sofa', request['questions'][-1]['text'])
+        answers = [dict(text='{"counts": [1, 1, 1, 1]}'), dict(text='{"problems": []}'), dict(text='{"changes": []}'),
+                   dict(text='{"posture": [{"frame": 1, "what": "seated on the sofa, script says standing"}]}')]
+        flags, _ = look.read_answers(request, answers, [3, 40, 80, 118], 24., [])
+        self.assertEqual([f['check'] for f in flags], ['posture'])
+        self.assertIn('posture', report_card.PROBLEMS)
+
+
 if __name__ == '__main__':
     unittest.main()
