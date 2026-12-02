@@ -422,43 +422,28 @@ def big_feeling(folder):
     return bool(BIG_FEELING.search(re.sub(r'<d>.*?</d>', ' ', prompt, flags=re.S)))
 
 
-def face_summary(card, track, min_px=MIN_FACE_PX, feeling=False):
+def face_summary(card, track, min_px=MIN_FACE_PX):
     if not track:
         return dict(name=card['name'], scored=0, passed=None,
                     text='%s: no face big enough to score (%d px or more).' % (card['name'], min_px))
-    # A face turned well away from the camera scores low whoever it is (a couple laughing toward each other, 50-60
-    # degrees round: 0.33-0.45 for her and 0.52-0.56 for him, on a take that was plainly both of them, 2 Dec 2026).
-    # Only seconds facing the camera are judged; with too few of them the face is not judged at all.
+    # A face turned away from the camera scores lower than the same face seen from the front, so when enough seconds
+    # face the camera only those are judged (a listener in profile who then turns back). A shot played turned away
+    # throughout is judged on all of it, as before: Jason's eye agreed with the low scores of a laughing, turned,
+    # tipped-back face ("I don't think it looked like Scarlett when she was laughing", 2 Dec 2026), so a turned or
+    # laughing face is never excused.
     seen = len(track)
     facing = [p for p in track if not isinstance(p.get('look'), (int, float)) or abs(p['look']) <= TURNED]
-    if len(facing) < max(FACING_LEAST, math.ceil(seen * FACING_SHARE)):
-        values = sorted(p['score'] for p in track)
-        lost = sum(1 for p in track if p.get('stranger'))
-        return dict(name=card['name'], scored=seen, median=round(values[len(values) // 2], 3), worst=round(values[0], 3),
-                    bar=card['bar'], passed=None, turned=seen - len(facing),
-                    text='%s: not judged, turned away from the camera for %d of %d seconds (median %.2f while turned; '
-                         'a turned face scores low whoever it is).' % (card['name'], seen - len(facing), seen, values[len(values) // 2]),
-                    **({'lost': lost} if lost else {}))
-    turned, track = seen - len(facing), facing
+    turned = 0
+    if len(facing) >= max(FACING_LEAST, math.ceil(seen * FACING_SHARE)):
+        turned, track = seen - len(facing), facing
     values = sorted(p['score'] for p in track)
     median = values[len(values) // 2]
     share = sum(v >= card['bar'] for v in values) / len(values)
     passed = round(median, 2) >= card['bar']   # as shown: "0.72, under 0.72" was a 0.716 (2 Dec 2026)
-    # A shot that asks for a laugh, tears or a shout is judged on its calmest third: a face laughing with the head
-    # thrown back never scores like a calm one, and the best two-person take of a film failed at 0.42 though both
-    # people were plainly themselves (2 Dec 2026). Somebody else's face stays low in every second, and still fails.
-    calm = None
-    if feeling and not passed and len(values) >= 3:
-        best = values[-max(1, len(values) // 3):]
-        calm = best[len(best) // 2]
-        passed = round(calm, 2) >= card['bar']
     # Seconds in which the only face on screen read as somebody else: the person no longer looks like the card.
     lost = sum(1 for p in track if p.get('stranger'))
     text = ('%s: median %.2f, worst %.2f, %d%% of seconds at %.2f or more (%s).'
             % (card['name'], median, values[0], round(100 * share), card['bar'], 'pass' if passed else 'below the bar'))
-    if calm is not None:
-        text += (' The shot asks for a big expression, so it is judged on its calmest third of seconds: %.2f (%s).'
-                 % (calm, 'pass' if passed else 'below the bar'))
     if turned:
         text += ' %d more seconds turned away from the camera are left out.' % turned
     if lost:
@@ -537,8 +522,7 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
         tracks, small = assign(result['samples'], known, min_px, strangers=only_cast(folder, known, result['samples'], min_px))
         tracks = {c['name']: tracks.get(c['name'], []) for c in cards}
         flags += extra_people(folder, known, result['samples'], result.get('height'))
-        feeling = big_feeling(folder)
-        faces = [face_summary(card, tracks[card['name']], min_px, feeling) for card in cards]
+        faces = [face_summary(card, tracks[card["name"]], min_px) for card in cards]
         flags += motion_flags(tracks, result.get('width') or 0, [f['t'] for f in flags if f['check'] in ('cut', 'pop')])
         for card in cards:
             if not card['pictures'] or card['name'] not in result.get('refs', {}):

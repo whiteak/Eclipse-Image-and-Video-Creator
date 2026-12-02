@@ -53,28 +53,22 @@ class PictureWinsOverScriptLook(unittest.TestCase):
 
 
 class BigFeeling(unittest.TestCase):
-    def test_a_laughing_shot_is_judged_on_its_calmest_third(self):
-        from freevideo_engine import report_card
-        card = dict(name='Scarlett', bar=.72)
-        track = [dict(score=v) for v in (.36, .40, .42, .45, .50, .74, .76, .78)]
-        self.assertFalse(report_card.face_summary(card, track)['passed'])
-        calm = report_card.face_summary(card, track, feeling=True)
-        self.assertTrue(calm['passed'])
-        self.assertIn('calmest third', calm['text'])
-        other = [dict(score=v) for v in (.2, .25, .3, .3, .35, .4)]
-        self.assertFalse(report_card.face_summary(card, other, feeling=True)['passed'])
+    def test_a_laughing_shot_is_asked_to_play_it_small(self):
+        from freevideo_engine.agent import drama
+        play = dict(characters=dict(scarlett=dict(name='Scarlett')), shots=[])
+        self.assertIn('played small', drama.prompt(play, dict(id='a', action='Scarlett laughs.')))
+        self.assertNotIn('played small', drama.prompt(play, dict(id='b', action='Scarlett waits.')))
 
 
 class TurnedAway(unittest.TestCase):
     card = dict(name='Scarlett', bar=.72)
 
-    def test_a_face_turned_away_all_shot_is_not_judged(self):
+    def test_a_face_turned_away_all_shot_is_still_judged(self):
         from freevideo_engine import report_card
         track = [dict(score=.51, look=.4), dict(score=.45, look=.5)] + [dict(score=.38, look=1.5)] * 9
         found = report_card.face_summary(self.card, track)
-        self.assertIsNone(found['passed'])
-        self.assertIn('not judged', found['text'])
-        self.assertEqual(report_card.take_qa_part(dict(faces=[found]))[0], [])
+        self.assertIs(found['passed'], False)
+        self.assertEqual(len(report_card.take_qa_part(dict(faces=[found]))[0]), 1)
 
     def test_only_seconds_facing_the_camera_are_judged(self):
         from freevideo_engine import report_card

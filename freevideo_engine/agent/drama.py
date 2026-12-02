@@ -399,6 +399,11 @@ BIG_FEELING = re.compile(r'\b(laugh\w*|grin\w*|beam\w*|scream\w*|shout\w*|yell\w
                          r'terrified|horrified|shock\w*|gasp\w*|ecstatic|overjoyed|cheer\w*|roar\w*)\b', re.I)
 NATURAL_FACES = ('The acting is natural and understated, as in a feature film: relaxed faces with soft, steady eyes that '
                  'blink naturally, small changes of expression that come and go, and a relaxed mouth.')
+# A laugh played big threw the head back and opened the mouth wide: the teeth came out wrong and the face stopped being
+# the person's ("Scarlett's teeth looked weird, I don't think it looked like Scarlett when she was laughing", 2 Dec 2026).
+SMALL_FEELING = ('The feeling is played small and real, as in a feature film: the head stays level and the face stays '
+                 'toward the camera, the mouth opens only a little with natural teeth hardly seen, and the eyes carry the '
+                 'feeling. A laugh is a warm smile breaking into a quiet laugh.')
 # Notes on a finished promo (2 Dec 2026): a speaker flicked her neck as she began, another waited before his line for
 # no reason, and a woman glanced away during a push-in on her. Each is asked for in plain positive words, unless the
 # shot's own words ask for the opposite (a pause before the line, a look somewhere).
@@ -525,6 +530,8 @@ def prompt(play, shot):
     if people and not BIG_FEELING.search(scene_words):
         # Left alone the model holds a wide, toothy, posed smile at the lens for the whole shot (proof film, 2 Dec 2026).
         body += ' ' + NATURAL_FACES
+    elif people:
+        body += ' ' + SMALL_FEELING
     sound = shot.get('sound') or 'Natural ambience of the scene.'
     if not shot.get('lines') and not any(c.get('lines') for c in cuts or []):
         # Without this the model fills a quiet shot with made-up words (James's bar shot babbled "Gering, ling round the seas").
