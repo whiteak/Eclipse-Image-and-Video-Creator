@@ -376,7 +376,8 @@ def composite(scene, people, out, size=None):
             # seated, and the picture's bottom edge cuts the body.
             stand = figure_height(height / low, framed, 0, W, H, 1)
             h = max(1, int(person.height * stand / min(1., framed) * FACE_OF_BODY * ratio / face))
-            head = min(h, stand * low * shown) if framed < 1 else h
+            # Seated, people differ in height by about half of what they do standing (the legs are folded away).
+            head = min(h, stand * low * (shown if low >= 1 else 1 - (1 - shown) / 2)) if framed < 1 else h
             sized.append([person, x, feet, h, head, framed, True, centre])
             continue
         if crop < 1:
@@ -446,6 +447,23 @@ def one_face(path):
             _faces.clear()
         _faces[key] = box
     return _faces[key]
+
+
+STANDING_FACE = .125   # a face under this share of the cut figure's height: a whole standing figure (seated: about .14+)
+
+
+def stands(path):
+    """Whether a pose picture shows its person standing, by the face's share of the figure's height; False when it
+    cannot be told (no face finder)."""
+    from PIL import Image
+    face = face_height(path)
+    if not face:
+        return False
+    try:
+        figure = cut_person(Image.open(path))
+    except (OSError, ValueError):
+        return False
+    return face / max(1, figure.height) < STANDING_FACE
 
 
 def face_height(path):
@@ -548,7 +566,7 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
     people = []
     tall = [stature(identity, output_root, (heights or {}).get(identity), (looks or {}).get(identity)) for identity, _ in cast]
     given = {name: (sides or {}).get(identity) for identity, name in cast}
-    placed = {}
+    placed, standing = {}, []
     for (identity, _), (x, feet, height, crop), cm in zip(cast, placements(framing, action, [name for _, name in cast], others, given), tall):
         placed[identity] = round(x, 3)
         if not isinstance(identity, str) or not identity.isalnum():
@@ -560,6 +578,8 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
                 raise ValueError('Unknown pose picture: %s' % pose)
             if not one_person(path, seated(action, dict(cast).get(identity, ''))):
                 path, use = person_photo(output_root, input_root, identity, crop)
+            elif seated(action, dict(cast).get(identity, '')) and stands(path):
+                standing.append(identity)
         else:
             path, use = person_photo(output_root, input_root, identity, crop)
         low = (SEATED_CROPPED if crop < 1 else SEATED_WHOLE) if seated(action, dict(cast).get(identity, '')) else 1.
@@ -569,7 +589,7 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
     mark = hashlib.sha1(repr((action, framing, [(str(p[0]), p[1]) for p in people])).encode()).hexdigest()[:8]
     out = root / FOLDER / ('composite-%s-%s.png' % (scene.stem, mark))
     composite(scene, people, out, size)
-    return dict(keep(output_root, input_root, '%s/%s' % (FOLDER, out.name)), sides=placed)
+    return dict(keep(output_root, input_root, '%s/%s' % (FOLDER, out.name)), sides=placed, standing=standing)
 
 
 def check_kept(output_root, input_root, frame, cards, people=None):

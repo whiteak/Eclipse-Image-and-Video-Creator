@@ -219,9 +219,9 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         // Each person drawn in this moment's pose from their card photos, on a studio backdrop, then
                         // cut out: card photos stand straight with arms down, and the film kept that stiff pose.
                         const poses = {};
-                        for (const key of carded) {
+                        const pose = async (key, poseSeed) => {
                             const card = play.characters[key].card, mine = castPhotos[card] || {}, refs = [...(mine.photos || []).slice(0, 1), ...(mine.front ? [mine.front] : [])];
-                            if (!refs.length) continue;
+                            if (!refs.length) return;
                             const name = play.characters[key].name || key;
                             // Only this person's part of the moment: a sentence naming both drew extra people (29 Nov 2026).
                             // Everyone else in the script, with or without a card: their part is not this person's.
@@ -258,16 +258,26 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                                 // other and placed into the shot with him (2 Dec 2026).
                                 'The face keeps the calm, neutral expression it has in <Picture 1>, mouth closed, eyes open, turned toward the camera: the film itself plays any smile, laugh or tears.',
                                 `This is one person: where the words say "each", "both" or "they", ${name} alone does it, holding at most one of any thing. No table, chair back, furniture or other object stands in the photo: only ${name}${sits ? ', the stool' : ''} and what ${name} holds.`,
-                                sits ? `A relaxed, natural, candid seated pose: sitting upright and easy, shoulders loose, arms bent and hands doing something, a calm neutral face. ${name} is the only person in the photo, alone on the plain grey backdrop, seated on their own.`
+                                sits ? `A relaxed, natural, candid seated pose: sitting upright and easy on the stool with both feet on the floor, shoulders loose, hands resting loosely in the lap, a calm neutral face. ${name} is the only person in the photo, alone on the plain grey backdrop, seated on their own.`
                                     : `A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, a calm neutral face. ${name} is the only person in the photo, alone on the plain grey backdrop, standing on their own.`].join(' '),
-                                refs, [832, 1472], seed);
-                        }
+                                refs, [832, 1472], poseSeed);
+                        };
+                        for (const key of carded) await pose(key, seed);
                         say.textContent = t('Drawing…', '绘制中…');
-                        const kept = await (await api.fetchApi('/freevideo/storyboard/compose', {method: 'POST', headers: library,
+                        const compose = async () => (await api.fetchApi('/freevideo/storyboard/compose', {method: 'POST', headers: library,
                             body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size, poses, others: extras.map(bare), sides: sidesBefore(),
                                 // What the script says of each person, so a tall man stands taller than a small woman.
                                 looks: Object.fromEntries(carded.map(key => [play.characters[key].card, play.characters[key].look || ''])),
                                 heights: Object.fromEntries(carded.filter(key => Number.isFinite(play.characters[key].height_cm)).map(key => [play.characters[key].card, play.characters[key].height_cm]))})})).json();
+                        let kept = await compose();
+                        // The picture model sometimes stands a person the words seat (a standing James beside a seated
+                        // Scarlett, 2 Dec 2026): that pose is drawn once more, then the picture is put together again.
+                        const upright = carded.filter(key => (kept.standing || []).includes(play.characters[key].card));
+                        if (kept.frame && upright.length) {
+                            for (const key of upright) await pose(key, seed + 500);
+                            say.textContent = t('Drawing…', '绘制中…');
+                            kept = await compose();
+                        }
                         if (!kept.frame) throw new Error(kept.error || 'The picture was not made.');
                         frames[i] = {...frames[i], [kind]: {...kept, set, setReference: setKept.reference}};
                         const name = kept.frame.split('/').pop();
