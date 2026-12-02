@@ -62,8 +62,8 @@ class Take(unittest.TestCase):
             used, finding = sound.clip_without_music(Jobs(), {}, take, service=Service(music=True, bare=True), supported=True)
             self.assertEqual(finding.get('room_tone'), 'made')
             level = rms_db(sound_of(used)[:, 24000:72000])
-            self.assertGreater(level, -50)
-            self.assertLess(level, -38)
+            self.assertGreater(level, -66)
+            self.assertLess(level, -54)
 
     def test_background_without_music_is_left_alone(self):
         with tempfile.TemporaryDirectory() as folder:

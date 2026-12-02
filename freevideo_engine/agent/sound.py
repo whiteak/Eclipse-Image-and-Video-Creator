@@ -405,7 +405,10 @@ def score_like(samples, rate):
 
 
 BARE_RMS = .001          # -60 dBFS: what is left of a take after its music is gone counts as nothing under this
-ROOM_TONE_RMS = .006     # about -44 dBFS: the level of the stand-in room tone (the join then sets it under the dialogue)
+# -60 dBFS: the level of the stand-in room tone. Kept this low because the join lifts a shot without lines toward the
+# dialogue by up to 15 dB, and made-up noise lifted to -29 dBFS is a rumble, not a room (2 Dec 2026); at most it now
+# ends near -45 dBFS, a faint air under the picture.
+ROOM_TONE_RMS = .001
 
 
 def soft_room_tone(count, rate, seed=7):
@@ -415,8 +418,8 @@ def soft_room_tone(count, rate, seed=7):
     rng = np.random.default_rng(seed)
     spectrum = np.fft.rfft(rng.standard_normal((2, count)), axis=1)
     frequency = np.fft.rfftfreq(count, 1 / rate)
-    shape = 1 / np.maximum(frequency, 40.) ** .9          # close to pink, a little darker
-    shape[frequency < 40] *= (frequency[frequency < 40] / 40.) ** 2
+    shape = 1 / np.maximum(frequency, 150.) ** .8         # close to pink, flat under 150 Hz
+    shape[frequency < 150] *= (frequency[frequency < 150] / 150.) ** 2    # and rolled off below it: air, not rumble
     shape[frequency > 6000] *= (6000. / frequency[frequency > 6000]) ** 2
     tone = np.fft.irfft(spectrum * shape, n=count, axis=1)
     tone[1] = .7 * tone[1] + .3 * tone[0]
