@@ -49,6 +49,8 @@ class PictureWinsOverScriptLook(unittest.TestCase):
         text = drama.prompt(play, shot)
         self.assertNotIn('white shirt', text)
         self.assertIn('black waistcoat', text)
+        self.assertNotIn('white shirt', drama.prompt(play, dict(id='b', action='James and the waiter talk.')))
+        play['characters']['james'].pop('card')
         self.assertIn('white shirt', drama.prompt(play, dict(id='b', action='James and the waiter talk.')))
 
 

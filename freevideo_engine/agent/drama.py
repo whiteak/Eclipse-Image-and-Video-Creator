@@ -482,11 +482,11 @@ def prompt(play, shot):
                                                   numbers[who], line.get('how') or 'says', language, line['line'])
 
     def looks():
-        # A cast member who is in the shot's first picture looks as the picture shows: the script's own words for them
-        # ("white shirt, open collar") changed James's clothes away from the approved picture mid-film (2 Dec 2026).
-        shown = bool(shot.get('first'))
+        # A cast member looks as their card shows (its pictures, its own description, their LoRA's wardrobe line): the
+        # script's own words for them ("white shirt, open collar") changed James's clothes away from his card, with a
+        # storyboard picture (2 Dec 2026) and without one (3 Dec 2026). People with no card keep the script's words.
         return ['%s is %s.' % (_cap(characters[key].get('name') or key), characters[key]['look'].rstrip('.'))
-                for key in people if characters[key].get('look') and not (shown and isinstance(characters[key].get('card'), str))]
+                for key in people if characters[key].get('look') and not isinstance(characters[key].get('card'), str)]
 
     def continuity():
         """The film's table of clothes, props and places, the rows of the people in this shot (and 'set'), in every shot.
