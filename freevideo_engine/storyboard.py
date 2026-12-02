@@ -249,7 +249,9 @@ def cut_person(photo, tolerance=30, smallest=.003):
     person = photo.convert('RGBA')
     person.putalpha(Image.fromarray(alpha.astype(np.uint8)))
     box = Image.fromarray((colour * 255).astype(np.uint8)).getbbox()
-    return person.crop(box) if box else person
+    cut = person.crop(box) if box else person
+    cut.info['origin'] = (box[0], box[1]) if box else (0, 0)    # where the cut sits in the photo
+    return cut
 
 
 def depth_silhouette(photo):
@@ -352,6 +354,7 @@ def composite(scene, people, out, size=None):
         framed = crop if framed is None else framed       # the framing's own cut, when the photo is already cut to it
         person = cut_person(Image.open(path))
         box = person.getchannel('A').getbbox()
+        start = person.info.get('origin', (0, 0))[0] + box[0]     # the cut figure's left edge, in the photo's pixels
         person = person.crop(box)
         # A shorter person beside a taller one: everyone is cut at the same line above the ground (the tallest
         # person's waist), so less of the shorter body shows and their head sits lower, as it would in the room.
@@ -365,7 +368,7 @@ def composite(scene, people, out, size=None):
         # The face, not the middle of the cut figure, stands at x: an arm held out moved the whole person sideways, and
         # two people sat further apart in one picture than in the next of the same scene (2 Dec 2026).
         middle = face_middle(path)
-        centre = (middle - box[0]) / person.width if face and middle is not None and box[0] <= middle <= box[2] else .5
+        centre = (middle - start) / person.width if face and middle is not None and 0 <= middle - start <= person.width else .5
         if face:
             # Everyone at one scale, by the face. Sizing by the cut figure's height made a seated person nearly twice
             # the size of a standing one beside them and a waist-up photo small (2 Dec 2026). The face gets the size
