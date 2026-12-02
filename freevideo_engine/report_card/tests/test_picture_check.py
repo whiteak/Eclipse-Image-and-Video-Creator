@@ -80,8 +80,8 @@ class Reader(unittest.TestCase):
 
     def test_questions_cover_people_hands_placing_clothes_pose(self):
         request, kinds = self.look.picture_questions('freevideo/storyboard/a.png', self.cards, {}, 'James sits at the table.')
-        self.assertEqual(kinds, ['people', 'hands', 'placing', 'wardrobe:James', 'posture'])
-        self.assertEqual(len(request['questions']), 5)
+        self.assertEqual(kinds, ['people', 'hands', 'placing', 'wardrobe:James', 'posture', 'props'])
+        self.assertEqual(len(request['questions']), 6)
         self.assertIn('black suit', request['questions'][3]['text'])
         self.assertTrue(all(q['images'][0]['file'].endswith('a.png') for q in request['questions']))
 
@@ -93,6 +93,19 @@ class Reader(unittest.TestCase):
         self.assertEqual([f['check'] for f in flags], ['people', 'hands', 'wardrobe'])
         self.assertEqual(flags[0]['text'], '3 people in the picture, but the shot has 2.')
         self.assertEqual(flags[2]['text'], 'Clothes (James): shirt is blue')
+
+    def test_only_faults_are_listed_and_none_is_cut_mid_word(self):
+        long = 'Scarlett is standing behind the table while the script says she sits at it, ' * 4
+        answers = [dict(text='{"matches": false, "problems": ["James is seated as the script says", %r]}' % long).copy(),
+                   dict(text='{"matches": false, "problems": ["James and Scarlett each hold a menu, but only the waiter carries menus"]}'),
+                   dict(text='{"matches": true, "problems": ["everyone holds what the script says"]}')]
+        answers[0]['text'] = answers[0]['text'].replace("'", '"')
+        flags = self.look.read_picture_answers(['posture', 'props', 'props'], answers)
+        self.assertEqual([f['check'] for f in flags], ['posture', 'props'])
+        self.assertTrue(flags[0]['text'].startswith('Pose: Scarlett is standing'))
+        self.assertTrue(flags[0]['text'].endswith('…'))
+        self.assertLess(len(flags[0]['text']), 240)
+        self.assertTrue(flags[1]['text'].startswith('Things held: James and Scarlett each hold a menu'))
 
     def test_right_picture_has_no_warnings(self):
         answers = [dict(text='{"count": 2}')] + [dict(text='{"problems": []}')] * 2

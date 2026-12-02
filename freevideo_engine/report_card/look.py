@@ -2,6 +2,7 @@
 frames of a take and asked about people count, hands, wardrobe and set. It uses the graphics card, so it runs only
 when asked and only while no video renders; the answers are added to the take's Report Card.
 """
+import re
 import json
 import time
 from pathlib import Path
@@ -217,10 +218,28 @@ def picture_questions(image, cards, links, action=None):
                               'when the postures match or the script does not say; false only for a clear mismatch, and '
                               'then each text names the person, what the script says and what is seen.' % ' '.join(str(action).split())[:600], images=shown))
         kinds.append('posture')
+        # Both guests held a menu the script gave only to the waiter, and no check said so (2 Dec 2026).
+        rows.append(dict(text='The script for this moment says: "%s". Look at what each person holds or carries. Does '
+                              'anyone hold a thing the script gives to somebody else, or are there clearly more of a thing '
+                              'than the script says (three menus when one person carries the menus, a glass in each hand)? '
+                              'Return JSON: {"matches": true or false, "problems": [short text]}. matches is true, with an '
+                              'empty list, when the things held fit the script or the script does not say; false only for '
+                              'a clear mismatch.' % ' '.join(str(action).split())[:600], images=shown))
+        kinds.append('props')
     return dict(mode='ask', format='json', max_tokens=300, system=SYSTEM, questions=rows), kinds
 
 
-LABELS = dict(hands='Hands', placing='Placing', posture='Pose')
+LABELS = dict(hands='Hands', placing='Placing', posture='Pose', props='Things held')
+# A "problem" that says nothing is wrong: the reader listed "James is seated as the script says" beside a real mismatch.
+NO_FAULT = re.compile(r"\b(no (issues?|problems?|mismatch\w*)|nothing (is )?wrong|looks? (right|fine|correct|natural|good)|"
+                      r"as (described|the script says|scripted|expected)|match(es)? the script|is correct|correctly|none)\b", re.I)
+FAULT = re.compile(r"\b(but|not|instead|wrong|missing|extra|should|rather than|however|while the script)\b", re.I)
+
+
+def brief(text, most=220):
+    """`text` in at most `most` characters, cut at a word with an ellipsis rather than mid-word."""
+    text = ' '.join(text.split())
+    return text if len(text) <= most else text[:most].rsplit(' ', 1)[0].rstrip(',;:') + '…'
 
 
 def read_picture_answers(kinds, answers, people=None):
@@ -239,13 +258,13 @@ def read_picture_answers(kinds, answers, people=None):
             if isinstance(count, int) and not isinstance(count, bool) and isinstance(people, int) and people > 0 and count > people:
                 flags.append(dict(check='people', text='%d people in the picture, but the shot has %d.' % (count, people)))
             continue
-        if kind == 'posture' and value.get('matches') is not False:
+        if kind in ('posture', 'props') and value.get('matches') is not False:
             continue
         label = 'Clothes (%s)' % kind.split(':', 1)[1] if kind.startswith('wardrobe:') else LABELS[kind]
         for what in (value.get('problems') if isinstance(value.get('problems'), list) else [])[:3]:
             what = what.get('what') if isinstance(what, dict) else what
-            if isinstance(what, str) and what.strip():
-                flags.append(dict(check=kind.split(':')[0], text='%s: %s' % (label, what.strip()[:160])))
+            if isinstance(what, str) and what.strip() and not (NO_FAULT.search(what) and not FAULT.search(what)):
+                flags.append(dict(check=kind.split(':')[0], text='%s: %s' % (label, brief(what))))
     return flags
 
 
