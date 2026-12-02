@@ -454,7 +454,8 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
         exposure = measure_exposure(video)
     except Exception as error:   # advice only: an unreadable frame never stops the other checks
         notes.append('Exposure not checked: %s' % error)
-    passed = all(f['passed'] is not False for f in faces) and not flags and not (cards and not faces)
+    passed = (all(f['passed'] is not False for f in faces) and not [f for f in flags if not advice_only(f)]
+              and not (cards and not faces))
     report = dict(version=1, id=identity, passed=passed, checks_passed=passed, frames=len(frames), fps=fps, faces=faces, flags=flags, notes=notes)
     if exposure is not None:
         report['exposure'] = exposure
@@ -720,6 +721,12 @@ def register():
 PROBLEMS = ('back_to_start', 'walk_back', 'line', 'speech', 'people', 'changes', 'differences', 'problems', 'posture')
 
 
+def advice_only(flag):
+    """A flag that is shown on the card but never fails a take, picks between takes or reaches a film's judge: the
+    lip-sync reading (also on cards saved before it was marked as advice)."""
+    return bool(flag.get('advice')) or flag.get('check') == 'lip_sync'
+
+
 def take_qa_part(report):
     """(problems, notes) in take_qa's words, so the director drops takes whose faces or motion fail (plan step 1.2)."""
     problems, notes = [], []
@@ -733,6 +740,8 @@ def take_qa_part(report):
             else:
                 notes.append("%s's face %.2f" % (face['name'], face['median']))
     for flag in (report.get('flags') or []) + ((report.get('look') or {}).get('flags') or []):
+        if advice_only(flag):
+            continue    # not said to the film's judge at all: a rough lip-sync reading cost good takes as a "reason"
         (problems if flag.get('check') in PROBLEMS else notes).append(flag['text'].rstrip('.'))
     for flag in (report.get('exposure') or {}).get('flags') or []:
         notes.append(flag['text'].rstrip('.'))
@@ -777,7 +786,8 @@ def for_take(output_root, input_root, identity, planned=None, seen=None):
 def score(report):
     """Sort key for picking the best of several takes: passing first, then the weakest face, then fewest flags."""
     medians = [f['median'] for f in report.get('faces') or () if f.get('median') is not None]
-    flags = len(report.get('flags') or ()) + len((report.get('look') or {}).get('flags') or ())
+    flags = (len([f for f in report.get('flags') or () if not advice_only(f)])
+             + len((report.get('look') or {}).get('flags') or ()))
     problems = len(take_qa_part(report)[0])
     return (bool(report.get('passed')), -problems, min(medians) if medians else 0., -flags)
 
@@ -937,12 +947,9 @@ def film_sync_match():
     """How sure the lip-sync measurement must be (its match, 0-1) before a film take's voice is moved by itself. None
     (the default) leaves every take as it is: the right value has to come from measured takes first. Set with
     FREEVIDEO_FILM_SYNC_MATCH, for example 0.4."""
-    import os
-    try:
-        value = float(os.environ.get('FREEVIDEO_FILM_SYNC_MATCH', ''))
-    except ValueError:
-        return None
-    return value if 0 < value <= 1 else None
+    # Switched off whatever the setting says: a take measured 250 ms out was right by eye, and the same take moved to
+    # a measured 0 ms looked wrong (2 Dec 2026), so the measurement cannot be trusted to move a voice by itself yet.
+    return None
 
 
 def sync_film_take(output_root, input_root, identity, match=None):

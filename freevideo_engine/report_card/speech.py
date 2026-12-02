@@ -120,6 +120,10 @@ def sync_flags(lag, fps):
     if abs(frames) < OFF_FRAMES:
         return [], ['Lip sync within %d ms (match %.2f).' % (abs(ms), score)]
     which = 'after' if frames > 0 else 'before'
-    return [dict(check='lip_sync', t=0, frames=frames, ms=ms, match=score,
-                 text='Lip sync off: the voice comes %d ms %s the lips. Move the voice %d ms %s.'
+    # Advice, never a fail: the measure compares how far the mouth is open with how loud the voice is, and lips move
+    # ahead of the sound they make. A take measured 250 ms out was judged right by eye, and moving its voice to a
+    # measured 0 ms looked wrong (2 Dec 2026). So the card says what was measured and leaves the judging to the eye.
+    return [dict(check='lip_sync', t=0, frames=frames, ms=ms, match=score, advice=True,
+                 text='Lip sync may be off: the voice measures %d ms %s the lips. This measure is rough, so watch the '
+                      'take before moving the voice %d ms %s.'
                       % (abs(ms), which, abs(ms), 'earlier' if frames > 0 else 'later'))], []

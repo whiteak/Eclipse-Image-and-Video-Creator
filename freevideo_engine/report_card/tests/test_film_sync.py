@@ -31,8 +31,14 @@ class FilmSync(unittest.TestCase):
     def test_off_by_default(self):
         self.assertEqual(self.run_take(dict(flags=[flag(120, .9)]))[:2], (False, 0))
 
-    def test_switched_on_by_the_setting(self):
-        self.assertEqual(self.run_take(dict(flags=[flag(120, .9)]), env=dict(FREEVIDEO_FILM_SYNC_MATCH='0.4'))[:2], (True, 1))
+    def test_the_setting_no_longer_switches_it_on(self):
+        # A take measured 250 ms out was right by eye (2 Dec 2026): the measurement moves no voice by itself.
+        self.assertEqual(self.run_take(dict(flags=[flag(120, .9)]), env=dict(FREEVIDEO_FILM_SYNC_MATCH='0.4'))[:2], (False, 0))
+
+    def test_a_lip_sync_reading_is_advice_only(self):
+        report = dict(faces=[], flags=[flag(250, .5)], notes=[])
+        self.assertEqual(report_card.take_qa_part(report), ([], []))
+        self.assertEqual(report_card.score(dict(report, passed=True))[3], 0)
 
     def test_an_unsure_measurement_moves_nothing(self):
         self.assertEqual(self.run_take(dict(flags=[flag(120, .3)]), match=.4)[:2], (False, 0))
