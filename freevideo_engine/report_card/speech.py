@@ -57,13 +57,41 @@ def spoken_lines(folder):
     return [re.sub(r'^\[[^\]]*\]\s*', '', line).strip() for line in split_source(text)[2]]
 
 
+SHORT = (("won't", 'will not'), ("can't", 'can not'), ('cannot', 'can not'), ("n't", ' not'), ("'re", ' are'), ("'m", ' am'),
+         ("'ll", ' will'), ("'ve", ' have'), ("'d", ' would'), ("'s", ' is'), ('gonna', 'going to'), ('wanna', 'want to'))
+
+
+def spelled_out(text):
+    """The text with English short forms written in full ("it's" -> "it is"), the same way for a script line and for
+    what was heard: a line written "It is ... you are" and spoken "It's ... you're" is the line (it failed the check
+    on four of six takes, 2 Dec 2026). Used only to compare; "'s" and "'d" need not be the right long form."""
+    text = text.replace('\u2019', "'")
+    for short, full in SHORT:
+        text = re.sub(re.escape(short) + r'\b', full, text, flags=re.I)
+    return text
+
+
+def _spread(heard):
+    """Heard words with short forms in full, each part given its share of the word's time."""
+    rows = []
+    for word in heard:
+        parts = spelled_out(word['text']).split()
+        span = (word['end'] - word['start']) / max(1, len(parts))
+        rows += [dict(text=part, start=word['start'] + span * i, end=word['start'] + span * (i + 1)) for i, part in enumerate(parts)]
+    return rows
+
+
 def line_flags(lines, words):
     """Flags for lines not heard, and for digits in a line (the model garbles spoken numbers)."""
     from ..subtitle_sherpa import match_lines
     flags = []
     heard = [dict(text=w['text'].strip(' .,!?;:"'), start=w['start'], end=w['end']) for w in words]
     heard = [w for w in heard if w['text']]
-    for line, match in zip(lines, match_lines(lines, heard) if heard else [dict(matched=False)] * len(lines)):
+    matches = match_lines(lines, heard) if heard else [dict(matched=False)] * len(lines)
+    if heard and not all(match['matched'] for match in matches):
+        full = match_lines([spelled_out(line) for line in lines], _spread(heard))
+        matches = [again if again['matched'] and not match['matched'] else match for match, again in zip(matches, full)]
+    for line, match in zip(lines, matches):
         if DIGIT.search(line):
             flags.append(dict(check='digits', t=match.get('start', 0),
                               text='Numbers in "%s": spell them out (for example "Seven Sins"); spoken digits come out garbled.' % line[:80]))

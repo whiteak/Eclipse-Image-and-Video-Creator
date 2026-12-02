@@ -348,6 +348,17 @@ def _likeness(take):
     return min(scores, default=1.)
 
 
+WRONG_PERSON = .5   # a cast face under this reads as somebody else: the fault a viewer sees first
+
+
+def _least_bad(take):
+    """Sort key for keeping a take when none passed: a take whose cast face no longer reads as the person comes last
+    however few its other problems (a doorway take at 0.23 was kept over one at 0.84 that had two smaller problems,
+    2 Dec 2026); then the fewest problems, then the truest face."""
+    qa = take.get('qa') or {}
+    return (_likeness(take) < WRONG_PERSON, len(qa.get('problems') or ()), -_likeness(take), take['take'])
+
+
 def film_summary(shots):
     """What the film's chosen takes still carry, in one short line for the end of the film: the shots whose kept take
     has a check problem (it was the best there was after the reshoot), and the checks that could not run on this
@@ -420,7 +431,7 @@ def judge(shot_view, sheets, *, ask):
         done = [t for t in _selectable(shot) if t.get('qa') is not None or 'qa' not in t]
         if shooting or not done:
             return uncertain
-        best = min(done, key=lambda t: (len((t.get('qa') or {}).get('problems') or ()), not (t.get('qa') or {}).get('ok', True), -_likeness(t), t['take']))
+        best = min(done, key=lambda t: (not (t.get('qa') or {}).get('ok', True),) + _least_bad(t))
         return Decision('choose', shot['id'], _say('看图模型无法判断，按质检选了问题最少的一版。',
                                                    'The picture reader could not judge; kept the take with the fewest check problems.'),
                         take=best['take'])
@@ -438,7 +449,7 @@ def judge(shot_view, sheets, *, ask):
         if _retaken(shot):
             # After the one reshoot the film goes on with the take that has the fewest problems, so a film made from a
             # pasted script finishes on its own; the user can still choose another take or reshoot it later.
-            least = min(finished, key=lambda t: (len((t.get('qa') or {}).get('problems') or ()), -_likeness(t), t['take']))
+            least = min(finished, key=_least_bad)
             problems = (least.get('qa') or {}).get('problems') or ()
             return Decision('choose', shot['id'], (_say('重拍后各版仍有问题，选了问题最少的一版：', 'Still problems after the reshoot; kept the take with the fewest: ') + _say('；', '; ').join(problems))[:120],
                             take=least['take'])
