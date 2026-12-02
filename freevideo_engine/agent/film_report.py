@@ -25,13 +25,19 @@ def rows(shots):
                     faces.append((name, float(score), 'fail' if state == 'fail' else 'dip' if dip else 'pass',
                                   float(dip) if dip else None))
                 elif state == 'fail':
-                    problems.append(str(line))
+                    if not BARE_POSE.fullmatch(str(line).strip()):
+                        problems.append(str(line))
                 elif str(line).startswith(('Made-up talking', 'silent gap')):
                     notes.append(str(line))
         missed = list(dict.fromkeys(unchecked(qa.get('notes')) + (['picture and sound'] if qa.get('error') else [])))
         found.append(dict(id=str(shot.get('id')), takes=len(takes), kept=shot.get('chosen'), checked=kept is not None and 'qa' in kept and kept['qa'] is not None,
                           faces=faces, problems=problems, notes=notes, missed=missed, heard=qa.get('heard')))
     return found
+
+
+# Takes read before 2 Dec 2026 carry the reader's description of a posture ("Pose at 0.1 s: standing") as a problem,
+# right or wrong; a description alone is not a fault, so a report made from such takes leaves it out.
+BARE_POSE = re.compile(r'Pose at [\d.]+ s: (?!.*\b(but|not|instead|script|should|while)\b)(standing|sitting|seated|walking|kneeling|lying|leaning|crouching)\b.{0,60}', re.I)
 
 
 def verdict(found):
