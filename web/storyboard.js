@@ -149,7 +149,10 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         }
                         say.textContent = t('Drawing…', '绘制中…');
                         const kept = await (await api.fetchApi('/freevideo/storyboard/compose', {method: 'POST', headers: library,
-                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size, poses})})).json();
+                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size, poses,
+                                // What the script says of each person, so a tall man stands taller than a small woman.
+                                looks: Object.fromEntries(carded.map(key => [play.characters[key].card, play.characters[key].look || ''])),
+                                heights: Object.fromEntries(carded.filter(key => Number.isFinite(play.characters[key].height_cm)).map(key => [play.characters[key].card, play.characters[key].height_cm]))})})).json();
                         if (!kept.frame) throw new Error(kept.error || 'The picture was not made.');
                         frames[i] = {...frames[i], [kind]: {...kept, setReference: setKept.reference}};
                         const name = kept.frame.split('/').pop();

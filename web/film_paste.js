@@ -22,7 +22,7 @@ Reply with the JSON only: no comments, no explanation.
   "quality": "medium",
   "style": "One line for the whole film: live-action or animated, era, place, light and colour",
   "characters": {
-    "ava": {"name": "Ava", "look": "age, hair, face, exact clothes and colours", "voice": "warm, low", "card": "Ava"}
+    "ava": {"name": "Ava", "look": "age, hair, face, exact clothes and colours", "voice": "warm, low", "height_cm": 168, "card": "Ava"}
   },
   "shots": [
     {"id": "arrival", "seconds": 8, "framing": "medium shot, waist up",
@@ -69,6 +69,7 @@ Rules:
 - Keep the camera almost static or moving slowly; one small, natural action per shot.
 - A spoken line: "how": "says clearly and slowly", then the words in "line".
 - Keep each character's look identical in every shot unless the story changes it.
+- Give every character a "height_cm" (a believable adult height when I have not said), so people standing together are drawn at the right size beside each other.
 - ${cast}
 
 My story and outline:

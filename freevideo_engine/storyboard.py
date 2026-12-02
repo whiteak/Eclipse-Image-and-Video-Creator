@@ -7,6 +7,7 @@ These routes only move files: the picture model reads references from input/free
 frames from the input folder.
 """
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -283,12 +284,22 @@ def composite(scene, people, out, size=None):
     W, H = picture.size
     canvas = picture.convert('RGBA')
     bg = np.asarray(picture, np.float32)
-    for path, x, feet, height, crop in people:
+    for path, x, feet, height, crop, *more in people:
+        ratio, framed = (more + [1., None])[:2] if more else (1., None)
+        framed = crop if framed is None else framed       # the framing's own cut, when the photo is already cut to it
         person = cut_person(Image.open(path))
         person = person.crop(person.getchannel('A').getbbox())
+        # A shorter person beside a taller one: everyone is cut at the same line above the ground (the tallest
+        # person's waist), so less of the shorter body shows and their head sits lower, as it would in the room.
+        shown = 1.
+        if ratio < 1 and framed < 1:
+            seen = max(.2, 1 - (1 - framed) / ratio)
+            shown, crop = ratio * seen / framed, crop * seen / framed
+        elif ratio < 1:
+            shown = ratio
         if crop < 1:
-            person = person.crop((0, 0, person.width, int(person.height * crop)))
-        h = figure_height(height, crop, person.width / person.height, W, H, len(people))
+            person = person.crop((0, 0, person.width, max(1, int(person.height * crop))))
+        h = max(1, int(shown * figure_height(height, framed, person.width / person.height * shown, W, H, len(people))))
         w = max(1, int(person.width * h / person.height))
         person = person.resize((w, h), Image.LANCZOS)
         left, top = int(W * x - w / 2), int(H * feet - h)
@@ -298,7 +309,7 @@ def composite(scene, people, out, size=None):
         x0, x1 = max(0, left - w // 2), min(W, left + w + w // 2)
         rgb = match_light(rgb, alpha, bg[y0:y1, x0:x1])
         person = Image.fromarray(np.dstack([rgb.clip(0, 255), alpha * 255]).astype(np.uint8), 'RGBA')
-        if crop >= 1:
+        if framed >= 1:
             shadow = Image.new('L', (W, H), 0)
             ImageDraw.Draw(shadow).ellipse((left + w * .1, top + h - h * .02, left + w * .9, top + h + h * .025), fill=140)
             shadow = shadow.filter(ImageFilter.GaussianBlur(12)).point(lambda v: int(v * .6))
@@ -326,7 +337,56 @@ def one_person(pose):
     return figure.width <= figure.height * POSE_WIDEST
 
 
-def compose_shot(output_root, input_root, scene_file, cast, framing, action, size=None, poses=None):
+# People placed together were all drawn the same height with heads level, so a man beside a woman looked short and
+# slight (2 Dec 2026). Each person now has a height: given for the shot, saved on the card ("height_cm"), read from
+# the words describing them ("188 cm", "6'2", "tall man"), else a usual adult height.
+USUAL_CM, MAN_CM, WOMAN_CM, CHILD_CM = 172., 180., 166., 135.
+HEIGHT_RANGE = (90., 215.)
+_CM = re.compile(r'\b(\d{2,3})\s*cm\b|\b([12][.,]\d{2})\s*m\b', re.I)
+_FEET = re.compile(r'\b([4-7])\s*(?:\'|ft\.?|feet|foot)\s*(\d{1,2})?')
+_MAN = re.compile(r'\b(man|male|gentleman|guy|he|his|him|father|husband|boyfriend|businessman)\b', re.I)
+_WOMAN = re.compile(r'\b(woman|female|lady|she|her|mother|wife|girlfriend|businesswoman)\b', re.I)
+_CHILD = re.compile(r'\b(child|kid|boy|girl|toddler)\b', re.I)
+
+
+def height_from_words(text):
+    """A person's height in cm from the words describing them, or None when they say nothing about it."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    found = _CM.search(text)
+    if found:
+        return float(found.group(1)) if found.group(1) else float(found.group(2).replace(',', '.')) * 100
+    found = _FEET.search(text)
+    if found:
+        return int(found.group(1)) * 30.48 + int(found.group(2) or 0) * 2.54
+    base = CHILD_CM if _CHILD.search(text) else MAN_CM if _MAN.search(text) and not _WOMAN.search(text) else \
+        WOMAN_CM if _WOMAN.search(text) and not _MAN.search(text) else None
+    if base is None:
+        return None
+    return base + (7 if re.search(r'\btall\b', text, re.I) else -7 if re.search(r'\b(short|petite)\b', text, re.I) else 0)
+
+
+def stature(identity, output_root, given=None, words=None):
+    """One cast member's height in cm: `given`, the card's height_cm, the shot's words about them, the card's own
+    words, else USUAL_CM."""
+    def number(value):
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool) and HEIGHT_RANGE[0] <= value <= HEIGHT_RANGE[1]
+        return float(value) if ok else None
+    card = {}
+    try:
+        if isinstance(identity, str) and identity.isalnum():
+            card = json.loads((Path(output_root) / 'FreeVideo' / '.agent' / 'jobs' / 'cast' / (identity + '.json'))
+                              .read_text(encoding='utf-8')).get('card') or {}
+    except (OSError, ValueError, AttributeError):
+        pass
+    own = ' '.join(str(card.get(key) or '') for key in ('description', 'look', 'notes', 'name'))
+    for value in (number(given), number(card.get('height_cm')), number(height_from_words(words)), number(height_from_words(own))):
+        if value is not None:
+            return value
+    return USUAL_CM
+
+
+def compose_shot(output_root, input_root, scene_file, cast, framing, action, size=None, poses=None, heights=None, looks=None):
     """A composite storyboard picture: the drawn set (output/freevideo-image/...) with each cast member placed; `cast`
     is [(card id, name)] in the order the shot names them. `poses` {card id: picture in output/freevideo-image/}: the
     person drawn in the shot's pose on a studio backdrop, used instead of their card photo (card photos stand straight,
@@ -336,7 +396,8 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
     if not scene.is_relative_to(root / FOLDER) or not scene.is_file():
         raise ValueError('Unknown set picture: %s' % scene_file)
     people = []
-    for (identity, _), (x, feet, height, crop) in zip(cast, placements(framing, action, [name for _, name in cast])):
+    tall = [stature(identity, output_root, (heights or {}).get(identity), (looks or {}).get(identity)) for identity, _ in cast]
+    for (identity, _), (x, feet, height, crop), cm in zip(cast, placements(framing, action, [name for _, name in cast]), tall):
         if not isinstance(identity, str) or not identity.isalnum():
             raise ValueError('Unknown card: %s' % identity)
         pose = poses.get(identity) if isinstance(poses, dict) else None
@@ -348,7 +409,7 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
                 path, use = person_photo(output_root, input_root, identity, crop)
         else:
             path, use = person_photo(output_root, input_root, identity, crop)
-        people.append((path, x, feet, height, use))
+        people.append((path, x, feet, height, use, cm / max(tall), crop))
     out = root / FOLDER / ('composite-%s.png' % scene.stem)
     composite(scene, people, out, size)
     return keep(output_root, input_root, '%s/%s' % (FOLDER, out.name))
@@ -387,7 +448,9 @@ def register():
             body = await request.json()
             result = await asyncio.to_thread(compose_shot, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
                                              body.get('set'), [tuple(c) for c in body.get('cast') or []], body.get('framing'),
-                                             body.get('action'), body.get('size'), body.get('poses'))
+                                             body.get('action'), body.get('size'), body.get('poses'),
+                                             body.get('heights') if isinstance(body.get('heights'), dict) else None,
+                                             body.get('looks') if isinstance(body.get('looks'), dict) else None)
         except (ValueError, TypeError, KeyError, OSError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})

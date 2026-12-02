@@ -31,6 +31,39 @@ class Size(unittest.TestCase):
         self.assertEqual(height(.64, .52, .8, 768, 1344, 2), int(768 * 1.1 / 1.6))     # two broad figures: narrowed to fit
 
 
+class Stature(unittest.TestCase):
+    def test_height_from_words(self):
+        words = storyboard.height_from_words
+        self.assertEqual(words('a man, 188 cm, dark suit'), 188.)
+        self.assertEqual(words('1.65 m, red dress'), 165.)
+        self.assertAlmostEqual(words("6'2 with grey hair"), 187.96, places=1)
+        self.assertEqual(words('a tall man in his forties'), storyboard.MAN_CM + 7)
+        self.assertEqual(words('a petite woman with long dark hair'), storyboard.WOMAN_CM - 7)
+        self.assertIsNone(words('long dark hair, black coat'))
+        self.assertEqual(storyboard.stature('nocard', '/nonexistent', None, 'a woman in red'), storyboard.WOMAN_CM)
+        self.assertEqual(storyboard.stature('nocard', '/nonexistent', 190, 'a woman in red'), 190.)
+        self.assertEqual(storyboard.stature('nocard', '/nonexistent'), storyboard.USUAL_CM)
+
+    def test_a_shorter_person_stands_lower_beside_a_taller_one(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            Image.new('RGB', (400, 300), (0, 0, 255)).save(folder / 'set.png')
+            figure = np.full((400, 200, 3), 210, np.uint8); figure[20:380, 60:140] = (200, 30, 30)
+            Image.fromarray(figure).save(folder / 'person.png')
+            with mock.patch.object(storyboard, 'depth_silhouette', return_value=None):
+                storyboard.composite(folder / 'set.png', [(folder / 'person.png', .3, 1., .6, .5, 1., .5),
+                                                         (folder / 'person.png', .7, 1., .6, .5, .9, .5)], folder / 'out.png')
+            out = np.asarray(Image.open(folder / 'out.png').convert('RGB')).astype(int)
+            red = np.abs(out - (0, 0, 255)).sum(-1) > 120          # anything that is not the blue set
+            top = lambda columns: int(np.flatnonzero(red[:, columns].any(1))[0])
+            tall, short = top(slice(0, 200)), top(slice(200, 400))
+            self.assertGreater(short - tall, 20)          # the shorter head sits lower
+            # and both are the same scale: one body is 0.9 of the other, cut at the same line above the ground
+            self.assertAlmostEqual((300 - short) / (300 - tall), (0.9 - 0.5) / 0.5, delta=.06)
+
+
 class CutPerson(unittest.TestCase):
     def photo(self):
         # Grey backdrop; a dark figure with a backdrop-grey gap between the legs and a cream jacket the colour cut eats.
