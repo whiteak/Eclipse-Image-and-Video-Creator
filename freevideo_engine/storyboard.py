@@ -349,7 +349,7 @@ _WOMAN = re.compile(r'\b(woman|female|lady|she|her|mother|wife|girlfriend|busine
 _CHILD = re.compile(r'\b(child|kid|boy|girl|toddler)\b', re.I)
 
 
-def height_from_words(text):
+def height_from_words(text, guess=True):
     """A person's height in cm from the words describing them, or None when they say nothing about it."""
     if not isinstance(text, str) or not text.strip():
         return None
@@ -359,6 +359,8 @@ def height_from_words(text):
     found = _FEET.search(text)
     if found:
         return int(found.group(1)) * 30.48 + int(found.group(2) or 0) * 2.54
+    if not guess:
+        return None
     base = CHILD_CM if _CHILD.search(text) else MAN_CM if _MAN.search(text) and not _WOMAN.search(text) else \
         WOMAN_CM if _WOMAN.search(text) and not _MAN.search(text) else None
     if base is None:
@@ -380,7 +382,9 @@ def stature(identity, output_root, given=None, words=None):
     except (OSError, ValueError, AttributeError):
         pass
     own = ' '.join(str(card.get(key) or '') for key in ('description', 'look', 'notes', 'name'))
-    for value in (number(given), number(card.get('height_cm')), number(height_from_words(words)), number(height_from_words(own))):
+    # A height written out anywhere ("185 cm" in the card's description) comes before a guess from "man" or "woman".
+    for value in (number(given), number(card.get('height_cm')), number(height_from_words(words, False)),
+                  number(height_from_words(own, False)), number(height_from_words(words)), number(height_from_words(own))):
         if value is not None:
             return value
     return USUAL_CM
