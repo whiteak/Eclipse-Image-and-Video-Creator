@@ -24,6 +24,7 @@ MIN_FACE_PX = 80          # Smaller faces are listed but not scored, as in the p
 SAME_PERSON = 0.3         # Under this a face is someone else (another person, or a face with no card).
 WORST_SECOND = .62       # A passing face under this at its worst second is pointed out (not failed): it broke for a moment.
 FACE_DIP = 'at its worst second'
+VOICE_SOUND = re.compile(r'(?:ha|hah|heh|hee)(?:[- ]?(?:ha|he|ho|hee|heh|hah))*h?|(?:he|ho)(?:[- ]?(?:ha|he|ho|hee|heh))+|a*h+m+|m+h*m*|[uo]+h+|a+h+|u+m+|aw+|o+h*|e+h+|pf+t*|sh+|wo+w|whoa|phew|ugh+|huh')   # a laugh, sigh or hum the hearing wrote as a word
 UNSCRIPTED_WORDS = 3     # Words heard in a shot with no lines before it counts as talking (fewer may be a sigh read as a word).
 SMALL_WIDTH = 64          # Frames are compared at this width.
 FILE = 'video.report-card.json'   # video.* is a name the library owns, so deleting the take still works
@@ -401,7 +402,7 @@ def face_summary(card, track, min_px=MIN_FACE_PX):
     values = sorted(p['score'] for p in track)
     median = values[len(values) // 2]
     share = sum(v >= card['bar'] for v in values) / len(values)
-    passed = median >= card['bar']
+    passed = round(median, 2) >= card['bar']   # as shown: "0.72, under 0.72" was a 0.716 (2 Dec 2026)
     # Seconds in which the only face on screen read as somebody else: the person no longer looks like the card.
     lost = sum(1 for p in track if p.get('stranger'))
     text = ('%s: median %.2f, worst %.2f, %d%% of seconds at %.2f or more (%s).'
@@ -442,6 +443,8 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
         try:
             from ..subtitle_ears import decode_mono
             spoken = [w for w in speech.heard_words(decode_mono(video)) if w['text'].strip(' .,!?;:"')]
+            # Laughs, sighs and hums are not talking: scripted laughter was flagged and cut out of the sound (2 Dec 2026).
+            spoken = [w for w in spoken if not VOICE_SOUND.fullmatch(w['text'].strip(' .,!?;:"\'-').lower())]
             heard = [w['text'].strip() for w in spoken]
             if len(heard) >= UNSCRIPTED_WORDS:
                 flags.append(dict(check='speech', t=0, text='Someone talks in a shot with no lines: "%s".' % ' '.join(heard)[:120],
@@ -462,7 +465,13 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
         result = run_faces(video, cards, mouth=span)
         if bar_unset():
             notes.append('Faces were scored with %s, whose pass mark is not set yet (FREEVIDEO_FACE_BAR); %.2f is used meanwhile.' % (face_model(), DEFAULT_BAR))
-        if span:
+        # The lips measured are the biggest face's. With two or more faces on screen that is often the listener: the
+        # reading swung from 250 ms early to 250 ms late across takes of one two-person shot (2 Dec 2026), so it is
+        # only given when one face is on screen through the speech.
+        crowd = sum(1 for sample in result.get('samples') or () if len(sample.get('faces') or ()) > 1)
+        if span and crowd * 2 > len(result.get('samples') or ()):
+            notes.append('Lip sync not measured: more than one face is on screen, so the lips cannot be tied to the voice.')
+        elif span:
             sync, said = speech.sync_flags(speech.lip_lag(result.get('mouth') or [], speech.loudness(audio, fps, *span)), fps)
             flags += sync
             notes += said

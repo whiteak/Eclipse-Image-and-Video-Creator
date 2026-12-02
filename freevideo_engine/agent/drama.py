@@ -540,6 +540,15 @@ SCENE_MUSIC = re.compile(r'\b(music|musicians?|songs?|sing(s|ing)?|sung|humming|
                          r'speakers?|stereo|soundtrack|score)\b', re.I)
 
 
+def music_in_scene(shot):
+    """Whether the shot's own words put music in the scene (a piano in the room, a radio, someone singing)."""
+    if not isinstance(shot, dict):
+        return False
+    rows = [shot] + [c for c in shot.get('cuts') or () if isinstance(c, dict)]
+    words = ' '.join(str(row.get(k) or '') for row in rows for k in ('action', 'idea', 'prompt', 'sound', 'framing', 'blocking'))
+    return bool(SCENE_MUSIC.search(words))
+
+
 def no_music(shot):
     """Whether a shot is meant to have no music at all: it names no music of its own and nothing in its words puts
     music in the scene. A score heard in such a shot was made up by the video model, and the join takes it out."""

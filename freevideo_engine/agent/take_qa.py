@@ -22,6 +22,7 @@ FLICKER_JUMP = 10.0           # 0-255 mean change that is a cut, not motion
 FLICKER_RATIO = 3.0           # ...and this many times larger than the motion that follows
 FLICKER_LOOK = 6              # frames after the jump that set "the motion that follows"
 SILENT_DB = -45.0             # whole-take RMS below this is near silence
+DEAD_DB = -65.0               # below this even a shot with no lines has no sound to speak of
 GAP_DB = -50.0                # 50 ms windows below this are a gap
 GAP_SECONDS = 2.0
 GAP_EDGE = 0.5                # a gap counts as "in the middle" this far from both ends
@@ -211,8 +212,12 @@ def check(path, *, seconds=None, size=None, lines=None, transcribe=None, planned
         if samples.size:
             rms, peak = float(np.sqrt(np.mean(samples ** 2))), float(np.abs(samples).max())
             result.update(rms_db=round(_db(rms), 1), peak=round(peak, 3))
-            if _db(rms) < SILENT_DB:
+            if _db(rms) < SILENT_DB and (lines or _db(rms) < DEAD_DB):
                 problems.append('audio nearly silent (%.0f dBFS)' % _db(rms))
+            elif _db(rms) < SILENT_DB:
+                # A shot with no lines may be quiet (a pour, rain on glass, a clock): two insert shots were reshot for
+                # it and came back just as quiet, eight takes in all (2 Dec 2026).
+                notes.append('quiet sound (%.0f dBFS)' % _db(rms))
             elif peak >= CLIP_PEAK:
                 notes.append('audio clips')
             step = int(SAMPLE_RATE * WINDOW)

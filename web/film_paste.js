@@ -39,7 +39,7 @@ Reply with the JSON only: no comments, no explanation.
 
 Rules:
 - 3 to 15 seconds per shot, up to 40 shots. "aspect" is "9:16" (phone), "16:9" (wide) or "1:1". "quality" is "light" (quick drafts) or "medium".
-- "continue": true when a shot carries straight on from the shot before (same place and moment, no cut). Leave it out after a cut.
+- "continue": true when a shot carries straight on from the shot before (same place and moment, no cut). Leave it out after a cut. Never use it for a shot with two or more of the characters in the picture: write that as a shot of its own, or their faces drift.
   A continuing shot keeps the same "framing" as the shot before; to get closer, say it in "camera" ("the camera pushes in to a close-up").
 - Start every "action" with where everyone is at the first frame (inside or outside, which side, how far apart, standing or seated), then ONE motion.
   Never ask for two states at once ("opens the door" and "stands in the doorway"): split them into two shots, or start

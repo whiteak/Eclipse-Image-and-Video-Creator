@@ -1475,10 +1475,12 @@ class Productions:
                     parts = item.get('pieces') or {}
                     shots = {t['job']: s['id'] for s in record['state']['shots'] for t in s['takes']}
                     clips, speaking, strip = [], [], []
-                    # A film whose end card brings its own music has one score: music heard in any shot goes, whether
-                    # the shot asked for it or not (shot music differs at every cut and would play under the film's).
+                    # A film whose end card brings its own music has one score: a shot's own score goes too (it differs
+                    # at every cut and would play under the film's). Music the words put in the room stays: a piano
+                    # tune the script asked for was taken out (2 Dec 2026).
                     scored = self._own_score(record['state']['screenplay'])
-                    quiet = {s.get('id'): scored or drama.no_music(s) for s in record['state']['screenplay'].get('shots') or ()}
+                    quiet = {s.get('id'): drama.no_music(s) or (scored and not drama.music_in_scene(s))
+                             for s in record['state']['screenplay'].get('shots') or ()}
                     spoken = {s.get('id'): bool(s.get('lines')) for s in record['state']['screenplay'].get('shots') or ()}
                     for r in item['takes']:
                         rows = parts.get(shots.get(r))
