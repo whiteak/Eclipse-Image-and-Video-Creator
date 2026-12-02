@@ -149,7 +149,10 @@ def placements(framing, action, names, others=(), given=None):
         kept = {'right'}            # no side given for the drawn person: the cast takes the left
     if others:                      # the cast shares the part of the picture the drawn person does not stand in
         share, start = .6, (.4 if kept == {'left'} else 0.)
-        spots = [(start + spot[0] * share,) + spot[1:] for spot in spots]
+        # Two people use the width of their part (not its middle third, where one stood half behind the other and
+        # both were shrunk to fit, smaller than the waiter behind them, 2 Dec 2026).
+        wider = {.34: .25, .66: .8, .32: .25, .68: .8} if len(spots) == 2 else {}
+        spots = [(start + wider.get(spot[0], spot[0]) * share,) + spot[1:] for spot in spots]
     before = {name: x for name, x in (given or {}).items() if isinstance(x, (int, float)) and 0 < x < 1}
     if not said and all(name in before for name in names):
         spots = [(float(before[name]),) + spot[1:] for name, spot in zip(names, spots)]
@@ -410,7 +413,7 @@ def composite(scene, people, out, size=None):
     return out
 
 
-OVERLAP, SMALLEST_TOGETHER = 1.3, .6   # neighbours may overlap a little; nobody shrinks below this share
+OVERLAP, SMALLEST_TOGETHER = 1.3, .85  # neighbours may overlap a little; nobody shrinks below this share
 FACE_OF_BODY = .108   # a face (the finder's box) over the standing body's height
 
 
@@ -531,7 +534,10 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
             path, use = person_photo(output_root, input_root, identity, crop)
         low = (SEATED_CROPPED if crop < 1 else SEATED_WHOLE) if seated(action, dict(cast).get(identity, '')) else 1.
         people.append((path, x, feet, height, use, cm / max(tall), crop, low))
-    out = root / FOLDER / ('composite-%s.png' % scene.stem)
+    # Named by what is placed too: two shots in one set picture must not overwrite each other's kept picture.
+    import hashlib
+    mark = hashlib.sha1(repr((action, framing, [(str(p[0]), p[1]) for p in people])).encode()).hexdigest()[:8]
+    out = root / FOLDER / ('composite-%s-%s.png' % (scene.stem, mark))
     composite(scene, people, out, size)
     return dict(keep(output_root, input_root, '%s/%s' % (FOLDER, out.name)), sides=placed)
 

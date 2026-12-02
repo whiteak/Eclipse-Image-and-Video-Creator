@@ -122,14 +122,18 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
             const offer = (frame, cards, count, moment) => { readable.set(`${i}:${kind}`, {frame, cards, people: count, words: moment, note: look}); read.disabled = false; };
             // Where each person stood in the picture before this one: this shot's start picture for its end picture,
             // the shot before for a shot that continues it. People swapped sides between two shots of one table.
+            const shotBefore = () => {       // the nearest drawn shot this one continues: its index, or -1
+                if (!play.shots[i]?.continue) return -1;
+                for (let j = i - 1; j >= 0; j -= 1) {
+                    if (frames[j]?.start?.sides) return j;
+                    if (!play.shots[j]?.continue) return -1;
+                }
+                return -1;
+            };
             const sidesBefore = () => {
                 if (kind === 'end') return frames[i]?.start?.sides;
-                if (!play.shots[i]?.continue) return undefined;
-                for (let j = i - 1; j >= 0; j -= 1) {
-                    if (frames[j]?.start?.sides) return (frames[j].end || frames[j].start).sides;
-                    if (!play.shots[j]?.continue) return undefined;
-                }
-                return undefined;
+                const j = shotBefore();
+                return j < 0 ? undefined : (frames[j].end || frames[j].start).sides;
             };
             const draw = async () => {
                 drawn += 1; say.style.color = ''; look.textContent = ''; readable.delete(`${i}:${kind}`);
@@ -195,12 +199,22 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                             for (const key of extras) parts.push(`${bare(key)}: ${play.characters[key].look || 'a person'}. ${sentencesOf(key, whole) || moment}`);
                             parts.push(`${extras.length === 1 ? 'That person is' : 'They are'} the only ${extras.length === 1 ? 'person' : 'people'} in the picture; the rest of the place is still, with empty chairs and open space ready for other actors.`);
                         } else parts.push('The place is deserted and still: empty furniture, empty floor, open space ready for actors.');
-                        const set = await picture(parts.join(' '), kind === 'end' ? [frames[i].start.setReference] : [], size, seed);
-                        const setKept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file: set})})).json();
+                        // A shot that continues another stands in that shot's own set picture: drawn again from the same
+                        // words, the wall and window came out different (2 Dec 2026). Changed words draw a new one.
+                        const before = kind === 'start' ? shotBefore() : -1;
+                        const earlier = before >= 0 && !extras.length && words.value.trim() === setText ? (frames[before].end || frames[before].start) : null;
+                        const set = earlier?.set || await picture(parts.join(' '), kind === 'end' ? [frames[i].start.setReference] : [], size, seed);
+                        const setKept = earlier?.setReference ? {reference: earlier.setReference} : await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file: set})})).json();
                         const cast = carded.map(key => [play.characters[key].card, play.characters[key].name || key]);
                         // The moment's words, with the sentences that name a cast member the moment does not (a shot that
                         // opens on the waiter still seats Scarlett and James as its second sentence says).
-                        const placing = [moment, ...carded.filter(key => !named(key, moment)).map(key => sentencesOf(key, whole))]
+                        // Someone seated in the shot this one continues is still seated unless these words move them: a
+                        // laugh at the table was drawn with both people standing (2 Dec 2026).
+                        const SITS = /\b(sit|sits|sitting|seated|sat)\b/i, MOVES = /\b(stands?|standing|rises?|gets? up|walks?|leaves?|runs?|steps?|kneels?|lies|lying)\b/i;
+                        const earlierWords = before >= 0 ? String(play.shots[before].action || play.shots[before].idea || '') : '';
+                        const stay = carded.filter(key => SITS.test(sentencesOf(key, earlierWords)) && !SITS.test(sentencesOf(key, whole)) && !MOVES.test(sentencesOf(key, whole) || whole))
+                            .map(key => `${play.characters[key].name || key} is seated.`);
+                        const placing = [moment, ...carded.filter(key => !named(key, moment)).map(key => sentencesOf(key, whole)), ...stay]
                             .filter((part, at, all) => part && all.indexOf(part) === at).join(' ');
                         // Each person drawn in this moment's pose from their card photos, on a studio backdrop, then
                         // cut out: card photos stand straight with arms down, and the film kept that stiff pose.
@@ -223,6 +237,9 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                                 // Words for being with someone drew a second person into the pose, who was then placed
                                 // with it: two Jameses beside one Scarlett (2 Dec 2026).
                                 .replace(/\b(side[- ]by[- ]side|shoulder[- ]to[- ]shoulder|arm[- ]in[- ]arm|hand[- ]in[- ]hand|together|as a couple|as a pair|next to each other|beside each other|close to each other|facing each other)\b/gi, '')
+                                // A face drawn mid-laugh does not read as the person (0.35 against 0.84 calm), and the film
+                                // can look no more like them than its first frame: the picture smiles, the film laughs.
+                                .replace(/\b(bursts? out laughing|laugh(s|ing)?( out loud| loudly)?|shout(s|ing)?|scream(s|ing)?|yell(s|ing)?|sob(s|bing)?|cr(ies|ying)|gasp(s|ing)?)\b/gi, 'smiles')
                                 .replace(/\s*,(\s*,)+/g, ',').replace(/^[\s,]+|[\s,]+$/g, '').replace(/\s+/g, ' ').trim() || `${name} stands`;
                             say.textContent = t(`Posing ${name}…`, `正在为${name}摆姿势…`);
                             poses[card] = await picture([sits ? 'Photoreal full-length studio photo of one person seated on a plain low stool, on a plain light grey backdrop, soft even light, head to shoes in the frame.'
@@ -238,6 +255,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                                 // The moment's words speak of everyone ("each holding a glass", "they raise their glasses"):
                                 // one person then held two glasses, and a table with a third glass was drawn beside the
                                 // other and placed into the shot with him (2 Dec 2026).
+                                'The face is calm and clear to see: mouth closed or in a light smile, eyes open, the face turned no further than three-quarters from the camera.',
                                 `This is one person: where the words say "each", "both" or "they", ${name} alone does it, holding at most one of any thing. No table, chair back, furniture or other object stands in the photo: only ${name}${sits ? ', the stool' : ''} and what ${name} holds.`,
                                 sits ? `A relaxed, natural, candid seated pose: sitting upright and easy, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, seated on their own.`
                                     : `A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, standing on their own.`].join(' '),
@@ -250,7 +268,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                                 looks: Object.fromEntries(carded.map(key => [play.characters[key].card, play.characters[key].look || ''])),
                                 heights: Object.fromEntries(carded.filter(key => Number.isFinite(play.characters[key].height_cm)).map(key => [play.characters[key].card, play.characters[key].height_cm]))})})).json();
                         if (!kept.frame) throw new Error(kept.error || 'The picture was not made.');
-                        frames[i] = {...frames[i], [kind]: {...kept, setReference: setKept.reference}};
+                        frames[i] = {...frames[i], [kind]: {...kept, set, setReference: setKept.reference}};
                         const name = kept.frame.split('/').pop();
                         img.src = api.apiURL('/view?' + new URLSearchParams({filename: name, subfolder: kept.frame.split('/').slice(0, -1).join('/'), type: 'input'}));
                         say.textContent = ''; redo.disabled = false; seed += 1; check();

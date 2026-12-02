@@ -110,3 +110,9 @@ class Sides(unittest.TestCase):
             self.assertEqual(len(close), 2)
             self.assertLess(close[0], apart[0] - 10)
             self.assertAlmostEqual(close[0], close[1], delta=4)
+
+    def test_two_cast_beside_a_drawn_person_use_the_width_of_their_part(self):
+        spots = storyboard.placements('medium', 'The waiter stands on the right. James and Scarlett sit at the table.',
+                                      ['James', 'Scarlett'], others=['waiter'])
+        self.assertGreater(spots[1][0] - spots[0][0], .3)
+        self.assertLess(spots[1][0], .55)
