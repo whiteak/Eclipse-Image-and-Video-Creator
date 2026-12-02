@@ -46,6 +46,8 @@ Rules:
   with the door already open. Opening doors, sitting down and getting into cars are hard: give them their own shot.
 - Give every shot a "set": the place at its start with nobody in it (and "end_set" with "end"). The storyboard draws the
   set and places your cast into it from their own photos, which keeps their faces true on video.
+- Big expressions cost a face its likeness: a wide-open laugh, a scream or a head thrown back stops looking like the
+  person. Write a smile, a quiet laugh, or tears held back, with the face toward the camera.
 - A face holds its likeness only when it is big enough: keep a named character waist-up or closer whenever their face
   is seen (the face at least a tenth of the picture's height). In a wide or full-figure shot show them from behind, in
   profile far off or as a silhouette, keep it short, and cut closer for the face.
