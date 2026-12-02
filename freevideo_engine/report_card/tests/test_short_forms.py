@@ -87,3 +87,20 @@ class ReshootNote(unittest.TestCase):
     def test_any_other_quotation_is_removed(self):
         from freevideo_engine.agent.production import unspoken
         self.assertEqual(unspoken('She should say "hello there" warmly.'), 'She should say warmly.')
+
+
+class StretchedWord(unittest.TestCase):
+    def test_a_first_word_spread_over_silence_rejoins_its_line(self):
+        from freevideo_engine.report_card.speech import settled
+        # As heard on two takes of "To being late." that failed the line check.
+        words = [dict(text='to', start=1.10, end=2.48), dict(text='being', start=6.80, end=7.02), dict(text='late.', start=7.02, end=7.32)]
+        fixed = settled(words)
+        self.assertAlmostEqual(fixed[0]['end'], 6.80)
+        self.assertGreater(fixed[0]['start'], 6.4)
+        self.assertEqual(words[0]['start'], 1.10)   # the input is left alone
+        self.assertEqual(line_flags(['To being late.'], [dict(w, text=w['text'].strip('.')) for w in fixed]), [])
+
+    def test_ordinary_words_and_real_pauses_stay(self):
+        from freevideo_engine.report_card.speech import settled
+        words = [dict(text='Wait.', start=1.0, end=1.4), dict(text='Come', start=4.0, end=4.3), dict(text='back.', start=4.3, end=4.7)]
+        self.assertEqual(settled(words), words)

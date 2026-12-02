@@ -42,7 +42,29 @@ def heard_words(audio):
                                 capture_output=True, text=True, timeout=TIMEOUT, creationflags=flags)
     if result.returncode:
         raise Unavailable('The speech checker stopped: ' + (result.stderr.strip().splitlines() or ['no message'])[-1])
-    return json.loads(result.stdout)['words']
+    return settled(json.loads(result.stdout)['words'])
+
+
+LONE_GAP = 1.5     # seconds of nothing after a word before it counts as cut off from the words that follow
+LONG_WORD = .9     # a word the hearing stretched this long has been spread over silence
+
+
+def settled(words):
+    """The heard words with a stretched opening word put back beside its line. The hearing sometimes spreads the first
+    word of a line back over the silence before it ("to" at 1.1-2.5 s, "being late" at 6.8 s), and the line then failed
+    as not heard although every word was said (two of six takes, 2 Dec 2026); the early start also threw the lip-sync
+    span. Such a word is moved to just before the word that follows it."""
+    rows = [dict(word) for word in words]
+    for index in range(len(rows) - 2, -1, -1):
+        word, after = rows[index], rows[index + 1]
+        try:
+            alone = index == 0 or word['start'] - rows[index - 1]['end'] > LONE_GAP
+            if alone and after['start'] - word['end'] > LONE_GAP and word['end'] - word['start'] > LONG_WORD:
+                length = min(.3, .08 * max(1, len(word['text'].strip())))
+                word['start'], word['end'] = max(0., after['start'] - length), after['start']
+        except (KeyError, TypeError):
+            continue
+    return rows
 
 
 def spoken_lines(folder):
