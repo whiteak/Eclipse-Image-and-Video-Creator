@@ -177,7 +177,7 @@ def person_photo(output_root, input_root, identity, crop):
     raise ValueError('No photo of cast member %s to place' % identity)
 
 
-GLASS_SMALLEST, GLASS_ALPHA = .0002, .25   # share of the figure a see-through patch must cover, and how solid it stays
+GLASS_SMALLEST, GLASS_LARGEST, GLASS_ALPHA = .0002, .02, .25   # largest too: share of the figure a see-through patch must cover, and how solid it stays
 
 
 def cut_person(photo, tolerance=30, smallest=.003):
@@ -233,7 +233,9 @@ def cut_person(photo, tolerance=30, smallest=.003):
     labels, count = ndimage.label(colour & (np.abs(rgb - backdrop).sum(-1) < 1.2 * tolerance))
     if count:
         sizes = ndimage.sum(np.ones_like(labels), labels, range(1, count + 1))
-        glass = np.isin(labels, 1 + np.flatnonzero(sizes >= max(40, GLASS_SMALLEST * colour.sum())))
+        # Small patches only: clothes near the backdrop colour (a cream blazer) are large, and stay solid.
+        glass = np.isin(labels, 1 + np.flatnonzero((sizes >= max(40, GLASS_SMALLEST * colour.sum()))
+                                                   & (sizes <= GLASS_LARGEST * colour.sum())))
         alpha[glass] = 255 * GLASS_ALPHA
     person = photo.convert('RGBA')
     person.putalpha(Image.fromarray(alpha.astype(np.uint8)))
