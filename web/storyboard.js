@@ -176,6 +176,18 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         check();
                         return;
                     }
+                    // Two or more cast members in a close-up are filmed from their cards and the words, with no picture:
+                    // the same shot came out with real depth and matching light where the picture gave a pasted-in look,
+                    // at the same face scores (0.70-0.72 and 0.77-0.81; Jason chose this, 3 Dec 2026). Wider shots keep
+                    // their picture, where placing people matters most.
+                    if (carded.length >= 2 && /\bclose/i.test(shot.framing || '')) {
+                        frames[i] = {own: true};
+                        say.textContent = kind === 'start'
+                            ? t('No picture: a close-up of two or more cast members is filmed from their cast cards, which looks more natural.', '不画画面：多人特写直接用角色卡拍摄，更自然。')
+                            : t('No end picture for this close-up.', '此特写不画结尾画面。');
+                        check();
+                        return;
+                    }
                     if (setText && carded.length && present.every(key => typeof play.characters?.[key]?.card === 'string' || typeof play.characters?.[key]?.look === 'string')) {
                         // Composite: the set drawn empty (from the words box), then the cast placed from their photos.
                         if (kind === 'end' && !frames[i]?.start) throw new Error(t('Draw the start picture first.', '请先画开始画面。'));
@@ -326,6 +338,17 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
             const place = (sets[i] || {}).start;
             if (place && !frames[i]?.start && !shot.continue && !(shot.continuity && shot.continuity.set))
                 shot.continuity = {...(shot.continuity || {}), set: `The place: ${place}`};
+            // A shot filmed without a picture keeps people on the sides they had in the nearest picture before it, in
+            // words, so two people do not swap seats between a wide shot and its close-up.
+            const carded = (rows[i]?.cast || []).map(p => p.character).filter(key => typeof play.characters?.[key]?.card === 'string');
+            if (frames[i]?.own && carded.length >= 2 && !shot.blocking) {
+                let sides = null;
+                for (let j = i - 1; j >= 0 && !sides; j -= 1) sides = (frames[j]?.end || frames[j]?.start)?.sides || null;
+                const placed = sides && carded.filter(key => Number.isFinite(sides[play.characters[key].card]))
+                    .sort((a, b) => sides[play.characters[a].card] - sides[play.characters[b].card]);
+                if (placed && placed.length === carded.length)
+                    shot.blocking = `${play.characters[placed[0]].name || placed[0]} is on the left of the picture, ${play.characters[placed[placed.length - 1]].name || placed[placed.length - 1]} on the right.`;
+            }
             if (frames[i]?.start) shot.first = {file: frames[i].start.frame};
             if (frames[i]?.end && !frames[i]?.own) shot.last = {file: frames[i].end.frame};
             if (rows[i]?.ensemble || (rows[i]?.cast || []).length >= 2) shot.takes = Math.max(shot.takes || 0, 3);
