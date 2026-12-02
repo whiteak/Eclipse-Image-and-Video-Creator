@@ -397,8 +397,19 @@ CROWD = re.compile(r'\b(crowd|people|guests?|patrons?|customers?|strangers?|pass
 # A shot whose words ask for a strong feeling keeps it; every other shot with people is asked for a quiet, living face.
 BIG_FEELING = re.compile(r'\b(laugh\w*|grin\w*|beam\w*|scream\w*|shout\w*|yell\w*|cr(y|ies|ying)|sob\w*|weep\w*|furious|rage\w*|'
                          r'terrified|horrified|shock\w*|gasp\w*|ecstatic|overjoyed|cheer\w*|roar\w*)\b', re.I)
-NATURAL_FACES = ('The acting is natural and understated, as in a feature film: relaxed faces with soft eyes that blink and '
-                 'shift, small changes of expression that come and go, and a relaxed mouth.')
+NATURAL_FACES = ('The acting is natural and understated, as in a feature film: relaxed faces with soft, steady eyes that '
+                 'blink naturally, small changes of expression that come and go, and a relaxed mouth.')
+# Notes on a finished promo (2 Dec 2026): a speaker flicked her neck as she began, another waited before his line for
+# no reason, and a woman glanced away during a push-in on her. Each is asked for in plain positive words, unless the
+# shot's own words ask for the opposite (a pause before the line, a look somewhere).
+WAITS = re.compile(r'\b(paus\w*|beat|waits?|waiting|hesitat\w*|silence|silent|after a moment|a moment|then (says|speaks|answers|replies)|'
+                   r'before (speaking|answering|she speaks|he speaks|they speak)|finally)\b', re.I)
+LOOKS_AWAY = re.compile(r'\b(glanc\w*|looks? (away|down|up|over|out|back|around|at|to|toward|towards|past)|turns?|gaz\w* (at|out|toward|towards)|'
+                        r'watch\w*|stares? (at|out)|eyes (on|to|toward|towards|follow))\b', re.I)
+PUSH_IN = re.compile(r'\b(push(es|ing)? in|zoom(s|ing)? in|doll(y|ies) in|moves? (in|closer)|closes? in|creeps? in|slow push)\b', re.I)
+SPEAKS_AT_ONCE = '%s %s speaking at once as the shot opens, head and neck held steady through the line.'
+STEADY_GAZE = '%s %s a steady gaze on the camera for the whole shot.'
+
 
 
 def prompt(play, shot):
@@ -497,6 +508,13 @@ def prompt(play, shot):
         who = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
         body += (' %s is the only person in the frame; the space around them is empty.' % who if len(names) == 1 else
                  ' %s are the only people in the frame; the space around them is empty.' % who)
+    speakers = list(dict.fromkeys(line['who'] for row in (cuts or [shot]) for line in row.get('lines') or ()
+                                  if isinstance(line, dict) and line.get('who') in characters))
+    if speakers and not cuts and not WAITS.search(scene_words):
+        # One shot, one opening: the first speaker starts straight away (cuts carry their own timing).
+        body += ' ' + SPEAKS_AT_ONCE % (_cap(characters[speakers[0]].get('name') or speakers[0]), 'begins')
+    if len(people) == 1 and not cuts and PUSH_IN.search(shot.get('camera') or '') and not LOOKS_AWAY.search(shot.get('action') or ''):
+        body += ' ' + STEADY_GAZE % (_cap(characters[people[0]].get('name') or people[0]), 'holds')
     if people and not BIG_FEELING.search(scene_words):
         # Left alone the model holds a wide, toothy, posed smile at the lens for the whole shot (proof film, 2 Dec 2026).
         body += ' ' + NATURAL_FACES

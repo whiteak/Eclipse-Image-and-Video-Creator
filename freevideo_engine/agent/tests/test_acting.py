@@ -14,6 +14,26 @@ class Acting(unittest.TestCase):
         self.assertNotIn(drama.NATURAL_FACES, drama.prompt(play, dict(action='Rain falls on an empty street.')))
 
 
+class Delivery(unittest.TestCase):
+    PLAY = dict(characters=dict(ava=dict(name='Ava', look='a woman in a red coat')))
+
+    def test_a_speaker_starts_at_once_with_a_steady_head(self):
+        line = [dict(who='ava', line='Welcome.')]
+        text = drama.prompt(self.PLAY, dict(action='Ava stands at the bar.', lines=line))
+        self.assertIn('Ava begins speaking at once as the shot opens, head and neck held steady', text)
+        waits = drama.prompt(self.PLAY, dict(action='Ava pauses, then says her line.', lines=line))
+        self.assertNotIn('begins speaking at once', waits)
+        self.assertNotIn('begins speaking at once', drama.prompt(self.PLAY, dict(action='Ava stands at the bar.')))
+
+    def test_a_push_in_on_one_person_holds_their_gaze(self):
+        shot = dict(action='Ava stands at the bar.', camera='The camera pushes in slowly toward her face.')
+        self.assertIn('Ava holds a steady gaze on the camera for the whole shot', drama.prompt(self.PLAY, shot))
+        away = dict(shot, action='Ava looks out at the city.')
+        self.assertNotIn('steady gaze on the camera', drama.prompt(self.PLAY, away))
+        self.assertNotIn('steady gaze on the camera', drama.prompt(self.PLAY, dict(shot, camera='A still camera.')))
+        self.assertNotIn('shift', drama.NATURAL_FACES)
+
+
 class OffScreen(unittest.TestCase):
     def test_a_person_named_as_off_screen_is_not_in_the_shot(self):
         play = dict(characters=dict(ava=dict(name='Ava'), ben=dict(name='Ben')))
