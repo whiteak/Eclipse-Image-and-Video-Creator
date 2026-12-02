@@ -400,7 +400,12 @@ def motion_flags(tracks, width, cuts=()):
         if len(track) < 3:
             continue
         across = reversal([p['x'] / max(width, 1) for p in track], 0.15)   # framing drifts up to about 0.1
-        depth = reversal([math.log(p['size']) for p in track], 0.15)
+        # Only seconds facing the camera: a head turning or tipping back changes the size of its box without anyone
+        # walking (a seated woman rocking with laughter "walked back the way she came", 2 Dec 2026).
+        steady = [p for p in track if not isinstance(p.get('look'), (int, float)) or abs(p['look']) <= TURNED]
+        depth = reversal([math.log(p['size']) for p in steady], 0.15) if len(steady) >= 3 else None
+        if depth is not None:
+            depth = track.index(steady[depth])
         for index, what in ((across, 'turns back across the frame'), (depth, 'walks back the way %s came')):
             if index is not None:
                 flags.append(dict(check='walk_back', name=name, t=track[index]['t'],

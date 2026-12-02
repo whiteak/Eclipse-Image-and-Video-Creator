@@ -78,3 +78,14 @@ class TurnedAway(unittest.TestCase):
         self.assertIn('left out', found['text'])
         wrong = report_card.face_summary(self.card, [dict(score=.3, look=.1)] * 4 + [dict(score=.4, look=1.4)] * 6)
         self.assertIs(wrong['passed'], False)
+
+
+class LoudLaughsMadeSmall(unittest.TestCase):
+    def test_the_action_words_themselves_are_made_small(self):
+        from freevideo_engine.agent import drama
+        play = dict(characters=dict(scarlett=dict(name='Scarlett'), james=dict(name='James')), shots=[])
+        text = drama.prompt(play, dict(id='a', action='Scarlett laughs out loud, her head tipping back for a moment, and James laughs with her.'))
+        self.assertIn('Scarlett laughs softly, and James laughs with her.', text)
+        self.assertNotIn('out loud', text)
+        self.assertNotIn('head tipping back', text)
+        self.assertEqual(drama.small('Scarlett sits back in her chair.'), 'Scarlett sits back in her chair.')

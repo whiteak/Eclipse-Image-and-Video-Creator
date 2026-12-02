@@ -401,6 +401,24 @@ NATURAL_FACES = ('The acting is natural and understated, as in a feature film: r
                  'blink naturally, small changes of expression that come and go, and a relaxed mouth.')
 # A laugh played big threw the head back and opened the mouth wide: the teeth came out wrong and the face stopped being
 # the person's ("Scarlett's teeth looked weird, I don't think it looked like Scarlett when she was laughing", 2 Dec 2026).
+# The acting line alone lost to the script's own words ("laughs out loud, her head tipping back": mouth wide, teeth a
+# flat band, eyes shut, a different woman), so the words themselves are made small before the model reads them.
+LOUD = ((re.compile(r'\b(bursts?|burst) (out |into )?(laughing|laughter)\b', re.I), 'laughs softly'),
+        (re.compile(r'\b(roars?|howls?|shrieks?|cackles?|guffaws?)( with laughter)?\b', re.I), 'laughs softly'),
+        (re.compile(r'\blaugh(s|ing)? (out loud|loudly|hard|wildly|uncontrollably|hysterically)\b', re.I), r'laugh\1 softly'),
+        (re.compile(r',?\s*(with )?(her|his|their|the) head (tipping|tips|tipped|tilting|tilts|thrown|falling|falls|rocking|rocks) back\b[^,.;]*', re.I), ''),
+        (re.compile(r',?\s*(and )?(throws?|throwing|tips?|tipping|tilts?|tilting) (her|his|their) head back\b[^,.;]*', re.I), ''),
+        (re.compile(r'\b(mouth|jaw) (wide open|open wide|dropping open|drops open|falls open)\b', re.I), 'lips parted'))
+
+
+def small(text):
+    """A shot's action with its big laughs made small: a wide-open laugh or a head thrown back costs the face its
+    likeness, whatever the acting line says beside it."""
+    for pattern, new in LOUD:
+        text = pattern.sub(new, text)
+    return re.sub(r'\s+([,.;])', r'\1', re.sub(r'  +', ' ', text))
+
+
 SMALL_FEELING = ('The feeling is played small and real, as in a feature film: the head stays level and the face stays '
                  'toward the camera, the mouth opens only a little with natural teeth hardly seen, and the eyes carry the '
                  'feeling. A laugh is a warm smile breaking into a quiet laugh.')
@@ -487,7 +505,7 @@ def prompt(play, shot):
             if number == 1 and cut.get('framing'):
                 row.append(cut['framing'].strip().rstrip('.') + '.')
             if cut.get('action'):
-                row.append(named(play, people, cut['action']))
+                row.append(named(play, people, small(cut['action'])))
             if cut.get('camera'):
                 row.append(cut['camera'])
             row += [say(line) for line in cut.get('lines', [])]
@@ -500,7 +518,7 @@ def prompt(play, shot):
         if shot.get('continue'):
             parts.append('Continuing from the opening frame, the scene keeps its exact layout, lighting and characters.')
         parts += looks() + continuity() + blocking()
-        parts.append(named(play, people, shot.get('action', '')))
+        parts.append(named(play, people, small(shot.get('action', ''))))
         if shot.get('camera'):
             parts.append(shot['camera'])
         parts += [say(line) for line in shot.get('lines', [])]
