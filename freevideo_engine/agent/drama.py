@@ -326,6 +326,25 @@ def _mentions(text, word):
     return bool(word) and re.search(r'(?<!\w)' + re.escape(word) + r'(?!\w)', text, re.I) is not None
 
 
+# "Scarlett faces James, who is off screen" names James without putting him in the picture: a name followed closely,
+# in the same sentence, by one of these is not in the shot (he was placed in her close-up and counted as a second face).
+OFF_SCREEN = re.compile(r'\b(off[- ]?screen|off[- ]?camera|out of (the )?(frame|shot|view|sight)|unseen|not in (the )?(frame|shot)|'
+                        r'behind the camera|past the camera)\b', re.I)
+
+
+def _in_picture(text, word):
+    """Whether `word` is mentioned in the text at least once without being called off screen right after."""
+    word = (word or '').strip()
+    if not word:
+        return False
+    for found in re.finditer(r'(?<!\w)' + re.escape(word) + r'(?!\w)', text, re.I):
+        after = text[found.end():found.end() + 60]
+        if not re.match(r"\s*[,(]?\s*(who|standing|sitting|waiting)?\s*(is|are|stands|sits|waits|remains|stays)?\s*"
+                        r"(just|still|somewhere)?\s*" + '(?:' + OFF_SCREEN.pattern + ')', after, re.I):
+            return True
+    return False
+
+
 NAMED_FIELDS = ('action', 'idea', 'prompt', 'framing', 'blocking')   # where a cast name puts someone in the shot
 
 
@@ -338,7 +357,7 @@ def cast(play, shot):
     action = ' '.join(text for text in [*(shot.get(k) for k in NAMED_FIELDS), *(c.get(k) for c in cuts for k in ('action', 'framing'))]
                       if isinstance(text, str))
     order += [key for key, person in play.get('characters', {}).items() if key in (shot.get('cast') or [])
-              or _mentions(action, person.get('name', key)) or _mentions(action, key)]
+              or _in_picture(action, person.get('name', key)) or _in_picture(action, key)]
     return list(dict.fromkeys(order))
 
 
@@ -492,7 +511,7 @@ def prompt(play, shot):
 
 
 # Words that say music belongs to the scene itself (a band, a radio, somebody singing): such a shot keeps its music.
-SCENE_MUSIC = re.compile(r'\b(music|musicians?|songs?|sing(s|ing)?|sung|hum(s|ming)?|bands?|orchestra|choir|radio|jukebox|'
+SCENE_MUSIC = re.compile(r'\b(music|musicians?|songs?|sing(s|ing)?|sung|humming|hums (a|to)|bands?|orchestra|choir|radio|jukebox|'
                          r'piano|guitar|violin|cello|drum(s|mer|ming)?|saxophone|trumpet|flute|harp|organ|DJ|karaoke|'
                          r'concert|gig|nightclub|disco|dance floor|danc(e|es|ing)|melody|tune|whistl(e|es|ing)|'
                          r'ringtone|lullaby|anthem|hymn|chant(s|ing)?|rave|festival|busker|record player|vinyl|'
