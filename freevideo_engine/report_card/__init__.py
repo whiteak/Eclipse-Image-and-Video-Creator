@@ -371,6 +371,28 @@ def check_picture(output_root, input_root, picture, ids, people=None):
     return picture_findings(result, cards, people)
 
 
+def check_any_picture(output_root, input_root, picture):
+    """A face check of any picture against every cast card that has a face picture: who is in it and how well they
+    match, with the warnings of picture_findings. For a picture made outside a film (the Image view), where nobody
+    says who should be in it. None when there is no face checker or no card."""
+    store = Path(output_root) / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
+    ids = [path.stem for path in sorted(store.glob('*.json'))][:60]
+    cards = [c for c in cast_cards(output_root, input_root, Path(picture).parent / '.none', wanted=ids) if c['pictures']]
+    if not cards:
+        return None
+    try:
+        result = run_faces(picture, cards)
+    except (Unavailable, OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    found = picture_findings(result, cards)
+    seen = {row['name'] for row in found['faces'] if row['score'] is not None}
+    samples = result.get('samples') or []
+    return dict(faces=[row for row in found['faces'] if row['name'] in seen],
+                # Warnings about the people who are in it; a card nobody matched is simply not in this picture.
+                warnings=[w for w in found['warnings'] if any(name in w for name in seen) and not w.startswith('No face')],
+                count=len(samples[0]['faces']) if samples else 0)
+
+
 def reversal(values, threshold):
     """Index where a series that moved at least `threshold` one way turns and comes back at least half of that."""
     if len(values) < 3:

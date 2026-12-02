@@ -517,6 +517,7 @@ export function openImageView(node, {studio = null, client: given = null, poll =
         inlineBtn('trash', t('Delete', '删除'), t('Move to recently deleted; can be undone', '移到最近删除，可以撤销'), () => deleteFiles([shownFile]), 'fv-iv-danger'));
     const capActions = el('div', 'fv-iv-cap-actions'); capActions.append(editThis, asReference, toVideo, el('i', 'fv-iv-sep'), favBtn, save, inline, moreHost);
     cap.append(info_, capActions);
+    const faceNotes = new Map();   // file -> the last face check's words
     function paintInfo() {
         const m = meta.get(shownFile) || {}, text = promptFor(shownFile);
         const row = (k, v) => { const r = el('div', 'fv-iv-info-row'); r.append(el('span', 'fv-iv-info-k', k), el('span', 'fv-iv-info-v fv-copyable', v)); return r; };
@@ -548,6 +549,25 @@ export function openImageView(node, {studio = null, client: given = null, poll =
             const reuse = button('fv-iv-text-btn', {iconName: 'prompt', label: t('Use prompt', '使用提示词'), name: t('Use prompt', '使用提示词'), use: t('Put its prompt back in the box', '把它的提示词填回提示词框')});
             reuse.addEventListener('click', () => { usePrompt(shownFile); if (narrowQuery.matches || tallQuery.matches) setPanel('left', true); });
             acts.append(...(text ? [copy] : []), reuse); parts.push(acts);
+        }
+        // The same face check a storyboard picture gets, for any picture made here: who of the cast is in it and how
+        // well each matches their card, before it is used for a film, a cast card or a LoRA.
+        if (shownFile) {
+            const file = shownFile, acts = el('div', 'fv-iv-info-acts'), say = el('p', 'fv-iv-info-none', faceNotes.get(file) || '');
+            const check = button('fv-iv-text-btn', {iconName: 'info', label: t('Check cast faces', '检查角色人脸'), name: t('Check cast faces', '检查角色人脸'), use: t('Scores each cast member in this image against their card', '把图中的角色与角色卡比对打分')});
+            check.addEventListener('click', async () => {
+                check.disabled = true; say.textContent = t('Checking…', '检查中…');
+                let text;
+                try {
+                    const found = await (await api.fetchApi('/freevideo/image/check-faces', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({file})})).json();
+                    if (found.error) text = found.error;
+                    else if (found.unavailable) text = t('The face checker is not set up, or no cast card has a face picture.', '人脸检查未安装，或没有带人脸图片的角色卡。');
+                    else if (!found.faces.length) text = found.count ? t('No cast member is in this image ({count} faces seen).', '图中没有角色（看到 {count} 张脸）。', {count: found.count}) : t('No face found in this image.', '图中没有找到人脸。');
+                    else text = [found.faces.map(f => `${f.name} ${f.score.toFixed(2)} (${t('needs', '需要')} ${f.bar.toFixed(2)})`).join(', ') + '.', ...found.warnings].join(' ');
+                } catch (error) { text = error.message; }
+                faceNotes.set(file, text); say.textContent = text; check.disabled = false;
+            });
+            acts.append(check); parts.push(acts, say);
         }
         if (!shownFile) { const e = el('div', 'fv-iv-empty fv-iv-empty-small'); e.append(icon('info'), el('span', '', t('Pick an image to see its facts', '选一张图片查看信息'))); parts.splice(0, parts.length, e); }
         infoPop.replaceChildren(...parts);

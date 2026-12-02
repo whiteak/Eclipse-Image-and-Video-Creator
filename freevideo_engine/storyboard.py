@@ -603,6 +603,17 @@ def check_kept(output_root, input_root, frame, cards, people=None):
     return check_picture(output_root, input_root, picture, ids, people if isinstance(people, int) else None)
 
 
+def check_made(output_root, input_root, file):
+    """Face scores and warnings for a picture the picture model made (output/freevideo-image/...), against every cast
+    card: the Image view's own check, so a picture made outside a film gets the same look as a storyboard picture."""
+    root = Path(output_root).resolve()
+    picture = (root / str(file)).resolve()
+    if not picture.is_relative_to(root / FOLDER) or not picture.is_file():
+        raise ValueError('Unknown picture: %s' % file)
+    from .report_card import check_any_picture
+    return check_any_picture(output_root, input_root, picture)
+
+
 def look_kept(service, output_root, input_root, frame, cards, people=None, words=None):
     """The picture reader's answers (report_card.look.look_picture) about a kept storyboard picture."""
     inputs = Path(input_root).resolve()
@@ -656,6 +667,17 @@ def register():
         except (ValueError, TypeError, KeyError, OSError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/image/check-faces')
+    async def made_route(request):
+        """{file}: cast face scores and warnings for a picture in output/freevideo-image."""
+        guarded(request)
+        try:
+            body = await request.json()
+            result = await asyncio.to_thread(check_made, folder_paths.get_output_directory(), folder_paths.get_input_directory(), body.get('file'))
+        except (ValueError, TypeError, AttributeError, OSError) as error:
+            return web.json_response(dict(error=str(error)), status=400)
+        return web.json_response(result or dict(unavailable=True), headers={'Cache-Control': 'no-store'})
 
     @server.routes.post('/freevideo/storyboard/check')
     async def check_route(request):

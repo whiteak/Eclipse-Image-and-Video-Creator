@@ -110,3 +110,24 @@ class Reader(unittest.TestCase):
     def test_right_picture_has_no_warnings(self):
         answers = [dict(text='{"count": 2}')] + [dict(text='{"problems": []}')] * 2
         self.assertEqual(self.look.read_picture_answers(['people', 'hands', 'placing'], answers, people=2), [])
+
+
+class AnyPicture(unittest.TestCase):
+    def test_only_cast_members_in_the_picture_are_listed(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from freevideo_engine import report_card
+        result = dict(height=1472, samples=[dict(t=0, faces=[face('James', .6), face(None, 0., x=600)])])
+        with tempfile.TemporaryDirectory() as folder:
+            store = Path(folder) / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
+            store.mkdir(parents=True)
+            (store / 'c1.json').write_text('{}')
+            with mock.patch.object(report_card, 'cast_cards', return_value=CARDS), \
+                    mock.patch.object(report_card, 'run_faces', return_value=result):
+                found_ = report_card.check_any_picture(folder, folder, Path(folder) / 'a.png')
+        self.assertEqual([r['name'] for r in found_['faces']], ['James'])
+        self.assertEqual(found_['count'], 2)
+        self.assertEqual(len(found_['warnings']), 1)
+        self.assertIn('0.60', found_['warnings'][0])
+        self.assertFalse(any('Ava' in w for w in found_['warnings']))
