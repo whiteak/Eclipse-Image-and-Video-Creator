@@ -66,6 +66,16 @@ class Poses(unittest.TestCase):
                 kept = storyboard.compose_shot(out, inp, 'freevideo-image/set.png', [('abc1', 'Ada')], 'wide shot', 'Ada stands',
                                                poses={'abc1': 'freevideo-image/pose.png'})
             self.assertTrue((Path(inp) / kept['frame']).is_file())
+            # A pose with two people drawn touching is too wide for one person: the card photo is used instead.
+            pair = np.full((160, 200, 3), 210, np.uint8); pair[20:150, 30:170] = 40
+            Image.fromarray(pair).save(folder / 'pair.png')
+            with mock.patch.object(storyboard, 'depth_silhouette', return_value=None):
+                self.assertTrue(storyboard.one_person(folder / 'pose.png'))
+                self.assertFalse(storyboard.one_person(folder / 'pair.png'))
+                with mock.patch.object(storyboard, 'person_photo', return_value=(folder / 'pose.png', 1.0)) as card:
+                    storyboard.compose_shot(out, inp, 'freevideo-image/set.png', [('abc1', 'Ada')], 'wide shot', 'Ada stands',
+                                            poses={'abc1': 'freevideo-image/pair.png'})
+                self.assertEqual(card.call_count, 1)
             with self.assertRaises(ValueError):
                 storyboard.compose_shot(out, inp, 'freevideo-image/set.png', [('abc1', 'Ada')], 'wide shot', 'Ada stands',
                                         poses={'abc1': '../outside.png'})

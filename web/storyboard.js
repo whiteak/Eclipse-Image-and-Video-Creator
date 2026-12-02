@@ -132,7 +132,11 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                             const others = carded.filter(k => k !== key).map(k => String(play.characters[k].name || k).toLowerCase());
                             const mine_words = placing.split(/[;,.]|\band\b/).map(part => part.trim()).filter(part => part
                                 && (part.toLowerCase().includes(name.toLowerCase()) || !others.some(o => part.toLowerCase().includes(o))))
-                                .join(', ').replace(/\bboth\b/gi, '').replace(/\s+/g, ' ').trim() || `${name} stands`;
+                                .join(', ').replace(/\bboth\b/gi, '')
+                                // Words for being with someone drew a second person into the pose, who was then placed
+                                // with it: two Jameses beside one Scarlett (2 Dec 2026).
+                                .replace(/\b(side[- ]by[- ]side|shoulder[- ]to[- ]shoulder|arm[- ]in[- ]arm|hand[- ]in[- ]hand|together|as a couple|as a pair|next to each other|beside each other|close to each other|facing each other)\b/gi, '')
+                                .replace(/\s*,(\s*,)+/g, ',').replace(/^[\s,]+|[\s,]+$/g, '').replace(/\s+/g, ' ').trim() || `${name} stands`;
                             say.textContent = t(`Posing ${name}…`, `正在为${name}摆姿势…`);
                             poses[card] = await picture(['Photoreal full-length studio photo of one person on a plain light grey backdrop, soft even light, head to shoes in the frame.',
                                 refs.length > 1 ? `<Picture 1> shows ${name}'s face, <Picture 2> their body and clothes.` : `<Picture 1> shows ${name}.`,

@@ -311,6 +311,21 @@ def composite(scene, people, out, size=None):
     return out
 
 
+POSE_WIDEST = .68   # width over height of a cut full-length pose: one standing person is 0.3 to 0.5, two touching 0.7 up
+
+
+def one_person(pose):
+    """False when a drawn pose is too wide to be one standing person: the picture model sometimes draws a second person
+    touching the first, the cut keeps both as one piece, and the shot then shows that person twice. The card photo is
+    used instead."""
+    from PIL import Image
+    try:
+        figure = cut_person(Image.open(pose))
+    except (OSError, ValueError):
+        return True
+    return figure.width <= figure.height * POSE_WIDEST
+
+
 def compose_shot(output_root, input_root, scene_file, cast, framing, action, size=None, poses=None):
     """A composite storyboard picture: the drawn set (output/freevideo-image/...) with each cast member placed; `cast`
     is [(card id, name)] in the order the shot names them. `poses` {card id: picture in output/freevideo-image/}: the
@@ -329,6 +344,8 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
             path, use = (root / str(pose)).resolve(), crop
             if not path.is_relative_to(root / FOLDER) or not path.is_file():
                 raise ValueError('Unknown pose picture: %s' % pose)
+            if not one_person(path):
+                path, use = person_photo(output_root, input_root, identity, crop)
         else:
             path, use = person_photo(output_root, input_root, identity, crop)
         people.append((path, x, feet, height, use))
