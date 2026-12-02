@@ -275,6 +275,7 @@ def assemble(*, local=False):
         match_skin={'type': 'boolean', 'default': False, 'description': 'Clips of one film: bring skin colour that is stronger or paler than the rest to the film\'s middle (a small saturation change per clip)'},
         master={'type': 'boolean', 'default': False, 'description': 'Save finer than usual, for a file that is finished (encoded) again afterwards'},
         speaking=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether somebody speaks in it. Clips nobody speaks in are then set under the level of the speech')),
+        strip_music=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether a score heard in it is taken out (the clip was meant to have no music). Needs sound separation; without it the clips are joined as they are')),
         width=nullable(number(64, 4096, integer=True, multipleOf=2)), height=nullable(number(64, 4096, integer=True, multipleOf=2)),
         audio={'type': 'boolean', 'default': True}, name=SLUG, **common()), ('kind', 'clips'),
         **{'x-job-kind': 'assemble'})

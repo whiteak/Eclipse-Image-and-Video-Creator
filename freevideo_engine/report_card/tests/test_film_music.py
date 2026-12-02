@@ -1,0 +1,92 @@
+"""A film's shots that asked for no music lose the score a video model added anyway, before the film is joined."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+from freevideo_engine.agent import drama, sound
+from freevideo_engine.report_card.tests.test_join_sound import clip, rms_db, sound_of
+from freevideo_engine.stems.separate import SAMPLE_RATE, write_wav
+
+
+class Service:
+    """Stands in for the separation worker: writes the three parts it was built with."""
+    class Preempted(Exception):
+        pass
+
+    class StemsError(Exception):
+        code = reason = 'stems_failed'
+
+    def __init__(self, music, fail=False):
+        self.music, self.fail, self.calls = music, fail, 0
+
+    def separate(self, source, out, *, server=None, cancelled=None, phase=None):
+        self.calls += 1
+        if self.fail:
+            raise self.StemsError()
+        t = np.arange(2 * SAMPLE_RATE) / SAMPLE_RATE
+        tone = (.2 * np.sin(2 * np.pi * 440 * t) + .1 * np.sin(2 * np.pi * 660 * t)) if self.music else np.zeros_like(t)
+        noise = np.random.default_rng(1).normal(0, .02, t.size)
+        write_wav(Path(out) / 'music.wav', np.stack([tone, tone]))
+        write_wav(Path(out) / 'dialogue.wav', np.zeros((2, t.size)))
+        write_wav(Path(out) / 'ambience.wav', np.stack([noise, noise]))
+        return dict(seconds=2., elapsed=.1)
+
+
+class Jobs:
+    port = None
+
+
+class Take(unittest.TestCase):
+    def test_a_made_up_score_is_taken_out_and_the_take_is_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            take = Path(folder) / 'video.mp4'
+            clip(take, .3)
+            before = take.read_bytes()
+            service = Service(music=True)
+            used, finding = sound.clip_without_music(Jobs(), {}, take, service=service, supported=True)
+            self.assertEqual(used, take.with_suffix('.unscored.mp4'))
+            self.assertTrue(finding['removed'])
+            self.assertEqual(take.read_bytes(), before)
+            self.assertLess(rms_db(sound_of(used)[:, 24000:72000]), rms_db(sound_of(take)[:, 24000:72000]) - 12)
+            # A second join reads the finding and does not separate again.
+            again, finding = sound.clip_without_music(Jobs(), {}, take, service=service, supported=True)
+            self.assertEqual((again, service.calls, finding.get('again')), (used, 1, True))
+
+    def test_background_without_music_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            take = Path(folder) / 'video.mp4'
+            clip(take, .3)
+            used, finding = sound.clip_without_music(Jobs(), {}, take, service=Service(music=False), supported=True)
+            self.assertEqual(used, take)
+            self.assertFalse(finding['removed'])
+            self.assertFalse(take.with_suffix('.unscored.mp4').exists())
+            self.assertFalse(json.loads(take.with_suffix('.music.json').read_text())['removed'])
+
+    def test_no_separation_here_or_a_failure_joins_the_take_as_it_is(self):
+        with tempfile.TemporaryDirectory() as folder:
+            take = Path(folder) / 'video.mp4'
+            clip(take, .3)
+            service = Service(music=True)
+            self.assertEqual(sound.clip_without_music(Jobs(), {}, take, service=service, supported=False),
+                             (take, dict(removed=False, skipped='stems_unavailable')))
+            self.assertEqual(service.calls, 0)
+            used, finding = sound.clip_without_music(Jobs(), {}, take, service=Service(music=True, fail=True), supported=True)
+            self.assertEqual((used, finding['removed']), (take, False))
+            self.assertIn('skipped', finding)
+
+
+class Shots(unittest.TestCase):
+    def test_which_shots_are_meant_to_have_no_music(self):
+        self.assertTrue(drama.no_music(dict(action='She walks down the wet street.', sound='Rain, footsteps.')))
+        self.assertFalse(drama.no_music(dict(action='She walks.', music='Slow piano.')))            # asked for
+        self.assertFalse(drama.no_music(dict(action='A band plays in the corner of the bar.')))     # music in the scene
+        self.assertFalse(drama.no_music(dict(action='He drives.', sound='The car radio plays quietly.')))
+        self.assertFalse(drama.no_music(dict(cuts=[dict(action='She sings to herself.')])))
+        self.assertTrue(drama.no_music(dict(cuts=[dict(action='He counts the money.', sound='Paper rustling.')])))
+
+
+if __name__ == '__main__':
+    unittest.main()

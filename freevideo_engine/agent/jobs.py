@@ -2509,6 +2509,22 @@ class Jobs:
         run = hashlib.sha256(row['id'].encode()).hexdigest()[:32]
         relative = 'FreeVideo/%s/%s/video.mp4' % (iso(row['created_at'])[:10], run)
         out = self.port.output_path(relative, create=True)
+        removed = None
+        flags = spec.get('strip_music')
+        if spec['audio'] and isinstance(flags, list) and len(flags) == len(clips) and any(flags):
+            # Shots that asked for no music lose the score a video model added anyway (sound.clip_without_music).
+            from .sound import clip_without_music
+            removed, seen = [], {}
+            for index, (clip, flag) in enumerate(zip(clips, flags)):
+                if not flag:
+                    continue
+                row['_phase'] = 'checking music'
+                row['_detail'] = json.dumps(dict(clip=index + 1, clips=len(clips)))
+                if clip['path'] not in seen:
+                    seen[clip['path']] = clip_without_music(self, row, clip['path'])
+                clip['path'], finding = str(seen[clip['path']][0]), seen[clip['path']][1]
+                removed.append(dict(clip=index, **{k: v for k, v in finding.items() if k != 'take'}))
+            row['_detail'] = None
         row['_phase'] = 'assembling'
         def progress(value):
             row['_detail'] = value if isinstance(value, str) else json.dumps(value)[:200]
@@ -2529,6 +2545,8 @@ class Jobs:
                                     start=item.get('start', 0.), end=item.get('end')) for item in spec['clips']],
                         transition=spec['transition'], transition_seconds=spec['transition_seconds'],
                         transitions=made.get('transitions'), look=made.get('look', 'none'), letterbox=made.get('letterbox', False))
+        if removed is not None:
+            manifest['music_removed'] = removed
         out.with_suffix('.json').write_text(json.dumps(manifest, indent=1), encoding='utf-8')
         out.with_suffix('.request.json').write_text(json.dumps(dict(success=True, geometry={
             k: made.get(k) for k in ('seconds', 'frames', 'width', 'height')}, sequence=manifest)), encoding='utf-8')

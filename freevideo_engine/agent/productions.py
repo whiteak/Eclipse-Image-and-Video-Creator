@@ -1407,7 +1407,8 @@ class Productions:
                 if 'join' in action:
                     parts = item.get('pieces') or {}
                     shots = {t['job']: s['id'] for s in record['state']['shots'] for t in s['takes']}
-                    clips, speaking = [], []
+                    clips, speaking, strip = [], [], []
+                    quiet = {s.get('id'): drama.no_music(s) for s in record['state']['screenplay'].get('shots') or ()}
                     spoken = {s.get('id'): bool(s.get('lines')) for s in record['state']['screenplay'].get('shots') or ()}
                     for r in item['takes']:
                         rows = parts.get(shots.get(r))
@@ -1415,11 +1416,14 @@ class Productions:
                                  if rows else [children[r]['id']])
                         clips += added
                         speaking += [spoken.get(shots.get(r), False)] * len(added)
+                        strip += [quiet.get(shots.get(r), False)] * len(added)
                     item = dict(kind='assemble', clips=clips, transition=item['transition'],
                                 transition_seconds=record['state']['screenplay'].get('transition_seconds', .5),
                                 match_skin=True,   # shots made one by one: skin colour evened out across the film
                                 # Which clips have lines: room tone is set under the dialogue, not beside or over it.
                                 **({'speaking': speaking} if any(speaking) else {}),
+                                # Shots that asked for no music: a score the model added anyway is taken out.
+                                **({'strip_music': strip} if any(strip) else {}),
                                 # A film with an end card is saved once more by the finisher, so its join is kept finer.
                                 master=isinstance(record['state']['screenplay'].get('brand'), str),
                                 **join_finish(record['state'], item))

@@ -404,6 +404,57 @@ def score_like(samples, rate):
     return found, dict(music_rms=round(rms, 4), sounding=round(sounding, 2), tonal=round(tonal, 2))
 
 
+def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None):
+    """A film take whose shot asked for no music, without the score a video model added to it anyway: every shot gets a
+    different made-up score, and a film's own music is then laid over all of them. The take's sound is separated, and
+    when its music part is a sustained score (score_like) a copy carrying only the voice and background parts is written
+    beside the take as <name>.unscored.mp4; the take itself is not changed. The finding is kept beside the take
+    (<name>.music.json), so a film joined again is not separated again. Returns (the video to join, the finding);
+    whatever goes wrong other than a cancel, the take is joined as it is."""
+    import tempfile
+    from . import stems
+    from .media import sound_from
+    path = Path(path)
+    note, copy_path = path.with_suffix('.music.json'), path.with_suffix('.unscored.mp4')
+    stamp = path.stat()
+    stamp = dict(size=stamp.st_size, modified=stamp.st_mtime_ns)
+    try:
+        kept = json.loads(note.read_text(encoding='utf-8'))
+        if kept.get('take') == stamp and (not kept.get('removed') or copy_path.exists()):
+            return (copy_path if kept['removed'] else path), dict(kept, again=True)
+    except (OSError, ValueError, AttributeError):
+        pass
+    if supported is None:
+        from ..comfy_bridge import installation
+        from .routes import stems_supported
+        try:
+            supported = stems_supported(installation()[1])
+        except (OSError, ValueError):
+            supported = False
+    if not supported:
+        return path, dict(removed=False, skipped='stems_unavailable')
+    if service is None:
+        from ..stems import service
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            stems._split(jobs, row, service, path, Path(folder), lambda name, fraction=None: None, poll)
+            from ..stems.separate import read_audio, SAMPLE_RATE
+            found, numbers = score_like(read_audio(Path(folder) / 'music.wav')[0], SAMPLE_RATE)
+            if found:
+                sound_from(path, copy_path, [Path(folder) / 'dialogue.wav', Path(folder) / 'ambience.wav'])
+        finding = dict(removed=bool(found), take=stamp, **numbers)
+        note.write_text(json.dumps(finding), encoding='utf-8')
+        return (copy_path if found else path), finding
+    except JobError as error:
+        if error.code == 'cancelled':
+            raise
+        return path, dict(removed=False, skipped=error.code)
+    except Exception as error:   # the join goes ahead with the take as it is
+        import logging
+        logging.warning('[Eclipse] Music check of %s failed: %s', path.name, error)
+        return path, dict(removed=False, skipped='failed')
+
+
 def _separated_music_levels(project, render, result, fresh=None):
     """Before step 2: for each split block, whether its music part is a score (it goes) or effects (it stays), and the
     block's level with and without that part and of the part alone. Levels are the K-weighted mean over the block,

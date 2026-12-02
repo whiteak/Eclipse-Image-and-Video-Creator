@@ -733,6 +733,33 @@ def _resound(path, out, change):
     return extra
 
 
+def sound_from(path, out, parts):
+    """A copy of a video whose sound is the sum of the sound files `parts` (any rate; cut or padded to the video's
+    own length). The picture is copied untouched. Used to put back a take's separated voice and background without the
+    music a model added to it."""
+    import av
+    import numpy as np
+
+    def read(part, rate):
+        chunks = []
+        with _reading(_file(part)) as container:
+            resampler = av.AudioResampler(format='fltp', layout='stereo', rate=rate)
+            for frame in container.decode(audio=0):
+                chunks += [converted.to_ndarray() for converted in resampler.resample(frame)]
+            chunks += [converted.to_ndarray() for converted in resampler.resample(None) or ()]
+        return np.concatenate(chunks, axis=1).astype(np.float32) if chunks else np.zeros((2, 0), np.float32)
+
+    def change(sound, rate):
+        mixed = np.zeros_like(sound)
+        for part in parts:
+            piece = read(part, rate)[:, :sound.shape[1]]
+            mixed[:, :piece.shape[1]] += piece
+        return np.clip(mixed, -1, 1), len(parts)
+    if not parts:
+        raise ValueError('parts must name at least one sound file')
+    return _resound(path, out, change)
+
+
 def shift_audio(path, out, seconds):
     """A copy of a video with its sound moved `seconds` later (negative: earlier), for lining a voice up with the lips.
     The picture is copied untouched; the sound keeps its length, with silence filling the gap and sound moved past either

@@ -57,6 +57,9 @@ GUIDE = {
         'dialogue, and do not add music on your own. Whatever the case, never write a different non_diegetic_music '
         'for each shot: the shots are generated separately, so the music would not be continuous and would jump at '
         'every cut. Write music in a shot only when the user asks for it there.',
+        'A film takes out a score that a shot was not asked for: a shot with no music of its own, and no music in its '
+        'scene (a band, a radio, singing), loses music the video model added anyway when the film is joined, where '
+        'sound separation is offered. The take itself keeps its sound.',
         'When the user wants music over the film, keep every shot at N/A and lay one score on one sound track after '
         'the cut is joined. If the user gives a music file, import it with POST /imports (MCP freevideo_import_media, '
         'CLI imports add), wait until it is ready, and insert import:<id> at frame 0 of the project. If there is none, '

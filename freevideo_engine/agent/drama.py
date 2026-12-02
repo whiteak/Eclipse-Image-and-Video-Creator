@@ -481,6 +481,24 @@ def prompt(play, shot):
             '\n\noverall_soundscape: ' + sound + '\n\nnon_diegetic_music: ' + music)
 
 
+# Words that say music belongs to the scene itself (a band, a radio, somebody singing): such a shot keeps its music.
+SCENE_MUSIC = re.compile(r'\b(music|musicians?|songs?|sing(s|ing)?|sung|hum(s|ming)?|bands?|orchestra|choir|radio|jukebox|'
+                         r'piano|guitar|violin|cello|drum(s|mer|ming)?|saxophone|trumpet|flute|harp|organ|DJ|karaoke|'
+                         r'concert|gig|nightclub|disco|dance floor|danc(e|es|ing)|melody|tune|whistl(e|es|ing)|'
+                         r'ringtone|lullaby|anthem|hymn|chant(s|ing)?|rave|festival|busker|record player|vinyl|'
+                         r'speakers?|stereo|soundtrack|score)\b', re.I)
+
+
+def no_music(shot):
+    """Whether a shot is meant to have no music at all: it names no music of its own and nothing in its words puts
+    music in the scene. A score heard in such a shot was made up by the video model, and the join takes it out."""
+    if not isinstance(shot, dict) or shot.get('music'):
+        return False
+    rows = [shot] + [c for c in shot.get('cuts') or () if isinstance(c, dict)]
+    words = ' '.join(str(row.get(k) or '') for row in rows for k in ('action', 'idea', 'prompt', 'sound', 'framing', 'blocking'))
+    return not SCENE_MUSIC.search(words)
+
+
 def subject_definitions(subjects):
     """The prompt prefix tying cast cards to their reference tags; the one place its wording lives.
 
