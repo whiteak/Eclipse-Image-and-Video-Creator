@@ -155,7 +155,8 @@ def look(frame, saturation, sharpen, grain, rng):
     image = np.asarray(Image.fromarray(image.clip(0, 255).astype(np.uint8)).filter(
         ImageFilter.UnsharpMask(radius=2, percent=int(sharpen * 100), threshold=0)), np.float32)
     if grain:
-        image += rng.normal(0, grain, image.shape[:2])[..., None]
+        # `rng` may be the frame's grain already drawn (finish draws it in frame order, then works on frames side by side).
+        image += (rng if isinstance(rng, np.ndarray) else rng.normal(0, grain, image.shape[:2]))[..., None]
     return image.clip(0, 255).astype(np.uint8)
 
 
@@ -377,16 +378,35 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
         vs.options = {'crf': '17', 'preset': 'medium'}   # the film's last save
         aus = container.add_stream('aac', rate=rate)
         aus.layout = 'stereo'
-        for index, frame in enumerate(_held(video, total)):
-            t = index / fps
+        grain = float(preset.get('grain', 0))
+
+        def one(index, frame, noise):
             if neutral:
                 frame = neutral_skin(frame, float(neutral.get('white_balance', 0)), float(neutral.get('skin_saturation', 1)),
                                      float(neutral.get('skin_shift', 0)))
-            finished = compose(look(frame, saturation, float(preset.get('sharpen', 0)),
-                                    float(preset.get('grain', 0)), rng), t, start, card, logo, mask, layers,
-                                   float((preset.get('logo') or {}).get('delay') or 0), outro)
-            for packet in vs.encode(av.VideoFrame.from_ndarray(finished, format='rgb24')):
-                container.mux(packet)
+            return compose(look(frame, saturation, float(preset.get('sharpen', 0)), grain, noise if grain else rng),
+                           index / fps, start, card, logo, mask, layers,
+                           float((preset.get('logo') or {}).get('delay') or 0), outro)
+
+        # Frames are worked on several at a time and written in order: one at a time a 35 s film took about five
+        # minutes, long enough to look stuck. The grain is drawn here, in frame order, so the picture is the same as before.
+        import os
+        from collections import deque
+        from concurrent.futures import ThreadPoolExecutor
+        workers = max(1, min(8, (os.cpu_count() or 2) - 1))
+        with ThreadPoolExecutor(workers) as pool:
+            waiting = deque()
+
+            def write(result):
+                for packet in vs.encode(av.VideoFrame.from_ndarray(result, format='rgb24')):
+                    container.mux(packet)
+            for index, frame in enumerate(_held(video, total)):
+                noise = rng.normal(0, grain, frame.shape[:2]) if grain else None
+                waiting.append(pool.submit(one, index, frame, noise))
+                if len(waiting) >= workers * 2:
+                    write(waiting.popleft().result())
+            while waiting:
+                write(waiting.popleft().result())
         for packet in vs.encode():
             container.mux(packet)
         step = 1024
