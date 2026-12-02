@@ -94,3 +94,23 @@ class FaceDip(unittest.TestCase):
         shots = [dict(id='s1', chosen=1, takes=[dict(take=1, qa=dict(problems=[], notes=notes))]),
                  dict(id='s2', chosen=1, takes=[dict(take=1, qa=dict(problems=[], notes=["Bo's face 0.80"]))])]
         self.assertEqual(builtin_director.film_summary(shots), 'A face slips for a moment in: s1.')
+
+
+class FaultInTheReason(unittest.TestCase):
+    def shot(self):
+        ok = lambda n: dict(take=n, state='succeeded', stale=False, generation=0, qa=dict(ok=True, problems=[], notes=[]))
+        return dict(id='cam', state='done', takes=[ok(1), ok(2)], decisions=[])
+
+    def judged(self, ratings):
+        sheets = dict(takes=[dict(take=1, image='a.jpg'), dict(take=2, image='b.jpg')])
+        return judge(self.shot(), sheets, ask=lambda prompt, images, *, schema, max_tokens: dict(ratings=ratings))
+
+    def test_a_take_whose_reason_names_no_fault_is_kept_over_a_near_equal_one_that_does(self):
+        decision = self.judged([dict(take=1, score=8, reason='Face slightly blurred, minor motion blur', note='x', captions=False),
+                                dict(take=2, score=7.5, reason='Natural expression, clear lighting', note='x', captions=False)])
+        self.assertEqual((decision.action, decision.take), ('choose', 2))
+
+    def test_a_clearly_better_take_still_wins(self):
+        decision = self.judged([dict(take=1, score=9, reason='Slightly blurred at the end', note='x', captions=False),
+                                dict(take=2, score=7, reason='Fine', note='x', captions=False)])
+        self.assertEqual(decision.take, 1)
