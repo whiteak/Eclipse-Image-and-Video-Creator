@@ -52,9 +52,14 @@ Rules:
 - Keep hands off handles, knobs, buttons and other small parts (the model grabs the wrong one): start with doors
   already open, or frame the shot so the hand on the handle is out of view.
 - Keep people alive: besides the one action, give each person a new small natural movement every two or three seconds
-  (a weight shift, a glance, a smile, a hand to the hair, a breath and a nod). Never write frozen or posed stillness.
-- Keep expressions natural and understated: a soft smile, a small laugh, relaxed eyes. Never big grins, wide-open
-  laughing mouths or exaggerated reactions.
+  (a weight shift, a glance away and back, a blink, a hand to the hair, a breath and a nod). Never write frozen or posed stillness.
+- Keep expressions natural and understated, and let them change: a neutral, relaxed face first, then a brief soft
+  smile with closed lips, then calm again. Never big grins, wide-open laughing mouths, held smiles or exaggerated reactions.
+- Eyes: a person speaking to someone in the story looks at that person, or just past the camera. Only someone who
+  addresses the viewer looks into the lens, and even then glances away now and then.
+- Make the film flow: shots in one place use the same "set" words, the same light and the same "sound" bed, and each
+  shot picks up where the last one ended (her line, then his reaction to it). Vary the framing from shot to shot
+  (wide, then medium, then close) instead of repeating one framing.
 - One clear action per shot. Hands: one simple, slow movement; avoid juggling, pouring, writing, typing or passing small things.
 - Describe what is there. Never write "no …" or "without …" (the video model draws what is named): write "bare wrists", not "no watch".
 - Spoken lines: short, and numbers written as words ("seven", not "7"), so the voice reads them right.

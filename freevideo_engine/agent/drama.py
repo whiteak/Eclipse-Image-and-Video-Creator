@@ -375,6 +375,13 @@ CROWD = re.compile(r'\b(crowd|people|guests?|patrons?|customers?|strangers?|pass
                    r'bartenders?|barman|driver|security|friends?|couples?|audience|dancers?|everyone)\b', re.I)   # not "someone": "sees someone off camera" brings nobody in
 
 
+# A shot whose words ask for a strong feeling keeps it; every other shot with people is asked for a quiet, living face.
+BIG_FEELING = re.compile(r'\b(laugh\w*|grin\w*|beam\w*|scream\w*|shout\w*|yell\w*|cr(y|ies|ying)|sob\w*|weep\w*|furious|rage\w*|'
+                         r'terrified|horrified|shock\w*|gasp\w*|ecstatic|overjoyed|cheer\w*|roar\w*)\b', re.I)
+NATURAL_FACES = ('The acting is natural and understated, as in a feature film: relaxed faces with soft eyes that blink and '
+                 'shift, small changes of expression that come and go, and a relaxed mouth.')
+
+
 def prompt(play, shot):
     """The H3 prompt of one shot, from its structured fields."""
     if shot.get('prompt'):
@@ -471,6 +478,9 @@ def prompt(play, shot):
         who = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
         body += (' %s is the only person in the frame; the space around them is empty.' % who if len(names) == 1 else
                  ' %s are the only people in the frame; the space around them is empty.' % who)
+    if people and not BIG_FEELING.search(scene_words):
+        # Left alone the model holds a wide, toothy, posed smile at the lens for the whole shot (proof film, 2 Dec 2026).
+        body += ' ' + NATURAL_FACES
     sound = shot.get('sound') or 'Natural ambience of the scene.'
     if not shot.get('lines') and not any(c.get('lines') for c in cuts or []):
         # Without this the model fills a quiet shot with made-up words (James's bar shot babbled "Gering, ling round the seas").
