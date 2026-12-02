@@ -404,7 +404,8 @@ NATURAL_FACES = ('The acting is natural and understated, as in a feature film: r
 # shot's own words ask for the opposite (a pause before the line, a look somewhere).
 WAITS = re.compile(r'\b(paus\w*|beat|waits?|waiting|hesitat\w*|silence|silent|after a moment|a moment|then (says|speaks|answers|replies)|'
                    r'before (speaking|answering|she speaks|he speaks|they speak)|finally)\b', re.I)
-LOOKS_AWAY = re.compile(r'\b(glanc\w*|looks? (away|down|up|over|out|back|around|at|to|toward|towards|past)|turns?|gaz\w* (at|out|toward|towards)|'
+LOOKS_AWAY = re.compile(r'\b(glanc\w*|look(s|ing)? (away|down|up|over|out|back|around|at|to|toward|towards|past)|turn(s|ing)?|gaz\w* (at|out|toward|towards)|'
+                        r'fac(es|ing) (?!the camera|the lens|us\b)|'
                         r'watch\w*|stares? (at|out)|eyes (on|to|toward|towards|follow))\b', re.I)
 PUSH_IN = re.compile(r'\b(push(es|ing)? in|zoom(s|ing)? in|doll(y|ies) in|moves? (in|closer)|closes? in|creeps? in|slow push)\b', re.I)
 # Steady is not stiff ("still has to look natural, not like a cardboard cutout"): the head faces one way through the
