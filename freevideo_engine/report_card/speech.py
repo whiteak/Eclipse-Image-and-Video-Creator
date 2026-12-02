@@ -61,11 +61,32 @@ SHORT = (("won't", 'will not'), ("can't", 'can not'), ('cannot', 'can not'), ("n
          ("'ll", ' will'), ("'ve", ' have'), ("'d", ' would'), ("'s", ' is'), ('gonna', 'going to'), ('wanna', 'want to'))
 
 
+ONES = ('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen '
+        'eighteen nineteen').split()
+TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split()
+EXTRA_WORDS = 3   # Words heard outside every line before it counts as extra talking.
+
+
+def number_words(match):
+    """A heard number in words, as the script writes it ("20" -> "twenty", "11:20" -> "eleven twenty")."""
+    def say(n):
+        if n < 20:
+            return ONES[n]
+        if n < 100:
+            return TENS[n // 10 - 2] + (' ' + ONES[n % 10] if n % 10 else '')
+        if n < 1000:
+            return ONES[n // 100] + ' hundred' + (' ' + say(n % 100) if n % 100 else '')
+        return ' '.join(ONES[int(d)] for d in str(n))
+    return ' ' + ' '.join(say(int(part)) for part in re.split(r'[:.]', match.group(0)) if part) + ' '
+
+
 def spelled_out(text):
     """The text with English short forms written in full ("it's" -> "it is"), the same way for a script line and for
     what was heard: a line written "It is ... you are" and spoken "It's ... you're" is the line (it failed the check
     on four of six takes, 2 Dec 2026). Used only to compare; "'s" and "'d" need not be the right long form."""
     text = text.replace('\u2019', "'")
+    text = re.sub(r"\bo\s+'clock\b", "o'clock", text, flags=re.I)   # heard as two pieces: "o 'clock"
+    text = re.sub(r'\d+(?:[:.]\d+)*', number_words, text)            # the hearing writes numbers as digits
     for short, full in SHORT:
         text = re.sub(re.escape(short) + r'\b', full, text, flags=re.I)
     return text
@@ -73,8 +94,13 @@ def spelled_out(text):
 
 def _spread(heard):
     """Heard words with short forms in full, each part given its share of the word's time."""
-    rows = []
-    for word in heard:
+    rows, joined = [], []
+    for word in heard:   # a piece that starts with an apostrophe belongs to the word before it ("o" + "'clock")
+        if joined and word['text'].startswith("'"):
+            joined[-1] = dict(joined[-1], text=joined[-1]['text'] + word['text'], end=word['end'])
+        else:
+            joined.append(word)
+    for word in joined:
         parts = spelled_out(word['text']).split()
         span = (word['end'] - word['start']) / max(1, len(parts))
         rows += [dict(text=part, start=word['start'] + span * i, end=word['start'] + span * (i + 1)) for i, part in enumerate(parts)]
@@ -97,6 +123,14 @@ def line_flags(lines, words):
                               text='Numbers in "%s": spell them out (for example "Seven Sins"); spoken digits come out garbled.' % line[:80]))
         if not match['matched']:
             flags.append(dict(check='line', t=0, text='Line not heard clearly: "%s".' % line[:120]))
+    # Words said besides the lines: a take that opened with seven made-up words and then said its line passed (2 Dec
+    # 2026). Only when every line was found, so a garbled line is not counted twice.
+    if heard and matches and all(match['matched'] for match in matches):
+        spans = [(match['start'] - .05, match['end'] + .05) for match in matches]
+        extra = [w for w in heard if not any(a <= (w['start'] + w['end']) / 2 <= b for a, b in spans)]
+        if len(extra) >= EXTRA_WORDS:
+            flags.append(dict(check='speech', t=extra[0]['start'], spans=[[w['start'], w['end']] for w in extra],
+                              text='Words said besides the lines: "%s".' % ' '.join(w['text'] for w in extra)[:120]))
     return flags
 
 

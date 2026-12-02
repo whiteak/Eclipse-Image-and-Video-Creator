@@ -383,3 +383,30 @@ def install_lora(source, loras_root, file_name):
     shutil.copyfile(source, temporary)
     os.replace(temporary, target)
     return 'lora-studio/' + file_name, str(target)
+
+
+CLOSE = .02   # checkpoints whose likeness is within this of the best count as equally like the person
+
+
+def likeness(samples):
+    """dict(score=median, worst, seconds) of the subject's face over a test video's sampled seconds (report_card
+    run_faces samples scored against the set's own pictures); None when no face was found."""
+    best = [max((f.get('score') or 0. for f in sample.get('faces') or ()), default=None) for sample in samples or ()]
+    best = sorted(score for score in best if score is not None)
+    if not best:
+        return None
+    middle = len(best) // 2
+    median = best[middle] if len(best) % 2 else (best[middle - 1] + best[middle]) / 2
+    return dict(score=round(median, 3), worst=round(best[0], 3), seconds=len(best))
+
+
+def recommend(rows):
+    """Which checkpoint to use, from [{name, step (None for the final file), score}]: the earliest one whose likeness
+    is within CLOSE of the best. Later checkpoints at the same likeness have only learned the training pictures harder
+    (their poses, clothes and light come back in every shot), so the earliest is the most flexible."""
+    scored = [row for row in rows if isinstance(row.get('score'), (int, float))]
+    if not scored:
+        return None
+    best = max(row['score'] for row in scored)
+    near = [row for row in scored if row['score'] >= best - CLOSE]
+    return min(near, key=lambda row: (row.get('step') is None, row.get('step') or 0))['name']

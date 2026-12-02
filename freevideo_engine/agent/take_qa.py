@@ -42,6 +42,11 @@ _WORD = re.compile("[%s]|(?:(?![%s])[\\w'])+" % (_CJK, _CJK))
 
 def _words(text):
     """Words of a line; Chinese, Japanese and Korean have no spaces, so each of their characters is one."""
+    try:   # short forms and digits in full, the same for the script and for what was heard ("It's 9" = "It is nine")
+        from ..report_card.speech import spelled_out
+        text = spelled_out(str(text))
+    except Exception:  # noqa: BLE001 - compared as written
+        pass
     return _WORD.findall(str(text).lower())
 
 

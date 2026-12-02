@@ -43,3 +43,47 @@ class LeastBad(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Numbers(unittest.TestCase):
+    LINE = "You said nine o'clock. It is twenty past eleven, and you are still here."
+
+    def flags(self, text):
+        words = [dict(text=w.strip(' .,!?;:"'), start=i * .3, end=i * .3 + .25) for i, w in enumerate(text.split())]
+        return [f['check'] for f in line_flags([self.LINE], words)]
+
+    def test_digits_are_the_spelled_numbers(self):
+        # What the hearing wrote for three correct takes that failed (2 Dec 2026).
+        self.assertEqual(self.flags("You said 9 o 'clock. It is 20 past 11, and you are still here."), [])
+        self.assertEqual(self.flags("You said 9 o 'clock it is 20 past 11 and you are still here"), [])
+
+    def test_words_besides_the_line_are_a_problem(self):
+        self.assertEqual(self.flags("You said, Line not heard clearly. You said nine o 'clock. It is twenty past eleven and you are still here."), ['speech'])
+        self.assertEqual(self.flags("You said 9 o 'clock. You said 9 o 'clock. It is 20 past 11 and you are still here."), ['speech'])
+
+    def test_the_line_alone_passes(self):
+        self.assertEqual(self.flags(self.LINE), [])
+
+    def test_take_check_counts_digits_too(self):
+        from freevideo_engine.agent import take_qa
+        self.assertEqual(take_qa._words("It's 20 past 11"), take_qa._words('It is twenty past eleven'))
+
+
+class ReshootNote(unittest.TestCase):
+    def test_no_line_reaches_the_prompt(self):
+        from freevideo_engine.agent.production import unspoken
+        note = unspoken('Problems last time: Line not heard clearly: "You said nine o\'clock. It is twenty past eleven."; '
+                        'line not heard: You said nine o\'clock; Scarlett\'s face 0.23, under 0.72')
+        self.assertNotIn('"', note)
+        self.assertNotIn('nine', note)
+        self.assertNotIn('Line not heard clearly', note)
+        self.assertNotIn('0.23', note)
+        self.assertIn("Scarlett's face matches the reference exactly", note)
+
+    def test_a_cut_off_quote_is_removed(self):
+        from freevideo_engine.agent.production import unspoken
+        self.assertNotIn('nine', unspoken('Line not heard clearly: "You said nine o\'clock. It is twenty past el'))
+
+    def test_any_other_quotation_is_removed(self):
+        from freevideo_engine.agent.production import unspoken
+        self.assertEqual(unspoken('She should say "hello there" warmly.'), 'She should say warmly.')

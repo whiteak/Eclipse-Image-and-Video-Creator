@@ -336,3 +336,16 @@ class TrainingTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CheckpointChoiceTests(unittest.TestCase):
+    def test_likeness_is_the_median_of_each_seconds_best_face(self):
+        samples = [dict(faces=[dict(score=.7), dict(score=.2)]), dict(faces=[dict(score=.8)]), dict(faces=[]), dict(faces=[dict(score=.6)])]
+        self.assertEqual(training.likeness(samples), dict(score=.7, worst=.6, seconds=3))
+        self.assertIsNone(training.likeness([dict(faces=[])]))
+
+    def test_earliest_checkpoint_as_good_as_the_best_is_recommended(self):
+        rows = [dict(name='a_0500', step=500, score=.61), dict(name='a_0750', step=750, score=.77),
+                dict(name='a_1000', step=1000, score=.78), dict(name='a', step=None, score=.785)]
+        self.assertEqual(training.recommend(rows), 'a_0750')
+        self.assertIsNone(training.recommend([dict(name='a', step=None, score=None)]))

@@ -10,6 +10,7 @@ import logging
 import os
 import secrets
 import shutil
+import subprocess
 import sys
 import uuid
 from pathlib import Path
@@ -497,10 +498,66 @@ class Context:
             self.store.link(lora['cast_id'], self.link_entry(dataset, lora))
         return self.store.set_lora(dataset['id'], lora)
 
+    def staged_checkpoint(self, dataset, checkpoint):
+        """A checkpoint of the last run copied into ComfyUI's LoRA folder for a test, without becoming the set's LoRA;
+        returns its listed name."""
+        output, version = self.last_output(dataset)
+        row = next((c for c in training.checkpoints(output) if c['name'] == checkpoint), None) if output else None
+        if row is None:
+            raise ValueError('unknown_checkpoint')
+        file_name = '%s%s%s.safetensors' % (training.run_name(dataset), '_v%d' % version if version > 1 else '',
+                                            '' if row['step'] is None else '_step%d' % row['step'])
+        target = Path(self.loras_root()) / 'lora-studio' / file_name
+        if not target.is_file() or target.stat().st_size != row['bytes']:
+            training.install_lora(row['path'], self.loras_root(), file_name)
+        name = self.lora_listed_name(file_name)
+        self.save_trigger(dataset, name)
+        return name
+
+    def reference_pictures(self, dataset):
+        """The pictures a test video's face is scored against: the linked cast card's own, else the set's close-ups and
+        front views, else its first pictures."""
+        cast_id = (dataset.get('lora') or {}).get('cast_id')
+        if isinstance(cast_id, str) and cast_id.isalnum():
+            try:
+                from ..report_card import cast_cards
+                cards = cast_cards(self.folders.get_output_directory(), self.folders.get_input_directory(),
+                                   Path(self.folders.get_output_directory()) / '.none', wanted=[cast_id])
+                if cards and cards[0]['pictures']:
+                    return cards[0]['pictures']
+            except Exception as error:  # noqa: BLE001 - the set's own pictures still give a score
+                log.info('[Eclipse] LoRA Studio could not read the cast card pictures: %s', error)
+        rows = [i for i in dataset.get('items') or () if not i.get('excluded') and i.get('source') != 'reg']
+        faces = [i for i in rows if 'face' in (i.get('notes') or ()) or str(i.get('slot') or '').startswith(('face', 'front'))]
+        return [str(self.store.item_path(dataset['id'], item)) for item in (faces or rows)[:6]]
+
+    def test_score(self, body):
+        """How much the person in a test video looks like the set's person: {score, worst, seconds} or {unscored}."""
+        dataset = self.store.get(body.get('dataset'))
+        video = body.get('video')
+        if dataset['kind'] != 'character' or not isinstance(video, dict) or not isinstance(video.get('filename'), str):
+            return dict(unscored='not_a_character')
+        root = Path(self.folders.get_output_directory()).resolve()
+        path = (root / str(video.get('subfolder') or '') / video['filename']).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            raise ValueError('invalid_request')
+        pictures = self.reference_pictures(dataset)
+        if not pictures:
+            return dict(unscored='no_pictures')
+        from ..report_card import Unavailable, run_faces
+        try:
+            result = run_faces(path, [dict(name='subject', pictures=pictures)])
+        except (Unavailable, OSError, ValueError, subprocess.TimeoutExpired) as error:
+            return dict(unscored=str(error)[:200])
+        return training.likeness(result.get('samples')) or dict(unscored='no_face')
+
     def test_graph(self, body):
-        """A ComfyUI prompt (API format) for one short test video with the dataset's LoRA at one strength."""
+        """A ComfyUI prompt (API format) for one short test video with the dataset's LoRA at one strength. With
+        `checkpoint` (a name from the checkpoint list) that checkpoint is tested instead, and stays unchosen."""
         dataset = self.store.get(body.get('dataset'))
         lora = dataset.get('lora') or {}
+        if body.get('checkpoint'):
+            lora = dict(lora, name=self.staged_checkpoint(dataset, body['checkpoint']))
         if not lora.get('name'):
             raise ValueError('no_lora')
         strength = body.get('strength', 1.0)
@@ -663,6 +720,8 @@ def register():
         'settings': lambda body: dict(settings=context.store.save_settings(body), trainer=context.trainer()),
         'test-graph': context.test_graph,
         'test-record': context.test_record,
+        'test-score': context.test_score,
+        'recommend': lambda body: dict(checkpoint=training.recommend(body.get('rows') if isinstance(body.get('rows'), list) else [])),
     }
 
     @server.routes.post('/freevideo/lora-studio/api/{action}')

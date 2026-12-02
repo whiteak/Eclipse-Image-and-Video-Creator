@@ -173,8 +173,26 @@ def plan(request, *, fields=True, single_seconds=drama.BLOCK_SECONDS):
                 preview=dict(shots=preview, total=total, **notice))
 
 
+QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d|\u300c[^\u300d\n]*\u300d')
+
+
+def unspoken(note):
+    """A correction note made safe for a prompt: a video model speaks any quoted words it is given, so a reshoot note
+    that quoted the missed line had the next take say "Line not heard clearly" and repeat the line's opening (2 Dec
+    2026). The checks' own sentences become plain instructions; every other quotation is taken out."""
+    text = re.sub(r'Line not heard clearly: "[^"\n]*"?\.?', 'the spoken line was unclear; each line is said once, clearly, exactly as scripted, and nothing else is said.', note)
+    text = re.sub(r'Someone talks in a shot with no lines: "[^"\n]*"?\.?', 'someone spoke; nobody speaks in this shot.', text)
+    text = re.sub(r'Words said besides the lines: "[^"\n]*"?\.?', 'extra words were spoken; only the scripted lines are said.', text)
+    text = re.sub(r'line not heard: [^;\uff1b\n]*', 'a scripted line was not said; each line is said once, clearly, exactly as scripted', text)
+    # A score means nothing to a video model; what it should do does.
+    text = re.sub(r"(\w[\w .-]{0,40})'s face \d\.\d+, under \d\.\d+", r"\1's face did not look like \1; \1's face matches the reference exactly", text)
+    text = QUOTED.sub('', text)
+    return re.sub(r'\s{2,}', ' ', re.sub(r'["\u201c\u201d\u300c\u300d]', '', text)).strip()
+
+
 def corrected_prompt(play, shot, note=None):
     """Compile a per-generation correction without changing the screenplay."""
+    note = unspoken(note) if note else note
     if not note:
         return _compiled(play, shot)
     correction = 'Correction for this take: ' + note

@@ -453,9 +453,9 @@ def judge(shot_view, sheets, *, ask):
             problems = (least.get('qa') or {}).get('problems') or ()
             return Decision('choose', shot['id'], (_say('重拍后各版仍有问题，选了问题最少的一版：', 'Still problems after the reshoot; kept the take with the fewest: ') + _say('；', '; ').join(problems))[:120],
                             take=least['take'])
-        faults = '；'.join(sorted({p for t in finished for p in t['qa']['problems']}))
+        faults = _say('；', '; ').join(sorted({p for t in finished for p in t['qa']['problems']}))
         return Decision('reshoot', shot['id'], _say('各版都没有通过质检。', 'No take passed the checks.'),
-                        note=('上一次的问题：' + faults)[:300], takes=_take_count(shot))
+                        note=(_say('上一次的问题：', 'Problems last time: ') + faults)[:300], takes=_take_count(shot))
     try:
         rows = sheets['takes']
         images = {row['take']: row['image'] for row in rows}
