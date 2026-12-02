@@ -449,7 +449,8 @@ def one_face(path):
     return _faces[key]
 
 
-STANDING_FACE = .115   # a face under this share of the cut figure's height: a whole standing figure (seated: about .14+)
+# Measured on the PC (3 Dec 2026): seated poses 11.8-12.1%, standing poses 10.2-10.5%; the line sits midway.
+STANDING_FACE = .111   # a face under this share of the cut figure's height: a whole standing figure
 
 
 def stands(path):
