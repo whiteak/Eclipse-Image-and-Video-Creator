@@ -306,6 +306,10 @@ def _schedule(state, shot, count, by, note=None, *, automatic=False):
             job['media'] = {'first': deepcopy(source['first'])}
         elif source.get('references'):
             job['media'] = {'references': deepcopy(source['references'])}
+        # The shot's end picture goes with it: films dropped it here, so a storyboard's end picture was drawn, approved
+        # and never used (every take of a shot with both pictures had only its first, 2 Dec 2026).
+        if source.get('last') is not None and not shot['continues']:
+            job.setdefault('media', {})['last'] = deepcopy(source['last'])
         jobs.append(dict(take=None, job=None, generation=None, seed=None, state='queued', automatic=automatic,
                          stale=False, continues_take=None, note=note, by=by, library_id=None, seconds=None,
                          cancel_requested=False, error=None, spec=job))
