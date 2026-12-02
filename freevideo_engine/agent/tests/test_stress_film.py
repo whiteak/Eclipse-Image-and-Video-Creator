@@ -37,3 +37,29 @@ class Rounding(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PictureWinsOverScriptLook(unittest.TestCase):
+    def test_a_carded_person_in_the_first_picture_keeps_the_pictures_clothes(self):
+        from freevideo_engine.agent import drama
+        play = dict(characters=dict(james=dict(name='James', look='a man in a white shirt, open collar', card='c1'),
+                                    waiter=dict(name='the waiter', look='an older man in a black waistcoat')),
+                    shots=[])
+        shot = dict(id='a', action='James and the waiter talk.', first=dict(file='freevideo/storyboard/a.png'))
+        text = drama.prompt(play, shot)
+        self.assertNotIn('white shirt', text)
+        self.assertIn('black waistcoat', text)
+        self.assertIn('white shirt', drama.prompt(play, dict(id='b', action='James and the waiter talk.')))
+
+
+class BigFeeling(unittest.TestCase):
+    def test_a_laughing_shot_is_judged_on_its_calmest_third(self):
+        from freevideo_engine import report_card
+        card = dict(name='Scarlett', bar=.72)
+        track = [dict(score=v) for v in (.36, .40, .42, .45, .50, .74, .76, .78)]
+        self.assertFalse(report_card.face_summary(card, track)['passed'])
+        calm = report_card.face_summary(card, track, feeling=True)
+        self.assertTrue(calm['passed'])
+        self.assertIn('calmest third', calm['text'])
+        other = [dict(score=v) for v in (.2, .25, .3, .3, .35, .4)]
+        self.assertFalse(report_card.face_summary(card, other, feeling=True)['passed'])

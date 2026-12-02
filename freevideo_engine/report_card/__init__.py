@@ -407,7 +407,17 @@ def motion_flags(tracks, width, cuts=()):
     return flags
 
 
-def face_summary(card, track, min_px=MIN_FACE_PX):
+def big_feeling(folder):
+    """Whether the take's own words (its lines left out) ask for a big expression: a laugh, tears, a shout."""
+    from ..agent.drama import BIG_FEELING
+    try:
+        prompt = (Path(folder) / 'prompt.txt').read_text(encoding='utf-8')
+    except OSError:
+        return False
+    return bool(BIG_FEELING.search(re.sub(r'<d>.*?</d>', ' ', prompt, flags=re.S)))
+
+
+def face_summary(card, track, min_px=MIN_FACE_PX, feeling=False):
     if not track:
         return dict(name=card['name'], scored=0, passed=None,
                     text='%s: no face big enough to score (%d px or more).' % (card['name'], min_px))
@@ -415,10 +425,21 @@ def face_summary(card, track, min_px=MIN_FACE_PX):
     median = values[len(values) // 2]
     share = sum(v >= card['bar'] for v in values) / len(values)
     passed = round(median, 2) >= card['bar']   # as shown: "0.72, under 0.72" was a 0.716 (2 Dec 2026)
+    # A shot that asks for a laugh, tears or a shout is judged on its calmest third: a face laughing with the head
+    # thrown back never scores like a calm one, and the best two-person take of a film failed at 0.42 though both
+    # people were plainly themselves (2 Dec 2026). Somebody else's face stays low in every second, and still fails.
+    calm = None
+    if feeling and not passed and len(values) >= 3:
+        best = values[-max(1, len(values) // 3):]
+        calm = best[len(best) // 2]
+        passed = round(calm, 2) >= card['bar']
     # Seconds in which the only face on screen read as somebody else: the person no longer looks like the card.
     lost = sum(1 for p in track if p.get('stranger'))
     text = ('%s: median %.2f, worst %.2f, %d%% of seconds at %.2f or more (%s).'
             % (card['name'], median, values[0], round(100 * share), card['bar'], 'pass' if passed else 'below the bar'))
+    if calm is not None:
+        text += (' The shot asks for a big expression, so it is judged on its calmest third of seconds: %.2f (%s).'
+                 % (calm, 'pass' if passed else 'below the bar'))
     if lost:
         text += ' For %d of %d seconds the face on screen did not look like %s at all.' % (lost, len(values), card['name'])
     return dict(name=card['name'], scored=len(values), median=round(median, 3), worst=round(values[0], 3),
@@ -458,7 +479,9 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
             # Laughs, sighs and hums are not talking: scripted laughter was flagged and cut out of the sound (2 Dec 2026).
             spoken = [w for w in spoken if not VOICE_SOUND.fullmatch(w['text'].strip(' .,!?;:"\'-').lower())]
             heard = [w['text'].strip() for w in spoken]
-            if len(heard) >= UNSCRIPTED_WORDS:
+            # Laughter, sobs and shouts are heard as a few stray words: a scripted laugh was cut out of a take as
+            # "made-up talking" (2 Dec 2026). A shot that asks for a big feeling needs a real sentence to count.
+            if len(heard) >= UNSCRIPTED_WORDS * (2 if big_feeling(folder) else 1):
                 flags.append(dict(check='speech', t=0, text='Someone talks in a shot with no lines: "%s".' % ' '.join(heard)[:120],
                                   spans=[[w['start'], w['end']] for w in spoken if 'start' in w and 'end' in w]))
         except Exception as error:   # no checker, no sound, a decode error: the other checks go on
@@ -493,7 +516,8 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
         tracks, small = assign(result['samples'], known, min_px, strangers=only_cast(folder, known, result['samples'], min_px))
         tracks = {c['name']: tracks.get(c['name'], []) for c in cards}
         flags += extra_people(folder, known, result['samples'], result.get('height'))
-        faces = [face_summary(card, tracks[card['name']], min_px) for card in cards]
+        feeling = big_feeling(folder)
+        faces = [face_summary(card, tracks[card['name']], min_px, feeling) for card in cards]
         flags += motion_flags(tracks, result.get('width') or 0, [f['t'] for f in flags if f['check'] in ('cut', 'pop')])
         for card in cards:
             if not card['pictures'] or card['name'] not in result.get('refs', {}):
