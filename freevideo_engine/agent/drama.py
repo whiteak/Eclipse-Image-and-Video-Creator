@@ -339,7 +339,9 @@ def _in_picture(text, word):
         return False
     for found in re.finditer(r'(?<!\w)' + re.escape(word) + r'(?!\w)', text, re.I):
         after = text[found.end():found.end() + 60]
-        if not re.match(r"\s*[,(]?\s*(who|standing|sitting|waiting)?\s*(is|are|stands|sits|waits|remains|stays)?\s*"
+        # Up to three small words may come between ("James said, off camera" cast James into a one-person shot and
+        # sent it to the two-person model, 3 Dec 2026); only words of speaking count, so "James looks off camera" keeps James in the picture.
+        if not re.match(r"(?:\s+(?:just|has|had|said|says|spoke|speaks|called|calls|asked|asks|answered|answers|replied|replies|whispered|whispers|did|does|told|tells|her|him|them)){0,3}\s*[,(]?\s*(who|standing|sitting|waiting)?\s*(is|are|stands|sits|waits|remains|stays)?\s*"
                         r"(just|still|somewhere)?\s*" + '(?:' + OFF_SCREEN.pattern + ')', after, re.I):
             return True
     return False

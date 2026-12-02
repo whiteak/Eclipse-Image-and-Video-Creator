@@ -105,3 +105,11 @@ class LaughWarning(unittest.TestCase):
         found = [w for w in film_warnings.warnings(play, cards) if 'big expression' in w]
         self.assertEqual(len(found), 1)
         self.assertIn('(laugh)', found[0])
+
+
+class OffCamera(unittest.TestCase):
+    def test_someone_who_only_spoke_off_camera_is_not_in_the_shot(self):
+        from freevideo_engine.agent.drama import _in_picture
+        self.assertFalse(_in_picture('Scarlett laughs at something James said, off camera.', 'James'))
+        self.assertTrue(_in_picture('Scarlett laughs at something James said, off camera.', 'Scarlett'))
+        self.assertTrue(_in_picture('James looks off camera.', 'James'))
