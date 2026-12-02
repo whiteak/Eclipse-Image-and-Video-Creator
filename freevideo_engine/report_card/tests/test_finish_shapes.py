@@ -65,3 +65,38 @@ class Shaped(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Layers(unittest.TestCase):
+    def test_layers_come_in_one_after_another(self):
+        import numpy as np
+        frame = np.zeros((40, 40, 3), np.uint8)
+        card = np.zeros((40, 40, 4), np.uint8)
+        first, second = card.copy(), card.copy()
+        first[..., 0], first[..., 3] = 255, 255
+        second[..., 1], second[..., 3] = 255, 255
+        layers = [(first, 0.), (second, 1.)]
+        early = finish.compose(frame, 10.15 + .8, 10., card, None, None, layers)
+        late = finish.compose(frame, 10.15 + 2., 10., card, None, None, layers)
+        self.assertEqual(tuple(early[0, 0]), (255, 0, 0))          # only the first layer is in
+        self.assertEqual(tuple(late[0, 0]), (0, 255, 0))           # the second has covered it
+        plain = finish.compose(frame, 12., 10., card, None, None)
+        self.assertEqual(int(plain.max()), 0)                      # no layers: as before
+
+    def test_a_shape_brings_its_own_layers(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder, preset = brand(root, {'wide.png': (1920, 1080)})
+            preset['layers'] = [dict(file='tall-1.png')]
+            preset['shapes'][0]['layers'] = [dict(file='wide-1.png', delay=.3)]
+            self.assertEqual(finish.card_for(preset, folder, 1920, 1080)[0]['layers'], [dict(file='wide-1.png', delay=.3)])
+            del preset['shapes'][0]['layers']
+            self.assertNotIn('layers', finish.card_for(preset, folder, 1920, 1080)[0])
+
+    def test_a_card_a_few_pixels_short_is_drawn_out_to_the_edges(self):
+        card = Image.new('RGBA', (100, 60))
+        card.paste(Image.new('RGBA', (100, 56), (10, 5, 9, 200)), (0, 2))
+        filled = finish._to_edges(card, 0, 2, 100, 56)
+        self.assertEqual(filled.getpixel((50, 0)), (10, 5, 9, 200))
+        self.assertEqual(filled.getpixel((50, 59)), (10, 5, 9, 200))
+        far = Image.new('RGBA', (100, 60))
+        self.assertIs(finish._to_edges(far, 30, 0, 40, 60), far)

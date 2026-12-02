@@ -13,7 +13,10 @@ A preset is a folder under <input>/eclipse-brands/<name>/ with brand.json and it
                                                      desaturated and nudged off orange (7 Sins pick, 29 Nov 2026)
    "compliance": "18+ only. Made with AI.",  optional line under the card
    "loudness": -14,
-   "shapes": [{"card": "card-wide.png", "logo": {..., "base": 1920}}, ...]}   optional: the end card drawn again for
+   "layers": [{"file": "tagline.png", "delay": 0.4}, ...],   optional: parts of the card as full-card pictures that
+                                                     fade and rise in one after another over "card"; a logo may
+                                                     carry "delay" too
+   "shapes": [{"card": "card-wide.png", "logo": {..., "base": 1920}, "layers": [...]}, ...]}   optional: the end card drawn again for
                                                      other picture shapes (wide, square). Each entry replaces "card"
                                                      and "logo" (no "logo": that shape has none); the finisher takes
                                                      the card whose shape is nearest the film's (card_for). A logo's
@@ -152,21 +155,37 @@ def neutral_skin(frame, white_balance, skin_saturation, skin_shift):
     return (x.clip(0, 1) * 255).astype(np.uint8)
 
 
-def compose(frame, t, start, card, logo, logo_mask):
-    """The end card over one finished frame at time t (seconds)."""
+def _risen(layer, show):
+    """(layer moved down by what is left of its rise, its fade 0-1, the rise in pixels) `show` seconds after it began."""
+    import numpy as np
+    rise = int(max(0., RISE - show * 70))
+    if not rise:
+        return layer, min(1., show / FADE), 0
+    moved = np.zeros_like(layer)
+    moved[:layer.shape[0] - rise] = layer[rise:]
+    return moved, min(1., show / FADE), rise
+
+
+def compose(frame, t, start, card, logo, logo_mask, layers=(), logo_delay=0.):
+    """The end card over one finished frame at time t (seconds). `layers` are (RGBA picture, delay in seconds) drawn
+    over the card one after another, each fading and rising in on its own; `logo_delay` holds the logo back likewise."""
     import numpy as np
     if t < start:
         return frame
     image = frame.astype(np.float32) * (1 - CARD_DIM * min(1., (t - start) / FADE))
     show = t - start - .15
     if show > 0:
-        alpha = min(1., show / FADE)
-        rise = int(max(0., RISE - show * 70))
-        layer = np.zeros_like(card)
-        layer[:card.shape[0] - rise] = card[rise:] if rise else card
+        layer, alpha, rise = _risen(card, show)
         a = layer[..., 3:4].astype(np.float32) / 255 * alpha
         image = image * (1 - a) + layer[..., :3].astype(np.float32) * a
-        if logo is not None:
+        for picture, delay in layers:
+            if show > delay:
+                layer, fade, _ = _risen(picture, show - delay)
+                a = layer[..., 3:4].astype(np.float32) / 255 * fade
+                image = image * (1 - a) + layer[..., :3].astype(np.float32) * a
+        if logo is not None and show > logo_delay:
+            show -= logo_delay
+            alpha, rise = min(1., show / FADE), int(max(0., RISE - show * 70))
             frames, seconds, x, y = logo
             art = frames[int(show / seconds) % len(frames)].astype(np.float32)
             glow = np.zeros_like(image)
@@ -266,6 +285,7 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
     ox, oy = (width - cw) // 2, (height - ch) // 2
     card = Image.new('RGBA', (width, height))
     card.paste(design.resize((cw, ch), Image.LANCZOS), (ox, oy))
+    card = _to_edges(card, ox, oy, cw, ch)
     if preset.get('compliance'):
         draw = ImageDraw.Draw(card)
         try:
@@ -276,6 +296,13 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
         box = draw.textbbox((0, 0), text, font=font)
         draw.text(((width - box[2]) // 2, height - box[3] - height // 40), text, font=font, fill=(255, 255, 255, 220))
     card = np.asarray(card)
+    # Layers: parts of the card as full-card pictures that come in one after another ({"file", "delay" seconds}).
+    layers = []
+    for row in preset.get('layers') or ():
+        if isinstance(row, dict) and isinstance(row.get('file'), str):
+            placed = Image.new('RGBA', (width, height))
+            placed.paste(Image.open(folder / row['file']).convert('RGBA').resize((cw, ch), Image.LANCZOS), (ox, oy))
+            layers.append((np.asarray(placed), max(0., float(row.get('delay') or 0))))
     logo = mask = None
     if preset.get('logo'):
         spec = preset['logo']
@@ -312,7 +339,8 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
                 frame = neutral_skin(frame, float(neutral.get('white_balance', 0)), float(neutral.get('skin_saturation', 1)),
                                      float(neutral.get('skin_shift', 0)))
             finished = compose(look(frame, saturation, float(preset.get('sharpen', 0)),
-                                    float(preset.get('grain', 0)), rng), t, start, card, logo, mask)
+                                    float(preset.get('grain', 0)), rng), t, start, card, logo, mask, layers,
+                                   float((preset.get('logo') or {}).get('delay') or 0))
             for packet in vs.encode(av.VideoFrame.from_ndarray(finished, format='rgb24')):
                 container.mux(packet)
         for packet in vs.encode():
@@ -356,8 +384,10 @@ def card_for(preset, folder, width, height):
             best, miss = row, away
     if best is None or best is rows[0]:
         return preset, miss
-    chosen = {key: value for key, value in preset.items() if key != 'logo'}
+    chosen = {key: value for key, value in preset.items() if key not in ('logo', 'layers')}
     chosen['card'] = best['card']
+    if best.get('layers'):
+        chosen['layers'] = best['layers']
     if best.get('logo'):
         chosen['logo'] = best['logo']
     return chosen, miss
@@ -376,6 +406,26 @@ def card_fits(input_root, name, aspect):
     except Exception:  # noqa: BLE001 - unknown is not a warning
         return True
     return miss is None or miss < CARD_MISS
+
+
+EDGE_FILL = .06   # of the frame: a card this close to the picture's shape has its edges drawn out to fill the frame
+
+
+def _to_edges(card, ox, oy, cw, ch):
+    """A card that almost fills the frame (a 16:9 card on a 1344x768 picture leaves a few pixels) has its outer rows
+    and columns repeated to the frame's edges, so its backdrop does not stop in a visible line. A card far from the
+    picture's shape is left as placed."""
+    import numpy as np
+    from PIL import Image
+    width, height = card.size
+    if (ox == 0 and oy == 0 and cw == width and ch == height) or ox > EDGE_FILL * width or oy > EDGE_FILL * height:
+        return card
+    pixels = np.array(card)
+    pixels[:oy] = pixels[oy:oy + 1]
+    pixels[oy + ch:] = pixels[oy + ch - 1:oy + ch]
+    pixels[:, :ox] = pixels[:, ox:ox + 1]
+    pixels[:, ox + cw:] = pixels[:, ox + cw - 1:ox + cw]
+    return Image.fromarray(pixels, 'RGBA')
 
 
 def brands(input_root):
