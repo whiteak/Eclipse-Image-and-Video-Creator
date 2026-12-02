@@ -43,7 +43,7 @@ def wardrobe_of(card, links):
     return ' '.join(str(words).split())[:700]
 
 
-def questions(images, cards, links):
+def questions(images, cards, links, action=None):
     """The ask request: images are ComfyUI input names, cards the take's character cards (with 'description')."""
     shown = [dict(file=name, label='frame %d' % (i + 1)) for i, name in enumerate(images)]
     n = len(images)
@@ -67,6 +67,13 @@ def questions(images, cards, links):
                                   'whether a coat is open or closed, seams, folds, creases or lighting. Return JSON: '
                                   '{"differences": [{"frame": number, "what": short text}]}, an empty list when it matches.'
                                   % (card['name'], wear, card['name']), images=shown))
+    if action:
+        # Asked last, so the answers before it keep their places (read_answers pairs them by position).
+        rows.append(dict(text='The script for this shot says: "%s". Look at frame 1 only. For each person the script '
+                              'describes, is their posture what the script says: standing, sitting, lying, kneeling or '
+                              'walking? Report only a clear mismatch (for example seated when the script says standing). '
+                              'Return JSON: {"posture": [{"frame": 1, "what": short text}]}, an empty list when it matches '
+                              'or the script does not say.' % ' '.join(str(action).split())[:600], images=shown[:1]))
     return dict(mode='ask', format='json', max_tokens=500, system=SYSTEM, questions=rows)
 
 
@@ -74,7 +81,7 @@ def read_answers(request, answers, frames, fps, cards):
     """Flags and notes from the reader's answers; a reply that is not the asked JSON becomes a note."""
     from ..prompt_vlm.rules import parse_json
     flags, notes, at = [], [], lambda k: '%.1f s' % (frames[k - 1] / fps) if 1 <= k <= len(frames) else 'frame %s' % k
-    named = [None, None, None] + [c['name'] for c in cards[:5] if c.get('_asked')]
+    named = [None, None, None] + [c['name'] for c in cards[:5] if c.get('_asked')] + [None]
     for question, answer, name in zip(request['questions'], answers, named):
         try:
             value = parse_json(answer.get('text', ''))[1]
@@ -95,7 +102,7 @@ def read_answers(request, answers, frames, fps, cards):
             elif counts:
                 notes.append('People seen in the four frames: %s.' % '/'.join(map(str, counts)))
             continue
-        for key, label in (('problems', 'Hands'), ('changes', 'Set'), ('differences', 'Wardrobe')):
+        for key, label in (('problems', 'Hands'), ('changes', 'Set'), ('differences', 'Wardrobe'), ('posture', 'Pose')):
             rows = value.get(key)
             if isinstance(rows, list):
                 for row in rows[:4]:
@@ -140,7 +147,12 @@ def look(service, output_root, input_root, identity, report):
         except (OSError, ValueError, KeyError, TypeError):
             card['description'] = ''
     links = read_links(input_root)
-    request = questions([p.relative_to(root).as_posix() for _, p in frames], cards, links)
+    try:   # the shot's own words, between "[Shot 1]" and the sound lines of its prompt
+        action = (folder / 'prompt.txt').read_text(encoding='utf-8').split('overall_soundscape:')[0]
+        action = action.split('[Shot 1]', 1)[-1].strip()
+    except OSError:
+        action = None
+    request = questions([p.relative_to(root).as_posix() for _, p in frames], cards, links, action)
     for card in cards[:5]:
         card['_asked'] = bool(wardrobe_of(card, links))
     answers = ask(service, request)

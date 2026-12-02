@@ -273,6 +273,44 @@ def only_cast(folder, names, samples, min_px=MIN_FACE_PX):
     return all(re.fullmatch(r'<Subject \d+>', person) or person.lower() in known for person in people)
 
 
+EXTRA_FACE_PX = 28     # at 1472 high: a face this tall counts as a person in the frame (smaller ones are specks)
+TWICE = .4             # two faces in one frame that both match one card this well are that person twice
+
+
+def extra_people(folder, names, samples, height=1472):
+    """A flag when a shot that says who its only people are shows more faces than that: the video model sometimes puts
+    a second copy of a cast member, or a stranger, in the background, and each cast face still scores well (a film
+    passed every check with a second James standing behind his own close-up, 2 Dec 2026). Counted on faces the checker
+    found, in at least two sampled seconds or a third of them, so one false face in one frame is not a person."""
+    try:
+        listed = ONLY_PEOPLE.search((Path(folder) / 'prompt.txt').read_text(encoding='utf-8'))
+    except OSError:
+        return []
+    if not listed or not samples:
+        return []
+    people = len([x for x in re.split(r',| and ', listed.group(1)) if x.strip()])
+    least = max(16, round(EXTRA_FACE_PX * (height or 1472) / 1472))
+    over, twice = [], {}
+    for sample in samples:
+        faces = [f for f in sample['faces'] if f['box'][3] - f['box'][1] >= least]
+        if len(faces) > people:
+            over.append(sample['t'])
+            seen = {}
+            for face in faces:
+                if face.get('name') in names and (face.get('score') or 0) >= TWICE:
+                    seen[face['name']] = seen.get(face['name'], 0) + 1
+            for name, count in seen.items():
+                if count > 1:
+                    twice[name] = twice.get(name, 0) + 1
+    if len(over) < 2 and len(over) * 3 < len(samples):
+        return []
+    who = max(twice, key=twice.get) if twice else None
+    text = ('%s is in the picture twice at %.0f s' % (who, over[0]) if who else
+            'More people than the shot has: %d faces at %.0f s' % (people + 1, over[0]))
+    return [dict(check='people', t=over[0], seconds=over[:20],
+                 text=text + ', though the shot says who its only %s.' % ('person is' if people == 1 else 'people are'))]
+
+
 def reversal(values, threshold):
     """Index where a series that moved at least `threshold` one way turns and comes back at least half of that."""
     if len(values) < 3:
@@ -387,6 +425,7 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
         known = [c['name'] for c in cards if c['name'] in result.get('refs', {})]
         tracks, small = assign(result['samples'], known, min_px, strangers=only_cast(folder, known, result['samples'], min_px))
         tracks = {c['name']: tracks.get(c['name'], []) for c in cards}
+        flags += extra_people(folder, known, result['samples'], result.get('height'))
         faces = [face_summary(card, tracks[card['name']], min_px) for card in cards]
         flags += motion_flags(tracks, result.get('width') or 0, [f['t'] for f in flags if f['check'] in ('cut', 'pop')])
         for card in cards:
@@ -678,7 +717,7 @@ def register():
 
 # Flags that make a take unusable for the director's judge; the rest are worth a look (a pop is trimmed, a lip-sync
 # offset is shifted).
-PROBLEMS = ('back_to_start', 'walk_back', 'line', 'speech', 'people', 'changes', 'differences', 'problems')
+PROBLEMS = ('back_to_start', 'walk_back', 'line', 'speech', 'people', 'changes', 'differences', 'problems', 'posture')
 
 
 def take_qa_part(report):

@@ -13,7 +13,7 @@ from pathlib import Path
 
 SPEECH_PYTHON_FALLBACK = Path(r'C:\Users\JASON\my-agent\backtalk\.venv\Scripts\python.exe')
 TIMEOUT = 600
-MAX_LAG = 4          # frames each way
+MAX_LAG = 8          # frames each way
 OFF_FRAMES = 2       # an offset of this many frames (83 ms at 24 fps) or more is flagged
 DIGIT = re.compile(r'\d')
 
@@ -104,7 +104,12 @@ def lip_lag(mouth, voice):
     scores = {lag: float(np.corrcoef(m[:n - lag], e[lag:])[0, 1]) if lag >= 0 else float(np.corrcoef(m[-lag:], e[:n + lag])[0, 1])
               for lag in range(-MAX_LAG, MAX_LAG + 1)}
     best = max(scores, key=scores.get)
-    return (best, round(scores[best], 3)) if scores[best] > .15 else None
+    # A best match at the end of the range is not a match: the true offset lies outside it, or there is no peak at all
+    # and the curve only slopes. The range used to be 4 frames, and chosen takes in two films were both "167 ms late",
+    # exactly 4 frames (2 Dec 2026).
+    if abs(best) == MAX_LAG or scores[best] <= .15:
+        return None
+    return best, round(scores[best], 3)
 
 
 def sync_flags(lag, fps):
