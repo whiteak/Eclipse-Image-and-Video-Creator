@@ -415,7 +415,8 @@ LOUD = ((re.compile(r'\b(bursts?|burst) (out |into )?(laughing|laughter)\b', re.
 # mouth and teeth normal, but "a similar woman rather than Scarlett" (0.59 against 0.83 in the picture, 3 Dec 2026).
 # The laugh is written as what the face does: lips together, eyes open.
 QUIET_LAUGH = 'smiles with lips together and eyes open, a quiet laugh only in the breath and shoulders'
-LAUGH = ((re.compile(r'\blaughs?( softly| quietly| gently| a little| lightly)?\b', re.I), QUIET_LAUGH),
+LAUGH = ((re.compile(r'\blaughs?( softly| quietly)?( along)? with (her|him|them)\b', re.I), r'smiles with \3, lips together and eyes open'),
+         (re.compile(r'\blaughs?( softly| quietly| gently| a little| lightly)?\b', re.I), QUIET_LAUGH),
          (re.compile(r'\blaughing( softly| quietly| gently)?\b', re.I), 'smiling with lips together and eyes open'),
          (re.compile(r'\b(grins?|beams?)( widely| broadly| from ear to ear)?\b', re.I), 'smiles with lips together'),
          (re.compile(r'\b(grinning|beaming)\b', re.I), 'smiling with lips together'))

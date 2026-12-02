@@ -50,6 +50,17 @@ def warnings(play, cards, *, faces=True, speech=True):
                      'where the story allows, cut between them instead.'
                      % ('One shot' if len(together) == 1 else '%d shots' % len(together),
                         'puts' if len(together) == 1 else 'put', _list(together)))
+    # A laugh, tears or a shout with two cast members in the frame: on the PC a couple's laugh never passed the face
+    # check however it was worded (0.42 loud, 0.59 soft, 0.62-0.64 as a smile, against 0.72), while one person alone
+    # on their own LoRA held 0.73-0.83 (3 Dec 2026).
+    feeling = [shot['id'] for shot in shots if shot['id'] in together and drama.BIG_FEELING.search(
+        ' '.join(str(row.get('action') or '') for row in [shot] + list(shot.get('cuts') or [])))]
+    if feeling:
+        found.append('%s %s for a laugh or another big expression with two or more cast members in the frame (%s). '
+                     'Their faces will not hold there: it is filmed as a small smile, and still looks less like them. '
+                     'Give the laugh to a close-up of one person instead.'
+                     % ('One shot' if len(feeling) == 1 else '%d shots' % len(feeling),
+                        'asks' if len(feeling) == 1 else 'ask', _list(feeling)))
     if not faces and carded:
         found.append('The face check is not working on this computer, so takes are not scored for likeness and the film '
                      'keeps takes without it. Settings, Page check says what is missing.')

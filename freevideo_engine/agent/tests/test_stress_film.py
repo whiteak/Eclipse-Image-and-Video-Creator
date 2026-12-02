@@ -92,3 +92,16 @@ class LoudLaughsMadeSmall(unittest.TestCase):
         self.assertNotIn('out loud', text)
         self.assertNotIn('head tipping back', text)
         self.assertEqual(drama.small('Scarlett sits back in her chair.'), 'Scarlett sits back in her chair.')
+
+
+class LaughWarning(unittest.TestCase):
+    def test_a_laugh_with_two_cast_members_is_warned_about_at_check(self):
+        from freevideo_engine.agent import film_warnings
+        play = dict(characters=dict(scarlett=dict(name='Scarlett', card='c1'), james=dict(name='James', card='c2')),
+                    shots=[dict(id='laugh', action='Scarlett laughs and James laughs with her.'),
+                           dict(id='talk', action='Scarlett and James sit at the table.'),
+                           dict(id='solo', action='Scarlett laughs.')])
+        cards = dict(c1=dict(images=[dict(label='face')], voice=None), c2=dict(images=[dict(label='face')], voice=None))
+        found = [w for w in film_warnings.warnings(play, cards) if 'big expression' in w]
+        self.assertEqual(len(found), 1)
+        self.assertIn('(laugh)', found[0])
