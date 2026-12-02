@@ -52,11 +52,12 @@ Rules:
 - Keep hands off handles, knobs, buttons and other small parts (the model grabs the wrong one): start with doors
   already open, or frame the shot so the hand on the handle is out of view.
 - Keep people alive: besides the one action, give each person a new small natural movement every two or three seconds
-  (a weight shift, a glance away and back, a blink, a hand to the hair, a breath and a nod). Never write frozen or posed stillness.
+  (a weight shift, a blink, a hand to the hair, a breath and a nod, a glance away once any line is finished). Never write frozen or posed stillness.
 - Keep expressions natural and understated, and let them change: a neutral, relaxed face first, then a brief soft
   smile with closed lips, then calm again. Never big grins, wide-open laughing mouths, held smiles or exaggerated reactions.
-- Eyes: a person speaking to someone in the story looks at that person, or just past the camera. Only someone who
-  addresses the viewer looks into the lens, and even then glances away now and then.
+- Eyes: a person speaking to someone in the story looks at that person, or just past the camera. Someone who speaks
+  a line to the viewer keeps their head still and their eyes on the lens for the whole line: any glance away or turn of
+  the head comes after the line, never before or during it.
 - Make the film flow: shots in one place use the same "set" words, the same light and the same "sound" bed, and each
   shot picks up where the last one ended (her line, then his reaction to it). Vary the framing from shot to shot
   (wide, then medium, then close) instead of repeating one framing.
