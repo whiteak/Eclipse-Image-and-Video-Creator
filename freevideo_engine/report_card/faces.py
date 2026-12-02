@@ -56,9 +56,17 @@ def main():
     frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
     step = max(1, round(float(job.get('step') or 1.) * fps))
     samples, width, height = [], 0, 0
+    still = None
+    if str(job['video']).lower().endswith(('.png', '.jpg', '.jpeg', '.webp')):
+        # A picture (a storyboard frame) is one sample at 0 s.
+        still = cv2.imdecode(np.fromfile(job['video'], np.uint8), cv2.IMREAD_COLOR)
+        fps, frames = 24., 1 if still is not None else 0
     for index in range(0, frames, step):
-        capture.set(cv2.CAP_PROP_POS_FRAMES, index)
-        ok, image = capture.read()
+        if still is not None:
+            ok, image = True, still
+        else:
+            capture.set(cv2.CAP_PROP_POS_FRAMES, index)
+            ok, image = capture.read()
         if not ok:
             break
         height, width = image.shape[:2]

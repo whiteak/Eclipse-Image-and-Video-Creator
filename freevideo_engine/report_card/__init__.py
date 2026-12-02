@@ -311,6 +311,52 @@ def extra_people(folder, names, samples, height=1472):
                  text=text + ', though the shot says who its only %s.' % ('person is' if people == 1 else 'people are'))]
 
 
+def picture_findings(result, cards, people=None):
+    """What a face check of one still (a storyboard picture) says before any film is shot from it: each card's face
+    score against its pass mark, and warnings a person can act on (redo the picture). A film cannot look more like
+    someone than its first frame does, and a picture with an extra figure gives a take with one (2 Dec 2026)."""
+    samples = result.get('samples') or []
+    faces = samples[0]['faces'] if samples else []
+    height = result.get('height') or 1472
+    least = max(16, round(EXTRA_FACE_PX * height / 1472))
+    scored = max(32, round(MIN_FACE_PX * height / 1472))
+    shown = [f for f in faces if f['box'][3] - f['box'][1] >= least]
+    rows, warnings = [], []
+    for card in cards:
+        if not card.get('pictures'):
+            continue
+        mine = [f for f in shown if f.get('name') == card['name'] and (f.get('score') or 0) >= SAME_PERSON]
+        if len([f for f in mine if (f.get('score') or 0) >= TWICE]) > 1:
+            warnings.append('%s is in the picture twice.' % card['name'])
+        best = max(mine, key=lambda f: f.get('score') or 0, default=None)
+        if best is None:
+            rows.append(dict(name=card['name'], score=None, bar=card['bar']))
+            continue
+        size = best['box'][3] - best['box'][1]
+        rows.append(dict(name=card['name'], score=best['score'], bar=card['bar'], small=size < scored))
+        if size >= scored and best['score'] < card['bar']:
+            warnings.append('%s\'s face scores %.2f here, under the %.2f a film needs.' % (card['name'], best['score'], card['bar']))
+    if isinstance(people, int) and people > 0 and len(shown) > people:
+        if not any('twice' in w for w in warnings):
+            warnings.append('%d faces in the picture, but the shot has %d %s.' % (len(shown), people, 'person' if people == 1 else 'people'))
+    missing = [r['name'] for r in rows if r['score'] is None]
+    if missing and len(shown) >= len(rows):   # a face is there for them, and it is nobody's
+        warnings.append('No face in the picture looks like %s.' % ' or '.join(missing))
+    return dict(faces=rows, warnings=warnings)
+
+
+def check_picture(output_root, input_root, picture, ids, people=None):
+    """picture_findings for a kept picture and the cards (ids) in it; None when there is no face checker or no card."""
+    cards = [c for c in cast_cards(output_root, input_root, Path(picture).parent / '.none', wanted=ids) if c['pictures']]
+    if not cards:
+        return None
+    try:
+        result = run_faces(picture, cards)
+    except (Unavailable, OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    return picture_findings(result, cards, people)
+
+
 def reversal(values, threshold):
     """Index where a series that moved at least `threshold` one way turns and comes back at least half of that."""
     if len(values) < 3:

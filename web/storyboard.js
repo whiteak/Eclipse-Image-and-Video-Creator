@@ -75,7 +75,22 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
             words.title = t('What this picture shows. Change it, then press Redo.', '这张画面要表现的内容。修改后点重画。');
             redo.disabled = true; box.append(el('b', kind === 'start' ? t('Start', '开始') : t('End', '结尾')), img, words, say, redo);
             let seed = 1000 + i * 10 + (kind === 'end' ? 5 : 0);
+            // Each kept picture is face-checked before any film is shot from it: a film cannot look more like someone
+            // than its first frame, and an extra figure in the picture is an extra figure in the take.
+            let drawn = 0;
+            const inspect = async (frame, cards, count) => {
+                const mine = drawn;
+                try {
+                    const found = await (await api.fetchApi('/freevideo/storyboard/check', {method: 'POST', headers: library,
+                        body: JSON.stringify({frame, cards, people: count})})).json();
+                    if (mine !== drawn || !found.faces) return;
+                    const scores = found.faces.filter(f => typeof f.score === 'number' && !f.small).map(f => `${f.name} ${f.score.toFixed(2)}`).join(', ');
+                    if (found.warnings?.length) { say.style.color = '#e0a030'; say.textContent = found.warnings.join(' ') + ' ' + t('Redo it before filming.', '请在拍摄前重画。'); }
+                    else if (scores) say.textContent = t(`Faces: ${scores}.`, `人脸：${scores}。`);
+                } catch { /* the check is advice: without it the picture stands as before */ }
+            };
             const draw = async () => {
+                drawn += 1; say.style.color = '';
                 redo.disabled = true; say.textContent = t('Drawing…', '绘制中…');
                 try {
                     // The start picture shows who is there at the first moment (named in the action's first sentence);
@@ -158,6 +173,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         const name = kept.frame.split('/').pop();
                         img.src = api.apiURL('/view?' + new URLSearchParams({filename: name, subfolder: kept.frame.split('/').slice(0, -1).join('/'), type: 'input'}));
                         say.textContent = ''; redo.disabled = false; seed += 1; check();
+                        void inspect(kept.frame, cast.map(c => c[0]), present.length);
                         return;
                     }
                     let prompt, images;
@@ -172,6 +188,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     frames[i] = {...frames[i], [kind]: kept};
                     img.src = api.apiURL('/view?' + new URLSearchParams({filename: file.split('/').pop(), subfolder: file.split('/').slice(0, -1).join('/'), type: 'output'}));
                     say.textContent = '';
+                    if (carded.length) void inspect(kept.frame, carded.map(key => play.characters[key].card), present.length);
                 } catch (error) { say.textContent = error.message; }
                 redo.disabled = false; seed += 1; check();
             };

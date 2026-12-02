@@ -419,7 +419,17 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
     return keep(output_root, input_root, '%s/%s' % (FOLDER, out.name))
 
 
-def register():
+def check_kept(output_root, input_root, frame, cards, people=None):
+    """Face scores and warnings (report_card.check_picture) for a kept storyboard picture (input/freevideo/storyboard/...)."""
+    inputs = Path(input_root).resolve()
+    picture = (inputs / str(frame)).resolve()
+    if not picture.is_relative_to(inputs / KEPT) or not picture.is_file():
+        raise ValueError('Unknown picture: %s' % frame)
+    ids = [c for c in cards or [] if isinstance(c, str) and c.isalnum()]
+    from .report_card import check_picture
+    return check_picture(output_root, input_root, picture, ids, people if isinstance(people, int) else None)
+
+
     from aiohttp import web
     import asyncio
     import folder_paths
@@ -458,6 +468,18 @@ def register():
         except (ValueError, TypeError, KeyError, OSError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/storyboard/check')
+    async def check_route(request):
+        """{frame, cards: [card id], people}: face scores and warnings for a kept picture, before it is filmed."""
+        guarded(request)
+        try:
+            body = await request.json()
+            result = await asyncio.to_thread(check_kept, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
+                                             body.get('frame'), body.get('cards'), body.get('people'))
+        except (ValueError, TypeError, KeyError, OSError) as error:
+            return web.json_response(dict(error=str(error)), status=400)
+        return web.json_response(result or dict(unchecked=True), headers={'Cache-Control': 'no-store'})
 
     @server.routes.post('/freevideo/storyboard/keep')
     async def keep_route(request):
