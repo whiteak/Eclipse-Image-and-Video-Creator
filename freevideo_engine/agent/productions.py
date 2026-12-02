@@ -788,6 +788,8 @@ class Productions:
             # The copy finished with the brand's end card (None without one), and the film's report: where the page
             # is, and in one line which shots are worth another look or what was not checked.
             output['finished'] = ((record.get('branded') or {}).get(output['job']) or {}).get('video')
+            # True while the end card is being added (a minute or more for a long film): finished is null until then.
+            output['finishing'] = (record['state'].get('id'), output['job']) in self._branding
             report = (record.get('reports') or {}).get(output['job']) or {}
             output['report'] = dict(path=report.get('path'), state=report.get('state'), summary=report.get('summary'))
         value['stalled'] = errors.with_reason(deepcopy(record.get('stalled')))

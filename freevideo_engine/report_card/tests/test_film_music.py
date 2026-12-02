@@ -19,8 +19,8 @@ class Service:
     class StemsError(Exception):
         code = reason = 'stems_failed'
 
-    def __init__(self, music, fail=False):
-        self.music, self.fail, self.calls = music, fail, 0
+    def __init__(self, music, fail=False, bare=False):
+        self.music, self.fail, self.bare, self.calls = music, fail, bare, 0
 
     def separate(self, source, out, *, server=None, cancelled=None, phase=None):
         self.calls += 1
@@ -28,7 +28,7 @@ class Service:
             raise self.StemsError()
         t = np.arange(2 * SAMPLE_RATE) / SAMPLE_RATE
         tone = (.2 * np.sin(2 * np.pi * 440 * t) + .1 * np.sin(2 * np.pi * 660 * t)) if self.music else np.zeros_like(t)
-        noise = np.random.default_rng(1).normal(0, .02, t.size)
+        noise = np.zeros_like(t) if self.bare else np.random.default_rng(1).normal(0, .02, t.size)
         write_wav(Path(out) / 'music.wav', np.stack([tone, tone]))
         write_wav(Path(out) / 'dialogue.wav', np.zeros((2, t.size)))
         write_wav(Path(out) / 'ambience.wav', np.stack([noise, noise]))
@@ -54,6 +54,16 @@ class Take(unittest.TestCase):
             # A second join reads the finding and does not separate again.
             again, finding = sound.clip_without_music(Jobs(), {}, take, service=service, supported=True)
             self.assertEqual((again, service.calls, finding.get('again')), (used, 1, True))
+
+    def test_a_take_that_was_all_music_gets_room_tone_instead_of_silence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            take = Path(folder) / 'video.mp4'
+            clip(take, .3)
+            used, finding = sound.clip_without_music(Jobs(), {}, take, service=Service(music=True, bare=True), supported=True)
+            self.assertEqual(finding.get('room_tone'), 'made')
+            level = rms_db(sound_of(used)[:, 24000:72000])
+            self.assertGreater(level, -50)
+            self.assertLess(level, -38)
 
     def test_background_without_music_is_left_alone(self):
         with tempfile.TemporaryDirectory() as folder:

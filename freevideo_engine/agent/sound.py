@@ -404,6 +404,31 @@ def score_like(samples, rate):
     return found, dict(music_rms=round(rms, 4), sounding=round(sounding, 2), tonal=round(tonal, 2))
 
 
+BARE_RMS = .001          # -60 dBFS: what is left of a take after its music is gone counts as nothing under this
+ROOM_TONE_RMS = .006     # about -44 dBFS: the level of the stand-in room tone (the join then sets it under the dialogue)
+
+
+def soft_room_tone(count, rate, seed=7):
+    """[2, count] of quiet, even air: noise that falls with frequency (most of it under 1 kHz, like a still room),
+    slightly different in each ear, at ROOM_TONE_RMS. The same every time, so a film joined twice sounds the same."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    spectrum = np.fft.rfft(rng.standard_normal((2, count)), axis=1)
+    frequency = np.fft.rfftfreq(count, 1 / rate)
+    shape = 1 / np.maximum(frequency, 40.) ** .9          # close to pink, a little darker
+    shape[frequency < 40] *= (frequency[frequency < 40] / 40.) ** 2
+    shape[frequency > 6000] *= (6000. / frequency[frequency > 6000]) ** 2
+    tone = np.fft.irfft(spectrum * shape, n=count, axis=1)
+    tone[1] = .7 * tone[1] + .3 * tone[0]
+    tone *= ROOM_TONE_RMS / max(float(np.sqrt(np.mean(tone ** 2))), 1e-12)
+    edge = min(count // 2, rate // 20)
+    if edge:
+        ramp = np.linspace(0, 1, edge)
+        tone[:, :edge] *= ramp
+        tone[:, -edge:] *= ramp[::-1]
+    return tone.astype(np.float32)
+
+
 def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None):
     """A film take whose shot asked for no music, without the score a video model added to it anyway: every shot gets a
     different made-up score, and a film's own music is then laid over all of them. The take's sound is separated, and
@@ -412,6 +437,7 @@ def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None
     (<name>.music.json), so a film joined again is not separated again. Returns (the video to join, the finding);
     whatever goes wrong other than a cancel, the take is joined as it is."""
     import tempfile
+    import numpy as np
     from . import stems
     from .media import sound_from
     path = Path(path)
@@ -440,9 +466,19 @@ def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None
             stems._split(jobs, row, service, path, Path(folder), lambda name, fraction=None: None, poll)
             from ..stems.separate import read_audio, SAMPLE_RATE
             found, numbers = score_like(read_audio(Path(folder) / 'music.wav')[0], SAMPLE_RATE)
+            filled = False
             if found:
-                sound_from(path, copy_path, [Path(folder) / 'dialogue.wav', Path(folder) / 'ambience.wav'])
-        finding = dict(removed=bool(found), take=stamp, **numbers)
+                parts = [Path(folder) / 'dialogue.wav', Path(folder) / 'ambience.wav']
+                rest = sum(read_audio(part)[0] for part in parts)
+                if not rest.size or float(np.sqrt(np.mean(rest ** 2))) < BARE_RMS:
+                    # The separator put the whole sound with the music, so taking it out leaves digital silence (a
+                    # lounge shot came out at -120 dBFS, 2 Dec 2026): a soft room tone stands in for the lost air.
+                    from ..stems.separate import write_wav
+                    write_wav(Path(folder) / 'room.wav', soft_room_tone(max(rest.shape[1], SAMPLE_RATE // 10), SAMPLE_RATE))
+                    parts.append(Path(folder) / 'room.wav')
+                    filled = True
+                sound_from(path, copy_path, parts)
+        finding = dict(removed=bool(found), take=stamp, **numbers, **({'room_tone': 'made'} if filled else {}))
         note.write_text(json.dumps(finding), encoding='utf-8')
         return (copy_path if found else path), finding
     except JobError as error:
