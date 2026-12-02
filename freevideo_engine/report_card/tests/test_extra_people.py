@@ -68,10 +68,15 @@ class FilmLook(unittest.TestCase):
         request = look.questions(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'], [], {}, 'Ava stands beside a sofa.')
         self.assertIn('Ava stands beside a sofa', request['questions'][-1]['text'])
         answers = [dict(text='{"counts": [1, 1, 1, 1]}'), dict(text='{"problems": []}'), dict(text='{"changes": []}'),
-                   dict(text='{"posture": [{"frame": 1, "what": "seated on the sofa, script says standing"}]}')]
+                   dict(text='{"posture_matches": false, "posture": [{"frame": 1, "what": "seated on the sofa, script says standing"}]}')]
         flags, _ = look.read_answers(request, answers, [3, 40, 80, 118], 24., [])
         self.assertEqual([f['check'] for f in flags], ['posture'])
         self.assertIn('posture', report_card.PROBLEMS)
+        # A described posture without a stated mismatch is not a fault (it marked every shot of a film).
+        answers[-1] = dict(text='{"posture": [{"frame": 1, "what": "standing"}]}')
+        self.assertEqual(look.read_answers(request, answers, [3, 40, 80, 118], 24., [])[0], [])
+        answers[-1] = dict(text='{"posture_matches": true, "posture": [{"frame": 1, "what": "standing"}]}')
+        self.assertEqual(look.read_answers(request, answers, [3, 40, 80, 118], 24., [])[0], [])
 
 
 class ReaderCount(unittest.TestCase):

@@ -75,9 +75,11 @@ def questions(images, cards, links, action=None):
         # Asked last, so the answers before it keep their places (read_answers pairs them by position).
         rows.append(dict(text='The script for this shot says: "%s". Look at frame 1 only. For each person the script '
                               'describes, is their posture what the script says: standing, sitting, lying, kneeling or '
-                              'walking? Report only a clear mismatch (for example seated when the script says standing). '
-                              'Return JSON: {"posture": [{"frame": 1, "what": short text}]}, an empty list when it matches '
-                              'or the script does not say.' % ' '.join(str(action).split())[:600], images=shown[:1]))
+                              'walking? First decide whether every posture matches the script. '
+                              'Return JSON: {"posture_matches": true or false, "posture": [{"frame": 1, "what": short text}]}. '
+                              'posture_matches is true, with an empty list, when the postures match or the script does not '
+                              'say; it is false only for a clear mismatch (for example seated when the script says '
+                              'standing), and then "what" names the person, what the script says and what is seen.' % ' '.join(str(action).split())[:600], images=shown[:1]))
     return dict(mode='ask', format='json', max_tokens=500, system=SYSTEM, questions=rows)
 
 
@@ -110,6 +112,10 @@ def read_answers(request, answers, frames, fps, cards, only=None):
             continue
         for key, label in (('problems', 'Hands'), ('changes', 'Set'), ('differences', 'Wardrobe'), ('posture', 'Pose')):
             rows = value.get(key)
+            # The reader described the posture on every shot ("standing"), right or wrong, and each description counted
+            # as a fault: all 13 shots of a film were "worth another look" (2 Dec 2026). Only a stated mismatch counts.
+            if key == 'posture' and value.get('posture_matches') is not False:
+                continue
             if isinstance(rows, list):
                 for row in rows[:4]:
                     if isinstance(row, dict) and isinstance(row.get('what'), str) and row['what'].strip():
@@ -206,9 +212,10 @@ def picture_questions(image, cards, links, action=None):
             kinds.append('wardrobe:' + card['name'])
     if action:
         rows.append(dict(text='The script for this moment says: "%s". For each person the script describes, is their '
-                              'posture what the script says: standing, sitting, lying, kneeling or walking? Report only a '
-                              'clear mismatch. Return JSON: {"problems": [short text]}, an empty list when it matches or '
-                              'the script does not say.' % ' '.join(str(action).split())[:600], images=shown))
+                              'posture what the script says: standing, sitting, lying, kneeling or walking? Return JSON: '
+                              '{"matches": true or false, "problems": [short text]}. matches is true, with an empty list, '
+                              'when the postures match or the script does not say; false only for a clear mismatch, and '
+                              'then each text names the person, what the script says and what is seen.' % ' '.join(str(action).split())[:600], images=shown))
         kinds.append('posture')
     return dict(mode='ask', format='json', max_tokens=300, system=SYSTEM, questions=rows), kinds
 
@@ -231,6 +238,8 @@ def read_picture_answers(kinds, answers, people=None):
             count = value.get('count')
             if isinstance(count, int) and not isinstance(count, bool) and isinstance(people, int) and people > 0 and count > people:
                 flags.append(dict(check='people', text='%d people in the picture, but the shot has %d.' % (count, people)))
+            continue
+        if kind == 'posture' and value.get('matches') is not False:
             continue
         label = 'Clothes (%s)' % kind.split(':', 1)[1] if kind.startswith('wardrobe:') else LABELS[kind]
         for what in (value.get('problems') if isinstance(value.get('problems'), list) else [])[:3]:

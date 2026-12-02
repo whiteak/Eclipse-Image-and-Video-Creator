@@ -213,6 +213,10 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                                 // close-ups wore the card's leather dress, and gave James a tie (2 Dec 2026).
                                 ...(mine.wear || play.characters[key].look ? [`${name}: ${mine.wear || play.characters[key].look}; every item worn exactly as listed, nothing added.`] : []),
                                 `${name}'s pose: ${mine_words}.`,
+                                // The moment's words speak of everyone ("each holding a glass", "they raise their glasses"):
+                                // one person then held two glasses, and a table with a third glass was drawn beside the
+                                // other and placed into the shot with him (2 Dec 2026).
+                                `This is one person: where the words say "each", "both" or "they", ${name} alone does it, holding at most one of any thing. No table, chair back, furniture or other object stands in the photo: only ${name}${sits ? ', the stool' : ''} and what ${name} holds.`,
                                 sits ? `A relaxed, natural, candid seated pose: sitting upright and easy, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, seated on their own.`
                                     : `A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, standing on their own.`].join(' '),
                                 refs, [832, 1472], seed);
@@ -266,6 +270,11 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
         const film = JSON.parse(JSON.stringify(play));
         film.shots.forEach((shot, i) => {
             if (apart(i)) delete shot.continue;
+            // A shot filmed without a picture (a close-up from the person's own LoRA) is told its place in words, or
+            // the model makes up a room: two close-ups of one restaurant scene came out in other rooms (2 Dec 2026).
+            const place = (sets[i] || {}).start;
+            if (place && !frames[i]?.start && !shot.continue && !(shot.continuity && shot.continuity.set))
+                shot.continuity = {...(shot.continuity || {}), set: `The place: ${place}`};
             if (frames[i]?.start) shot.first = {file: frames[i].start.frame};
             if (frames[i]?.end) shot.last = {file: frames[i].end.frame};
             if (rows[i]?.ensemble || (rows[i]?.cast || []).length >= 2) shot.takes = Math.max(shot.takes || 0, 3);

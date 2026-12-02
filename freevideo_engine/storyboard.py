@@ -177,6 +177,9 @@ def person_photo(output_root, input_root, identity, crop):
     raise ValueError('No photo of cast member %s to place' % identity)
 
 
+GLASS_SMALLEST, GLASS_ALPHA = .0002, .25   # share of the figure a see-through patch must cover, and how solid it stays
+
+
 def cut_person(photo, tolerance=30, smallest=.003):
     """The person cut from their studio photo. The colour cut (cut_out) keeps hair and drops the floor but eats clothes
     near the backdrop colour (a cream blazer on light grey, 29 Nov 2026) and keeps backdrop seen through closed gaps
@@ -223,9 +226,18 @@ def cut_person(photo, tolerance=30, smallest=.003):
         main = boxes[int(np.argmax(ndimage.sum(np.ones_like(labels), labels, range(1, count + 1))))][1]
         centres = [(box[1].start + box[1].stop) / 2 for box in boxes]
         colour = np.isin(labels, [i + 1 for i, c in enumerate(centres) if main.start <= c < main.stop])
+    alpha = colour * 255.
+    # Glass: backdrop seen through something held (a wine glass) is inside the figure, so it stayed as a pale patch that
+    # turned into a white halo once the person was darkened to the scene (2 Dec 2026). Backdrop-coloured patches left
+    # inside the figure are made mostly see-through, so the scene shows through the glass instead.
+    labels, count = ndimage.label(colour & (np.abs(rgb - backdrop).sum(-1) < 1.2 * tolerance))
+    if count:
+        sizes = ndimage.sum(np.ones_like(labels), labels, range(1, count + 1))
+        glass = np.isin(labels, 1 + np.flatnonzero(sizes >= max(40, GLASS_SMALLEST * colour.sum())))
+        alpha[glass] = 255 * GLASS_ALPHA
     person = photo.convert('RGBA')
-    person.putalpha(Image.fromarray((colour * 255).astype(np.uint8)))
-    box = person.getchannel('A').getbbox()
+    person.putalpha(Image.fromarray(alpha.astype(np.uint8)))
+    box = Image.fromarray((colour * 255).astype(np.uint8)).getbbox()
     return person.crop(box) if box else person
 
 
