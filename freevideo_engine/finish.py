@@ -37,6 +37,7 @@ RISE = 40            # the card rises this many pixels into place
 DUCK, MUSIC = .22, .5
 TAIL = 2.5
 AFTER_SPEECH = .3
+OUTRO_CLEAR = 1.   # seconds after the last heard word before an outro may fade the film's sound
 
 
 def brand(input_root, name):
@@ -133,6 +134,12 @@ def card_timing(words, duration, outro=None):
     on until the picture has faded and the card has been held."""
     start = words[-1]['end'] + AFTER_SPEECH if words else duration - TAIL
     if outro:
+        # The outro fades the film's own sound with its picture, so it must not begin while someone may still be
+        # speaking: the last word's heard end can be early by a few tenths of a second, and with no speech check
+        # nothing says where speech ends. The fade waits OUTRO_CLEAR after the last heard word, or for the end of the
+        # film when no words were heard, and never starts past the film's end.
+        clear = min(duration, words[-1]['end'] + OUTRO_CLEAR) if words else duration
+        start = max(start, clear - outro['after'])
         return start, max(duration, start + outro['after'] + outro['fade'] + outro['hold'])
     return start, max(duration, start + TAIL)
 

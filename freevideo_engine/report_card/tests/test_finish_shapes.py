@@ -106,7 +106,13 @@ class Outro(unittest.TestCase):
     def test_the_film_runs_on_until_the_card_has_been_held(self):
         outro = finish.outro_of(dict(outro=dict(hold=3)))
         self.assertEqual(outro, dict(after=1.8, fade=1., hold=3.))
-        self.assertEqual(finish.card_timing([], 10., outro), (7.5, 7.5 + 1.8 + 1. + 3.))
+        self.assertEqual(finish.card_timing([], 10., outro), (8.2, 8.2 + 1.8 + 1. + 3.))   # the fade waits for the film's end
+        # A card that fades the film at once must not cut the last line: it waits a second after the last heard word,
+        # or for the film's end when that comes first or no words were heard.
+        quick = dict(after=0., fade=.7, hold=2.)
+        self.assertEqual(finish.card_timing([dict(start=2., end=3.)], 10., quick), (4., 10.))
+        self.assertEqual(finish.card_timing([dict(start=8., end=9.6)], 10., quick), (10., 12.7))
+        self.assertEqual(finish.card_timing([], 10., quick), (10., 12.7))
         self.assertEqual(finish.card_timing([], 10.), (7.5, 10.))
         self.assertEqual(finish.outro_of(dict(outro=True)), finish.OUTRO)
         self.assertIsNone(finish.outro_of({}))
