@@ -48,8 +48,12 @@ def questions(images, cards, links, action=None):
     shown = [dict(file=name, label='frame %d' % (i + 1)) for i, name in enumerate(images)]
     n = len(images)
     rows = [
-        dict(text='How many people are visible in each of the %d frames? Count partly visible people too. '
-                  'Return JSON: {"counts": [one integer per frame]}.' % n, images=shown),
+        # Background and turned-away figures are named: a second copy of a cast member standing behind his own close-up
+        # was counted as one person (2 Dec 2026).
+        dict(text='How many people are visible in each of the %d frames? Look at the whole picture, the background and '
+                  'the edges too: count everyone, including people who are small, far away, out of focus, partly hidden, '
+                  'seen from behind or reflected in glass, and count a second copy of the same person as another '
+                  'person. Return JSON: {"counts": [one integer per frame]}.' % n, images=shown),
         dict(text='Look at every visible hand. Are there extra, missing, fused or bent-wrong fingers, extra hands or '
                   'limbs, or hands melting into objects? Return JSON: {"problems": [{"frame": number, "what": short '
                   'text}]}, an empty list when the hands look right.', images=shown),
@@ -77,8 +81,10 @@ def questions(images, cards, links, action=None):
     return dict(mode='ask', format='json', max_tokens=500, system=SYSTEM, questions=rows)
 
 
-def read_answers(request, answers, frames, fps, cards):
-    """Flags and notes from the reader's answers; a reply that is not the asked JSON becomes a note."""
+def read_answers(request, answers, frames, fps, cards, only=None):
+    """Flags and notes from the reader's answers; a reply that is not the asked JSON becomes a note. `only`: how many
+    people the shot's prompt says are its only people; then the opening frame does not excuse an extra person (a
+    second copy that is there from the first frame used to raise the allowed count to two)."""
     from ..prompt_vlm.rules import parse_json
     flags, notes, at = [], [], lambda k: '%.1f s' % (frames[k - 1] / fps) if 1 <= k <= len(frames) else 'frame %s' % k
     named = [None, None, None] + [c['name'] for c in cards[:5] if c.get('_asked')] + [None]
@@ -93,7 +99,7 @@ def read_answers(request, answers, frames, fps, cards):
         if 'counts' in value:
             counts = [c for c in value['counts'] if isinstance(c, int)] if isinstance(value['counts'], list) else []
             # People entering is often the story; more people than both the cast and the opening frame is not.
-            allowed = max([len(cards)] + counts[:1])
+            allowed = only if only is not None else max([len(cards)] + counts[:1])
             extra = [i + 1 for i, c in enumerate(counts) if c > allowed]
             if extra:
                 flags.append(dict(check='people', t=frames[extra[0] - 1] / fps,
@@ -157,7 +163,14 @@ def look(service, output_root, input_root, identity, report):
         card['_asked'] = bool(wardrobe_of(card, links))
     answers = ask(service, request)
     fps = report.get('fps') or 24.
-    flags, notes = read_answers(request, answers, [i for i, _ in frames], fps, cards)
+    try:
+        from . import ONLY_PEOPLE
+        import re
+        listed = ONLY_PEOPLE.search((folder / 'prompt.txt').read_text(encoding='utf-8'))
+        only = len([x for x in re.split(r',| and ', listed.group(1)) if x.strip()]) if listed else None
+    except OSError:
+        only = None
+    flags, notes = read_answers(request, answers, [i for i, _ in frames], fps, cards, only)
     report = dict(report, look=dict(flags=flags, notes=notes, frames=[i for i, _ in frames], at=time.time()))
     report['passed'] = report.get('checks_passed', report['passed']) and not flags
     (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')

@@ -74,5 +74,17 @@ class FilmLook(unittest.TestCase):
         self.assertIn('posture', report_card.PROBLEMS)
 
 
+class ReaderCount(unittest.TestCase):
+    def test_a_copy_there_from_the_first_frame_is_still_one_too_many(self):
+        from freevideo_engine.report_card import look
+        request = look.questions(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'], [], {})
+        self.assertIn('second copy of the same person', request['questions'][0]['text'])
+        answers = [dict(text='{"counts": [2, 2, 2, 2]}'), dict(text='{"problems": []}'), dict(text='{"changes": []}')]
+        cards = [dict(name='James')]
+        self.assertEqual(look.read_answers(request, answers, [3, 40, 80, 118], 24., cards)[0], [])       # as before
+        flags, _ = look.read_answers(request, answers, [3, 40, 80, 118], 24., cards, only=1)
+        self.assertEqual([f['check'] for f in flags], ['people'])
+
+
 if __name__ == '__main__':
     unittest.main()

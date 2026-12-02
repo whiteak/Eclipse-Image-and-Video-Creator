@@ -28,6 +28,7 @@ The card starts 0.3 s after the last spoken word (so it never covers speech; the
 ducked under the voice, faded out over the last 2.5 s, and the mix is brought to the preset loudness.
 """
 import json
+from fractions import Fraction
 import math
 from pathlib import Path
 
@@ -391,7 +392,9 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
         step = 1024
         for begin in range(0, audio.shape[1], step):
             chunk = av.AudioFrame.from_ndarray(np.ascontiguousarray(audio[:, begin:begin + step]), format='fltp', layout='stereo')
-            chunk.sample_rate = rate
+            # Timed from sample 0: without a time the encoder's priming frame (1,024 samples, 21 ms) is written as
+            # sound, and the whole track plays that much late against the picture.
+            chunk.sample_rate, chunk.pts, chunk.time_base = rate, begin, Fraction(1, rate)
             for packet in aus.encode(chunk):
                 container.mux(packet)
         for packet in aus.encode():
