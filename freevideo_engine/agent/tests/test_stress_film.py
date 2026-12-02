@@ -113,3 +113,14 @@ class OffCamera(unittest.TestCase):
         self.assertFalse(_in_picture('Scarlett laughs at something James said, off camera.', 'James'))
         self.assertTrue(_in_picture('Scarlett laughs at something James said, off camera.', 'Scarlett'))
         self.assertTrue(_in_picture('James looks off camera.', 'James'))
+
+
+class OwnCastList(unittest.TestCase):
+    def test_a_shots_own_cast_is_its_whole_cast(self):
+        from freevideo_engine.agent import drama
+        play = dict(characters=dict(scarlett=dict(name='Scarlett'), james=dict(name='James')))
+        shot = dict(id='a', cast=['scarlett'], action='Scarlett smiles at James across the table.')
+        self.assertEqual(drama.cast(play, shot), ['scarlett'])
+        self.assertEqual(drama.cast(play, dict(id='b', action='Scarlett smiles at James across the table.')), ['scarlett', 'james'])
+        spoken = dict(id='c', cast=['scarlett'], action='Scarlett listens.', lines=[dict(who='james', line='Hello.')])
+        self.assertEqual(drama.cast(play, spoken), ['james', 'scarlett'])

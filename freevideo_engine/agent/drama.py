@@ -351,15 +351,21 @@ NAMED_FIELDS = ('action', 'idea', 'prompt', 'framing', 'blocking')   # where a c
 
 
 def cast(play, shot):
-    """Characters in this shot, speakers first, in order of appearance: named in `cast`, speaking, or mentioned
-    anywhere in the shot's written text or its cuts (plan 5.2; not only in its action)."""
+    """Characters in this shot, speakers first, in order of appearance: those the shot lists in `cast` and whoever
+    speaks; without a list, whoever speaks or is mentioned in the shot's written text or its cuts (plan 5.2)."""
     order = [line['who'] for line in shot.get('lines', [])]
     cuts = [cut for cut in shot.get('cuts') or () if isinstance(cut, dict)]
     order += [line['who'] for cut in cuts for line in cut.get('lines') or () if isinstance(line, dict) and 'who' in line]
     action = ' '.join(text for text in [*(shot.get(k) for k in NAMED_FIELDS), *(c.get(k) for c in cuts for k in ('action', 'framing'))]
                       if isinstance(text, str))
-    order += [key for key, person in play.get('characters', {}).items() if key in (shot.get('cast') or [])
-              or _in_picture(action, person.get('name', key)) or _in_picture(action, key)]
+    listed = [key for key in shot.get('cast') or [] if isinstance(key, str)]
+    if listed:
+        # A shot's own "cast" is its whole cast (with whoever speaks in it): a shot listing only Scarlett still got
+        # James from a sentence that mentioned him, and went to the two-person model (3 Dec 2026).
+        order += [key for key in play.get('characters', {}) if key in listed]
+        return list(dict.fromkeys(order))
+    order += [key for key, person in play.get('characters', {}).items()
+              if _in_picture(action, person.get('name', key)) or _in_picture(action, key)]
     return list(dict.fromkeys(order))
 
 
