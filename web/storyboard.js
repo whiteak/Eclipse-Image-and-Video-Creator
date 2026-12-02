@@ -239,7 +239,8 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                                 .replace(/\b(side[- ]by[- ]side|shoulder[- ]to[- ]shoulder|arm[- ]in[- ]arm|hand[- ]in[- ]hand|together|as a couple|as a pair|next to each other|beside each other|close to each other|facing each other)\b/gi, '')
                                 // A face drawn mid-laugh does not read as the person (0.35 against 0.84 calm), and the film
                                 // can look no more like them than its first frame: the picture smiles, the film laughs.
-                                .replace(/\b(bursts? out laughing|laugh(s|ing)?( out loud| loudly)?|shout(s|ing)?|scream(s|ing)?|yell(s|ing)?|sob(s|bing)?|cr(ies|ying)|gasp(s|ing)?)\b/gi, 'smiles')
+                                // Even a light smile cost 0.15 (0.62-0.71 against 0.82-0.84 with the card's own face).
+                                .replace(/\b(bursts? out laughing|laugh(s|ing)?( out loud| loudly)?|shout(s|ing)?|scream(s|ing)?|yell(s|ing)?|sob(s|bing)?|cr(ies|ying)|gasp(s|ing)?|smil(es?|ing)( warmly| softly| faintly| back)?|grin(s|ning)?)\b/gi, '')
                                 .replace(/\s*,(\s*,)+/g, ',').replace(/^[\s,]+|[\s,]+$/g, '').replace(/\s+/g, ' ').trim() || `${name} stands`;
                             say.textContent = t(`Posing ${name}…`, `正在为${name}摆姿势…`);
                             poses[card] = await picture([sits ? 'Photoreal full-length studio photo of one person seated on a plain low stool, on a plain light grey backdrop, soft even light, head to shoes in the frame.'
@@ -255,10 +256,10 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                                 // The moment's words speak of everyone ("each holding a glass", "they raise their glasses"):
                                 // one person then held two glasses, and a table with a third glass was drawn beside the
                                 // other and placed into the shot with him (2 Dec 2026).
-                                'The face is calm and clear to see: mouth closed or in a light smile, eyes open, the face turned no further than three-quarters from the camera.',
+                                'The face keeps the calm, neutral expression it has in <Picture 1>, mouth closed, eyes open, turned toward the camera: the film itself plays any smile, laugh or tears.',
                                 `This is one person: where the words say "each", "both" or "they", ${name} alone does it, holding at most one of any thing. No table, chair back, furniture or other object stands in the photo: only ${name}${sits ? ', the stool' : ''} and what ${name} holds.`,
-                                sits ? `A relaxed, natural, candid seated pose: sitting upright and easy, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, seated on their own.`
-                                    : `A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, head turned slightly, a soft understated expression. ${name} is the only person in the photo, alone on the plain grey backdrop, standing on their own.`].join(' '),
+                                sits ? `A relaxed, natural, candid seated pose: sitting upright and easy, shoulders loose, arms bent and hands doing something, a calm neutral face. ${name} is the only person in the photo, alone on the plain grey backdrop, seated on their own.`
+                                    : `A relaxed, natural, candid pose: weight on one leg, shoulders loose, arms bent and hands doing something, a calm neutral face. ${name} is the only person in the photo, alone on the plain grey backdrop, standing on their own.`].join(' '),
                                 refs, [832, 1472], seed);
                         }
                         say.textContent = t('Drawing…', '绘制中…');

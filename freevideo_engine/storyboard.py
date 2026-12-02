@@ -351,7 +351,8 @@ def composite(scene, people, out, size=None):
         ratio, framed, low = list(more) + [1., None, 1.][len(more):]
         framed = crop if framed is None else framed       # the framing's own cut, when the photo is already cut to it
         person = cut_person(Image.open(path))
-        person = person.crop(person.getchannel('A').getbbox())
+        box = person.getchannel('A').getbbox()
+        person = person.crop(box)
         # A shorter person beside a taller one: everyone is cut at the same line above the ground (the tallest
         # person's waist), so less of the shorter body shows and their head sits lower, as it would in the room.
         shown = 1.
@@ -361,6 +362,10 @@ def composite(scene, people, out, size=None):
         elif ratio < 1:
             shown = ratio
         face = face_height(path)
+        # The face, not the middle of the cut figure, stands at x: an arm held out moved the whole person sideways, and
+        # two people sat further apart in one picture than in the next of the same scene (2 Dec 2026).
+        middle = face_middle(path)
+        centre = (middle - box[0]) / person.width if face and middle is not None and box[0] <= middle <= box[2] else .5
         if face:
             # Everyone at one scale, by the face. Sizing by the cut figure's height made a seated person nearly twice
             # the size of a standing one beside them and a waist-up photo small (2 Dec 2026). The face gets the size
@@ -369,12 +374,12 @@ def composite(scene, people, out, size=None):
             stand = figure_height(height / low, framed, 0, W, H, 1)
             h = max(1, int(person.height * stand / min(1., framed) * FACE_OF_BODY * ratio / face))
             head = min(h, stand * low * shown) if framed < 1 else h
-            sized.append([person, x, feet, h, head, framed, True])
+            sized.append([person, x, feet, h, head, framed, True, centre])
             continue
         if crop < 1:
             person = person.crop((0, 0, person.width, max(1, int(person.height * crop))))
         h = max(1, int(shown * figure_height(height, framed, person.width / person.height * shown, W, H, len(people))))
-        sized.append([person, x, feet, h, h, framed, False])
+        sized.append([person, x, feet, h, h, framed, False, .5])
     # Too wide to stand side by side, or two standing closer than their widths allow (the cast keeps to part of the
     # picture beside a drawn waiter, and James stood half behind Scarlett, 2 Dec 2026): all smaller, by one measure.
     faced = sorted((one for one in sized if one[6]), key=lambda one: one[1])
@@ -387,11 +392,11 @@ def composite(scene, people, out, size=None):
             less = min(less, max(SMALLEST_TOGETHER, (b[1] - a[1]) * W * OVERLAP / ((wa + wb) / 2)))
     for one in faced:
         one[3], one[4] = max(1, int(one[3] * less)), max(1, int(one[4] * less))
-    for person, x, feet, h, head, framed, by_face in sized:
+    for person, x, feet, h, head, framed, by_face, centre in sized:
         w = max(1, int(person.width * h / person.height))
         person = person.resize((w, h), Image.LANCZOS)
         # `head`: how far above the feet line the top of the head sits (the whole figure, unless the frame cuts it).
-        left, top = int(W * x - w / 2), max(int(H * feet - head), int(H * .03) if by_face and framed < 1 else -h)
+        left, top = int(W * x - w * centre), max(int(H * feet - head), int(H * .03) if by_face and framed < 1 else -h)
         if top + h > H:                          # what hangs below the picture is cut, so the light match reads the room
             person, h = person.crop((0, 0, w, H - top)), H - top
         rgb = np.asarray(person.convert('RGB'), np.float32)
@@ -417,17 +422,39 @@ OVERLAP, SMALLEST_TOGETHER = 1.3, .85  # neighbours may overlap a little; nobody
 FACE_OF_BODY = .108   # a face (the finder's box) over the standing body's height
 
 
-def face_height(path):
-    """The height in pixels of the one face in a person's photo, or None (no face found, several, or no finder)."""
+_faces = {}
+
+
+def one_face(path):
+    """The box [left, top, right, bottom] of the one face in a person's photo, or None (no face found, several, or no
+    finder). Remembered for the file as it is now."""
     try:
-        from .image_gen.face_box import detect
-        faces = detect(str(path)).get('faces') or ()
-    except Exception:  # noqa: BLE001 - sized by the figure, as before
+        key = (str(path), Path(path).stat().st_mtime_ns)
+    except OSError:
         return None
-    if len(faces) != 1:
-        return None
-    box = faces[0]['box'] if isinstance(faces[0], dict) else faces[0]
-    return max(1., float(box[3] - box[1]))
+    if key not in _faces:
+        try:
+            from .image_gen.face_box import detect
+            faces = detect(str(path)).get('faces') or ()
+            box = (faces[0]['box'] if isinstance(faces[0], dict) else faces[0]) if len(faces) == 1 else None
+        except Exception:  # noqa: BLE001 - sized and placed by the figure, as before
+            box = None
+        if len(_faces) > 200:
+            _faces.clear()
+        _faces[key] = box
+    return _faces[key]
+
+
+def face_height(path):
+    """The height in pixels of the one face in a person's photo, or None."""
+    box = one_face(path)
+    return max(1., float(box[3] - box[1])) if box else None
+
+
+def face_middle(path):
+    """The x in pixels of the middle of the one face in a person's photo, or None."""
+    box = one_face(path)
+    return (box[0] + box[2]) / 2 if box else None
 
 
 POSE_WIDEST = .68   # width over height of a cut full-length pose: one standing person is 0.3 to 0.5, two touching 0.7 up

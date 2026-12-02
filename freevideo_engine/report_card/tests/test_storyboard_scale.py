@@ -116,3 +116,17 @@ class Sides(unittest.TestCase):
                                       ['James', 'Scarlett'], others=['waiter'])
         self.assertGreater(spots[1][0] - spots[0][0], .3)
         self.assertLess(spots[1][0], .55)
+
+    def test_the_face_stands_at_the_given_place_whatever_the_arms_do(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            Image.new('RGB', (1280, 720), (90, 120, 90)).save(folder / 'set.png')
+            # The body reaches far to the right of the face (an arm held out).
+            a = photo(folder / 'a.png', (900, 1000), (100, 50, 800, 950), (150, 50, 250, 150))
+            with mock.patch.object(storyboard, 'face_height', lambda path: 100.), \
+                    mock.patch.object(storyboard, 'face_middle', lambda path: 200.), \
+                    mock.patch.object(storyboard, 'depth_silhouette', return_value=None):
+                storyboard.composite(folder / 'set.png', [(a, .5, 1., .64, .52, 1., .52, 1.)], folder / 'out.png')
+            rgb = Image.open(folder / 'out.png').convert('RGB')
+            columns = [x for x in range(rgb.width) if any(all(abs(c - d) < 40 for c, d in zip(rgb.getpixel((x, y)), SKIN)) for y in range(0, rgb.height, 4))]
+            self.assertAlmostEqual((columns[0] + columns[-1]) / 2, 640, delta=12)
