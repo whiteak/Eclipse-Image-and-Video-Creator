@@ -16,7 +16,9 @@ A preset is a folder under <input>/eclipse-brands/<name>/ with brand.json and it
    "layers": [{"file": "tagline.png", "delay": 0.4}, ...],   optional: parts of the card as full-card pictures that
                                                      fade and rise in one after another over "card"; a logo may
                                                      carry "delay" too
-   "shapes": [{"card": "card-wide.png", "logo": {..., "base": 1920}, "layers": [...]}, ...]}   optional: the end card drawn again for
+   "outro": {"after": 1.8, "fade": 1.0, "hold": 4.0},   optional (true for these defaults): once the card is in, the
+                                                     picture fades to black and the film ends on the card alone
+   "shapes": [{"card": "card-wide.png", "logo": {..., "base": 1920}, "layers": [...], "outro": {...}}, ...]}   optional: the end card drawn again for
                                                      other picture shapes (wide, square). Each entry replaces "card"
                                                      and "logo" (no "logo": that shape has none); the finisher takes
                                                      the card whose shape is nearest the film's (card_for). A logo's
@@ -107,10 +109,31 @@ def take_saturation(video, preset):
     return fixed if matched is None else matched
 
 
-def card_timing(words, duration):
+OUTRO = dict(after=1.8, fade=1., hold=4.)   # an outro's defaults: the card is in, the picture fades, the card stays
+
+
+def outro_of(preset):
+    """The preset's outro as {after, fade, hold} seconds, or None: with one, the picture under the end card fades to
+    black once the card is in and the film ends on the card alone for `hold` seconds."""
+    value = preset.get('outro')
+    if value is True:
+        value = {}
+    if not isinstance(value, dict):
+        return None
+    found = {}
+    for key, default in OUTRO.items():
+        number = value.get(key, default)
+        found[key] = float(number) if isinstance(number, (int, float)) and not isinstance(number, bool) and 0 <= number <= 30 else default
+    return found
+
+
+def card_timing(words, duration, outro=None):
     """(card start, finished length): the card 0.3 s after the last spoken word (2.5 s before the end without speech),
-    and the take's last frame held when the card needs more room than the take has left."""
+    and the take's last frame held when the card needs more room than the take has left. With an outro the film runs
+    on until the picture has faded and the card has been held."""
     start = words[-1]['end'] + AFTER_SPEECH if words else duration - TAIL
+    if outro:
+        return start, max(duration, start + outro['after'] + outro['fade'] + outro['hold'])
     return start, max(duration, start + TAIL)
 
 
@@ -166,13 +189,16 @@ def _risen(layer, show):
     return moved, min(1., show / FADE), rise
 
 
-def compose(frame, t, start, card, logo, logo_mask, layers=(), logo_delay=0.):
+def compose(frame, t, start, card, logo, logo_mask, layers=(), logo_delay=0., outro=None):
     """The end card over one finished frame at time t (seconds). `layers` are (RGBA picture, delay in seconds) drawn
     over the card one after another, each fading and rising in on its own; `logo_delay` holds the logo back likewise."""
     import numpy as np
     if t < start:
         return frame
     image = frame.astype(np.float32) * (1 - CARD_DIM * min(1., (t - start) / FADE))
+    if outro and t > start + outro['after']:   # the picture goes to black under the card, which stays
+        gone = min(1., (t - start - outro['after']) / outro['fade']) if outro['fade'] else 1.
+        image *= 1 - gone * gone * (3 - 2 * gone)
     show = t - start - .15
     if show > 0:
         layer, alpha, rise = _risen(card, show)
@@ -198,13 +224,21 @@ def compose(frame, t, start, card, logo, logo_mask, layers=(), logo_delay=0.):
     return image.clip(0, 255).astype(np.uint8)
 
 
-def mix(voice, music, rate, words, duration, loudness):
+def mix(voice, music, rate, words, duration, loudness, fade=None):
     """Voice with the music ducked under each spoken word (0.4 s either side), music faded out at the end, both
     brought to `loudness` LUFS. Planar float32 [2, n]."""
     import numpy as np
     from .audio_loudness import integrated
     n = int(duration * rate)
     out = np.zeros((2, n), np.float32)
+    if fade:   # (from, to) seconds: the take's own sound goes out with its picture
+        voice = np.array(voice, np.float32, copy=True)
+        a, b = max(0, int(fade[0] * rate)), max(0, int(fade[1] * rate))
+        if a < voice.shape[1]:
+            stop = min(b, voice.shape[1])
+            if stop > a:
+                voice[:, a:stop] *= np.linspace(1, 1 - (stop - a) / max(1, b - a), stop - a, dtype=np.float32)
+            voice[:, stop:] = 0
     out[:, :min(n, voice.shape[1])] += voice[:, :n] * 1.4
     if music is not None:
         level = np.full(n, MUSIC, np.float32)
@@ -275,10 +309,11 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
         count = sum(1 for _ in container.decode(stream))
     if not count:
         raise ValueError('The video has no frames.')
-    start, duration = card_timing(words, count / fps)
-    total = max(count, round(duration * fps))   # the last frame is held under the card when the take is shorter
     # The card is scaled to fit inside the frame, never cropped (other shapes than the card's own keep its small print).
     preset = card_for(preset, folder, width, height)[0]
+    outro = outro_of(preset)
+    start, duration = card_timing(words, count / fps, outro)
+    total = max(count, round(duration * fps))   # the last frame is held under the card when the take is shorter
     design = Image.open(folder / preset['card']).convert('RGBA')
     fit = min(width / design.width, height / design.height)
     cw, ch = round(design.width * fit), round(design.height * fit)
@@ -322,7 +357,8 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
     rate = 48000
     voice = read_audio(video, rate)
     music = read_audio(folder / preset['music'], rate, float(preset.get('music_start', 0))) if preset.get('music') else None
-    audio = mix(voice, music, rate, words, duration, float(preset.get('loudness', -14)))
+    audio = mix(voice, music, rate, words, duration, float(preset.get('loudness', -14)),
+                (start + outro['after'], start + outro['after'] + outro['fade']) if outro else None)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     neutral = preset.get('neutral_skin') if isinstance(preset.get('neutral_skin'), dict) else None
@@ -340,7 +376,7 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
                                      float(neutral.get('skin_shift', 0)))
             finished = compose(look(frame, saturation, float(preset.get('sharpen', 0)),
                                     float(preset.get('grain', 0)), rng), t, start, card, logo, mask, layers,
-                                   float((preset.get('logo') or {}).get('delay') or 0))
+                                   float((preset.get('logo') or {}).get('delay') or 0), outro)
             for packet in vs.encode(av.VideoFrame.from_ndarray(finished, format='rgb24')):
                 container.mux(packet)
         for packet in vs.encode():
@@ -384,7 +420,9 @@ def card_for(preset, folder, width, height):
             best, miss = row, away
     if best is None or best is rows[0]:
         return preset, miss
-    chosen = {key: value for key, value in preset.items() if key not in ('logo', 'layers')}
+    chosen = {key: value for key, value in preset.items() if key not in ('logo', 'layers', 'outro')}
+    if best.get('outro'):
+        chosen['outro'] = best['outro']
     chosen['card'] = best['card']
     if best.get('layers'):
         chosen['layers'] = best['layers']

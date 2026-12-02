@@ -100,3 +100,40 @@ class Layers(unittest.TestCase):
         self.assertEqual(filled.getpixel((50, 59)), (10, 5, 9, 200))
         far = Image.new('RGBA', (100, 60))
         self.assertIs(finish._to_edges(far, 30, 0, 40, 60), far)
+
+
+class Outro(unittest.TestCase):
+    def test_the_film_runs_on_until_the_card_has_been_held(self):
+        outro = finish.outro_of(dict(outro=dict(hold=3)))
+        self.assertEqual(outro, dict(after=1.8, fade=1., hold=3.))
+        self.assertEqual(finish.card_timing([], 10., outro), (7.5, 7.5 + 1.8 + 1. + 3.))
+        self.assertEqual(finish.card_timing([], 10.), (7.5, 10.))
+        self.assertEqual(finish.outro_of(dict(outro=True)), finish.OUTRO)
+        self.assertIsNone(finish.outro_of({}))
+        self.assertEqual(finish.outro_of(dict(outro=dict(hold='long', fade=-1)))['hold'], 4.)
+
+    def test_the_picture_goes_to_black_and_the_card_stays(self):
+        import numpy as np
+        frame = np.full((40, 40, 3), 200, np.uint8)
+        card = np.zeros((40, 40, 4), np.uint8)
+        card[:10, :, 0], card[:10, :, 3] = 255, 255                # a red band is the card
+        outro = dict(after=1., fade=1., hold=3.)
+        before = finish.compose(frame, 10.9, 10., card, None, None, outro=outro)
+        after = finish.compose(frame, 12.5, 10., card, None, None, outro=outro)
+        self.assertGreater(int(before[30, 0, 1]), 100)             # picture still there (dimmed)
+        self.assertEqual(tuple(after[30, 0]), (0, 0, 0))           # picture gone
+        self.assertEqual(tuple(after[0, 0]), (255, 0, 0))          # card still there
+
+    def test_the_takes_sound_goes_out_with_the_picture(self):
+        import numpy as np
+        voice = np.full((2, 48000 * 4), .1, np.float32)
+        out = finish.mix(voice, None, 48000, [], 6., -14, fade=(1., 2.))
+        self.assertGreater(float(np.abs(out[:, :40000]).max()), 0)
+        self.assertEqual(float(np.abs(out[:, 2 * 48000 + 4800:]).max()), 0.)
+
+    def test_a_shape_brings_its_own_outro(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder, preset = brand(root, {'wide.png': (1920, 1080)})
+            preset['shapes'][0]['outro'] = dict(hold=4)
+            self.assertEqual(finish.card_for(preset, folder, 1920, 1080)[0]['outro'], dict(hold=4))
+            self.assertNotIn('outro', finish.card_for(preset, folder, 1080, 1920)[0])
