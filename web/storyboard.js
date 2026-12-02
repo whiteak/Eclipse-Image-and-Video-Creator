@@ -120,6 +120,17 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                 } catch { /* the check is advice: without it the picture stands as before */ }
             };
             const offer = (frame, cards, count, moment) => { readable.set(`${i}:${kind}`, {frame, cards, people: count, words: moment, note: look}); read.disabled = false; };
+            // Where each person stood in the picture before this one: this shot's start picture for its end picture,
+            // the shot before for a shot that continues it. People swapped sides between two shots of one table.
+            const sidesBefore = () => {
+                if (kind === 'end') return frames[i]?.start?.sides;
+                if (!play.shots[i]?.continue) return undefined;
+                for (let j = i - 1; j >= 0; j -= 1) {
+                    if (frames[j]?.start?.sides) return (frames[j].end || frames[j].start).sides;
+                    if (!play.shots[j]?.continue) return undefined;
+                }
+                return undefined;
+            };
             const draw = async () => {
                 drawn += 1; say.style.color = ''; look.textContent = ''; readable.delete(`${i}:${kind}`);
                 redo.disabled = true; say.textContent = t('Drawing…', '绘制中…');
@@ -202,8 +213,12 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                             // Everyone else in the script, with or without a card: their part is not this person's.
                             const others = Object.keys(play.characters || {}).filter(k => k !== key).map(bare);
                             const sits = /\b(sit|sits|sitting|seated|sat)\b/i.test(sentencesOf(key, placing));
-                            const mine_words = placing.split(/[;,.]|\band\b/).map(part => part.trim()).filter(part => part
-                                && (part.toLowerCase().includes(name.toLowerCase()) || !others.some(o => part.toLowerCase().includes(o))))
+                            // A sentence about somebody else alone is left out whole: "The waiter arrives, holding menus"
+                            // gave "holding menus" to both people at the table, who each then held one (2 Dec 2026).
+                            const has = (part, who) => part.toLowerCase().includes(String(who).toLowerCase());
+                            const mine_words = placing.split(/(?<=[.!?;])\s+/).filter(sentence => has(sentence, name) || !others.some(o => has(sentence, o)))
+                                .flatMap(sentence => sentence.split(/[;,.]|\band\b/)).map(part => part.trim()).filter(part => part
+                                && (has(part, name) || !others.some(o => has(part, o))))
                                 .join(', ').replace(/\bboth\b/gi, '')
                                 // Words for being with someone drew a second person into the pose, who was then placed
                                 // with it: two Jameses beside one Scarlett (2 Dec 2026).
@@ -230,7 +245,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         }
                         say.textContent = t('Drawing…', '绘制中…');
                         const kept = await (await api.fetchApi('/freevideo/storyboard/compose', {method: 'POST', headers: library,
-                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size, poses, others: extras.map(bare),
+                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size, poses, others: extras.map(bare), sides: sidesBefore(),
                                 // What the script says of each person, so a tall man stands taller than a small woman.
                                 looks: Object.fromEntries(carded.map(key => [play.characters[key].card, play.characters[key].look || ''])),
                                 heights: Object.fromEntries(carded.filter(key => Number.isFinite(play.characters[key].height_cm)).map(key => [play.characters[key].card, play.characters[key].height_cm]))})})).json();

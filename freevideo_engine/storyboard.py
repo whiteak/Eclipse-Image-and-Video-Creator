@@ -114,12 +114,14 @@ def side_of(action, name):
     return min(sides)[1] if sides else None
 
 
-def placements(framing, action, names, others=()):
+def placements(framing, action, names, others=(), given=None):
     """[(x centre, feet y, height, crop top share)] for each name, from the shot's framing and words. Waist-up and close
     shots crop the person and stand them on the bottom edge; wide shots show them whole. "left" or "right" soon after a
     name places that person; otherwise the first named stands left and the second right. A person the words seat is
     drawn lower. `others`: people already drawn into the set (they have no card); the side the words give them is kept
-    clear, so the placed cast shares the rest of the picture."""
+    clear, so the placed cast shares the rest of the picture. `given` {name: x}: where each stood in the picture before
+    this one (the shot it continues, or this shot's start picture); kept unless the words give that person a side, so
+    two people do not swap sides between pictures of one scene."""
     low = '%s %s' % ((framing or '').lower(), (action or '').lower())
     crop, height = .52, .64
     for word, c, h in FRAMING:
@@ -127,13 +129,14 @@ def placements(framing, action, names, others=()):
             crop, height = c, h
             break
     feet = 1.0 if crop < 1 else .95
-    spots = []
+    spots, said = [], set()
     for index, name in enumerate(names):
         at = low.find(name.lower())
         near = low[at:at + 80] if at >= 0 else ''
         sides = [(near.find(word), x) for word, x in (('left', .32), ('right', .68)) if word in near]
         if sides:
             x = min(sides)[1]          # the side word that comes first after the name is theirs
+            said.add(name)
         elif len(names) == 1:
             x = .5
         else:
@@ -147,6 +150,9 @@ def placements(framing, action, names, others=()):
     if others:                      # the cast shares the part of the picture the drawn person does not stand in
         share, start = .6, (.4 if kept == {'left'} else 0.)
         spots = [(start + spot[0] * share,) + spot[1:] for spot in spots]
+    before = {name: x for name, x in (given or {}).items() if isinstance(x, (int, float)) and 0 < x < 1}
+    if not said and all(name in before for name in names):
+        spots = [(float(before[name]),) + spot[1:] for name, spot in zip(names, spots)]
     return [(x, feet, h * ((SEATED_CROPPED if c < 1 else SEATED_WHOLE) if seated(action, name) else 1.), c)
             for name, (x, feet, h, c) in zip(names, spots)]
 
@@ -337,8 +343,9 @@ def composite(scene, people, out, size=None):
     W, H = picture.size
     canvas = picture.convert('RGBA')
     bg = np.asarray(picture, np.float32)
+    sized = []
     for path, x, feet, height, crop, *more in people:
-        ratio, framed = (more + [1., None])[:2] if more else (1., None)
+        ratio, framed, low = list(more) + [1., None, 1.][len(more):]
         framed = crop if framed is None else framed       # the framing's own cut, when the photo is already cut to it
         person = cut_person(Image.open(path))
         person = person.crop(person.getchannel('A').getbbox())
@@ -350,12 +357,40 @@ def composite(scene, people, out, size=None):
             shown, crop = ratio * seen / framed, crop * seen / framed
         elif ratio < 1:
             shown = ratio
+        face = face_height(path)
+        if face:
+            # Everyone at one scale, by the face. Sizing by the cut figure's height made a seated person nearly twice
+            # the size of a standing one beside them and a waist-up photo small (2 Dec 2026). The face gets the size
+            # a standing person's has in this framing; the head sits where a standing person's would, lower when
+            # seated, and the picture's bottom edge cuts the body.
+            stand = figure_height(height / low, framed, 0, W, H, 1)
+            h = max(1, int(person.height * stand / min(1., framed) * FACE_OF_BODY * ratio / face))
+            head = min(h, stand * low * shown) if framed < 1 else h
+            sized.append([person, x, feet, h, head, framed, True])
+            continue
         if crop < 1:
             person = person.crop((0, 0, person.width, max(1, int(person.height * crop))))
         h = max(1, int(shown * figure_height(height, framed, person.width / person.height * shown, W, H, len(people))))
+        sized.append([person, x, feet, h, h, framed, False])
+    # Too wide to stand side by side, or two standing closer than their widths allow (the cast keeps to part of the
+    # picture beside a drawn waiter, and James stood half behind Scarlett, 2 Dec 2026): all smaller, by one measure.
+    faced = sorted((one for one in sized if one[6]), key=lambda one: one[1])
+    widths = [one[0].width * one[3] / one[0].height for one in faced]
+    less = 1.
+    if len(sized) > 1 and sum(widths) > W * SIDE_BY_SIDE:
+        less = W * SIDE_BY_SIDE / sum(widths)
+    for (a, wa), (b, wb) in zip(zip(faced, widths), zip(faced[1:], widths[1:])):
+        if b[1] > a[1]:
+            less = min(less, max(SMALLEST_TOGETHER, (b[1] - a[1]) * W * OVERLAP / ((wa + wb) / 2)))
+    for one in faced:
+        one[3], one[4] = max(1, int(one[3] * less)), max(1, int(one[4] * less))
+    for person, x, feet, h, head, framed, by_face in sized:
         w = max(1, int(person.width * h / person.height))
         person = person.resize((w, h), Image.LANCZOS)
-        left, top = int(W * x - w / 2), int(H * feet - h)
+        # `head`: how far above the feet line the top of the head sits (the whole figure, unless the frame cuts it).
+        left, top = int(W * x - w / 2), max(int(H * feet - head), int(H * .03) if by_face and framed < 1 else -h)
+        if top + h > H:                          # what hangs below the picture is cut, so the light match reads the room
+            person, h = person.crop((0, 0, w, H - top)), H - top
         rgb = np.asarray(person.convert('RGB'), np.float32)
         alpha = np.asarray(person.getchannel('A'), np.float32) / 255
         y0, y1 = max(0, top), min(H, top + h)
@@ -373,6 +408,23 @@ def composite(scene, people, out, size=None):
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     canvas.convert('RGB').save(out)
     return out
+
+
+OVERLAP, SMALLEST_TOGETHER = 1.3, .6   # neighbours may overlap a little; nobody shrinks below this share
+FACE_OF_BODY = .108   # a face (the finder's box) over the standing body's height
+
+
+def face_height(path):
+    """The height in pixels of the one face in a person's photo, or None (no face found, several, or no finder)."""
+    try:
+        from .image_gen.face_box import detect
+        faces = detect(str(path)).get('faces') or ()
+    except Exception:  # noqa: BLE001 - sized by the figure, as before
+        return None
+    if len(faces) != 1:
+        return None
+    box = faces[0]['box'] if isinstance(faces[0], dict) else faces[0]
+    return max(1., float(box[3] - box[1]))
 
 
 POSE_WIDEST = .68   # width over height of a cut full-length pose: one standing person is 0.3 to 0.5, two touching 0.7 up
@@ -449,18 +501,23 @@ def stature(identity, output_root, given=None, words=None):
     return USUAL_CM
 
 
-def compose_shot(output_root, input_root, scene_file, cast, framing, action, size=None, poses=None, heights=None, looks=None, others=()):
+def compose_shot(output_root, input_root, scene_file, cast, framing, action, size=None, poses=None, heights=None, looks=None, others=(),
+                 sides=None):
     """A composite storyboard picture: the drawn set (output/freevideo-image/...) with each cast member placed; `cast`
     is [(card id, name)] in the order the shot names them. `poses` {card id: picture in output/freevideo-image/}: the
     person drawn in the shot's pose on a studio backdrop, used instead of their card photo (card photos stand straight,
-    arms down, which made the film stiff: "cardboard cutouts", 29 Nov 2026). Returns the kept frame and reference names."""
+    arms down, which made the film stiff: "cardboard cutouts", 29 Nov 2026). `sides` {card id: x} where each stood in the picture
+    before. Returns the kept frame and reference names, and `sides` as placed."""
     root = Path(output_root).resolve()
     scene = (root / str(scene_file)).resolve()
     if not scene.is_relative_to(root / FOLDER) or not scene.is_file():
         raise ValueError('Unknown set picture: %s' % scene_file)
     people = []
     tall = [stature(identity, output_root, (heights or {}).get(identity), (looks or {}).get(identity)) for identity, _ in cast]
-    for (identity, _), (x, feet, height, crop), cm in zip(cast, placements(framing, action, [name for _, name in cast], others), tall):
+    given = {name: (sides or {}).get(identity) for identity, name in cast}
+    placed = {}
+    for (identity, _), (x, feet, height, crop), cm in zip(cast, placements(framing, action, [name for _, name in cast], others, given), tall):
+        placed[identity] = round(x, 3)
         if not isinstance(identity, str) or not identity.isalnum():
             raise ValueError('Unknown card: %s' % identity)
         pose = poses.get(identity) if isinstance(poses, dict) else None
@@ -472,10 +529,11 @@ def compose_shot(output_root, input_root, scene_file, cast, framing, action, siz
                 path, use = person_photo(output_root, input_root, identity, crop)
         else:
             path, use = person_photo(output_root, input_root, identity, crop)
-        people.append((path, x, feet, height, use, cm / max(tall), crop))
+        low = (SEATED_CROPPED if crop < 1 else SEATED_WHOLE) if seated(action, dict(cast).get(identity, '')) else 1.
+        people.append((path, x, feet, height, use, cm / max(tall), crop, low))
     out = root / FOLDER / ('composite-%s.png' % scene.stem)
     composite(scene, people, out, size)
-    return keep(output_root, input_root, '%s/%s' % (FOLDER, out.name))
+    return dict(keep(output_root, input_root, '%s/%s' % (FOLDER, out.name)), sides=placed)
 
 
 def check_kept(output_root, input_root, frame, cards, people=None):
@@ -537,7 +595,8 @@ def register():
                                              body.get('action'), body.get('size'), body.get('poses'),
                                              body.get('heights') if isinstance(body.get('heights'), dict) else None,
                                              body.get('looks') if isinstance(body.get('looks'), dict) else None,
-                                             [o for o in body.get('others') or [] if isinstance(o, str)][:4])
+                                             [o for o in body.get('others') or [] if isinstance(o, str)][:4],
+                                             body.get('sides') if isinstance(body.get('sides'), dict) else None)
         except (ValueError, TypeError, KeyError, OSError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})

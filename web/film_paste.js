@@ -221,6 +221,9 @@ export async function openFilmPaste(t = (en) => en) {
         // "set" / "end_set" (the place with nobody in it) let the storyboard place the cast from their own photos.
         sets = (play.shots || []).map(shot => { const value = {start: typeof shot?.set === 'string' ? shot.set.trim() : '', end: typeof shot?.end_set === 'string' ? shot.end_set.trim() : ''};
             if (shot) { delete shot.set; delete shot.end_set; } return value; });
+        // A shot that continues the one before is in the same place; scripts leave its "set" out. Without one, a
+        // two-person continuing shot was drawn whole by the picture model instead of from the cast's photos (2 Dec 2026).
+        (play.shots || []).forEach((shot, i) => { if (shot?.continue && i && !sets[i].start) sets[i].start = sets[i - 1].end || sets[i - 1].start; });
         say.textContent = t('Checking…', '检查中…'); say.className = 'fv-rc-note';
         applyFinish(play, finish.value());
         const body = {screenplay: play, director: 'builtin'};
