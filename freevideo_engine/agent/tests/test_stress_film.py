@@ -57,6 +57,7 @@ class BigFeeling(unittest.TestCase):
         from freevideo_engine.agent import drama
         play = dict(characters=dict(scarlett=dict(name='Scarlett')), shots=[])
         self.assertIn('played small', drama.prompt(play, dict(id='a', action='Scarlett laughs.')))
+        self.assertIn('played small', drama.prompt(play, dict(id='c', action='Scarlett grins.')))
         self.assertNotIn('played small', drama.prompt(play, dict(id='b', action='Scarlett waits.')))
 
 
@@ -85,7 +86,9 @@ class LoudLaughsMadeSmall(unittest.TestCase):
         from freevideo_engine.agent import drama
         play = dict(characters=dict(scarlett=dict(name='Scarlett'), james=dict(name='James')), shots=[])
         text = drama.prompt(play, dict(id='a', action='Scarlett laughs out loud, her head tipping back for a moment, and James laughs with her.'))
-        self.assertIn('Scarlett laughs softly, and James laughs with her.', text)
+        self.assertIn('Scarlett smiles with lips together and eyes open', text)
+        self.assertNotIn('laughs', text)
+        self.assertIn('eyes stay open', text)
         self.assertNotIn('out loud', text)
         self.assertNotIn('head tipping back', text)
         self.assertEqual(drama.small('Scarlett sits back in her chair.'), 'Scarlett sits back in her chair.')

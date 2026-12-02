@@ -425,7 +425,9 @@ def motion_flags(tracks, width, cuts=()):
         # Only seconds facing the camera: a head turning or tipping back changes the size of its box without anyone
         # walking (a seated woman rocking with laughter "walked back the way she came", 2 Dec 2026).
         steady = [p for p in track if not isinstance(p.get('look'), (int, float)) or abs(p['look']) <= TURNED]
-        depth = reversal([math.log(p['size']) for p in steady], 0.15) if len(steady) >= 3 else None
+        # 0.25: a seated person rocking forward with a laugh changes their face size by about a sixth and "walked back"
+        # twice (3 Dec 2026); somebody who really walks toward the camera and back changes it far more.
+        depth = reversal([math.log(p['size']) for p in steady], 0.25) if len(steady) >= 3 else None
         if depth is not None:
             depth = track.index(steady[depth])
         for index, what in ((across, 'turns back across the frame'), (depth, 'walks back the way %s came')):

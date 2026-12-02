@@ -411,17 +411,27 @@ LOUD = ((re.compile(r'\b(bursts?|burst) (out |into )?(laughing|laughter)\b', re.
         (re.compile(r'\b(mouth|jaw) (wide open|open wide|dropping open|drops open|falls open)\b', re.I), 'lips parted'))
 
 
+# "laughs softly" still gave a wide open smile with every tooth showing and the eyes squeezed shut for the whole shot:
+# mouth and teeth normal, but "a similar woman rather than Scarlett" (0.59 against 0.83 in the picture, 3 Dec 2026).
+# The laugh is written as what the face does: lips together, eyes open.
+QUIET_LAUGH = 'smiles with lips together and eyes open, a quiet laugh only in the breath and shoulders'
+LAUGH = ((re.compile(r'\blaughs?( softly| quietly| gently| a little| lightly)?\b', re.I), QUIET_LAUGH),
+         (re.compile(r'\blaughing( softly| quietly| gently)?\b', re.I), 'smiling with lips together and eyes open'),
+         (re.compile(r'\b(grins?|beams?)( widely| broadly| from ear to ear)?\b', re.I), 'smiles with lips together'),
+         (re.compile(r'\b(grinning|beaming)\b', re.I), 'smiling with lips together'))
+
+
 def small(text):
     """A shot's action with its big laughs made small: a wide-open laugh or a head thrown back costs the face its
     likeness, whatever the acting line says beside it."""
-    for pattern, new in LOUD:
+    for pattern, new in LOUD + LAUGH:
         text = pattern.sub(new, text)
     return re.sub(r'\s+([,.;])', r'\1', re.sub(r'  +', ' ', text))
 
 
 SMALL_FEELING = ('The feeling is played small and real, as in a feature film: the head stays level and the face stays '
-                 'toward the camera, the mouth opens only a little with natural teeth hardly seen, and the eyes carry the '
-                 'feeling. A laugh is a warm smile breaking into a quiet laugh.')
+                 'toward the camera, the lips stay together or barely part with the teeth hardly seen, and the eyes stay '
+                 'open and bright the whole time, never squeezed shut. A laugh is a closed-lip smile and a quiet breath.')
 # Notes on a finished promo (2 Dec 2026): a speaker flicked her neck as she began, another waited before his line for
 # no reason, and a woman glanced away during a push-in on her. Each is asked for in plain positive words, unless the
 # shot's own words ask for the opposite (a pause before the line, a look somewhere).
