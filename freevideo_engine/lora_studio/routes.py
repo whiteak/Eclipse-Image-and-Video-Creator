@@ -271,6 +271,8 @@ class Context:
         drifted = [row for row in kept if (row.get('drift') or {}).get('score') is not None and row['drift']['score'] < captions.DRIFT_LIMIT]
         if drifted:
             warnings.append('%d pictures failed the likeness check; exclude or regenerate them first.' % len(drifted))
+        if dataset['kind'] == 'character':
+            warnings += captions.habits(kept)
         if any(row.get('quality', {}).get('blurry') for row in kept):
             warnings.append('Some pictures look blurry; blur in the set becomes blur in the LoRA.')
         if settings.get('use_regularisation') and not reg:

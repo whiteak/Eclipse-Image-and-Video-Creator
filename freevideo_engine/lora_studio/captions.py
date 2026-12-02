@@ -155,3 +155,35 @@ def suggest_trigger(name):
     if len(token) < 3:
         token = (letters + 'xq')[:4]
     return token + 'v'
+
+
+# A LoRA repeats what most of its pictures share: Scarlett's sat down in shots that said standing because too many of
+# her training pictures were seated (2 Dec 2026). (words, share above which it is a habit, what the LoRA will do, cure)
+HABITS = (
+    (r'\b(sitting|seated|sits|sat)\b', .25, 'show them sitting', 'tend to sit them down in every shot', 'Keep seated pictures to about one in ten'),
+    (r'\b(lying|reclining|lies)\b', .25, 'show them lying down', 'tend to lay them down', 'Keep these to one or two'),
+    (r'\b(kneeling|crouching|squatting)\b', .25, 'show them kneeling or crouching', 'tend to put them low in every shot', 'Keep these to one or two'),
+    (r'\b(smil\w*|laugh\w*|grin\w*)\b', .6, 'show them smiling or laughing', 'smile in every shot', 'Add neutral and serious pictures'),
+    (r'\barms? (?:firmly )?crossed\b', .25, 'have the arms crossed', 'cross the arms in every shot', 'Keep these to one or two'),
+)
+_CLOSE = re.compile(r'\b(close[- ]up|head and shoulders|portrait)\b', re.I)
+_FULL = re.compile(r'\b(full[- ]body|full[- ]length|whole body|head to (?:feet|toe|shoes))\b', re.I)
+
+
+def habits(rows):
+    """Warnings for a character set whose captions show one pose, expression or framing in too many pictures. `rows`
+    are the training pictures; pictures without a caption and close-ups cut from other pictures are not counted."""
+    texts = [str(row.get('caption') or '') for row in rows if row.get('caption') and 'face_crop' not in (row.get('notes') or ())]
+    if len(texts) < 6:
+        return []
+    found = []
+    for pattern, share, what, will, cure in HABITS:
+        count = sum(1 for text in texts if re.search(pattern, text, re.I))
+        if count >= 3 and count > share * len(texts):
+            found.append('%d of %d pictures %s: the LoRA will %s. %s, or exclude some.' % (count, len(texts), what, will, cure))
+    close = sum(1 for text in texts if _CLOSE.search(text))
+    if close > .7 * len(texts):
+        found.append('%d of %d pictures are close-ups: add waist-up and full-body pictures, or the LoRA will not learn the body and clothes.' % (close, len(texts)))
+    elif not any(_FULL.search(text) for text in texts):
+        found.append('No picture is captioned as full body: add two or three, or wide shots will guess the body and clothes.')
+    return found

@@ -349,3 +349,26 @@ class CheckpointChoiceTests(unittest.TestCase):
                 dict(name='a_1000', step=1000, score=.78), dict(name='a', step=None, score=.785)]
         self.assertEqual(training.recommend(rows), 'a_0750')
         self.assertIsNone(training.recommend([dict(name='a', step=None, score=None)]))
+
+
+class HabitTests(unittest.TestCase):
+    def rows(self, *captions_):
+        return [dict(caption=text) for text in captions_]
+
+    def test_too_many_seated_pictures_warn(self):
+        rows = self.rows(*['scv woman sitting on a chair, full body'] * 4, *['scv woman standing in a street, full body'] * 6)
+        found = captions.habits(rows)
+        self.assertEqual(len(found), 1)
+        self.assertIn('4 of 10 pictures show them sitting', found[0])
+
+    def test_a_varied_set_has_no_warning(self):
+        rows = self.rows('scv woman sitting on a chair, full body', *['scv woman standing, full body'] * 5,
+                         *['scv woman, close-up portrait, serious'] * 3, 'scv woman walking, medium shot')
+        self.assertEqual(captions.habits(rows), [])
+
+    def test_all_close_ups_warn(self):
+        self.assertIn('close-ups', captions.habits(self.rows(*['scv woman, close-up portrait'] * 8))[0])
+
+    def test_small_or_uncaptioned_sets_are_left_alone(self):
+        self.assertEqual(captions.habits(self.rows(*['sitting'] * 4)), [])
+        self.assertEqual(captions.habits([dict(caption='')] * 10), [])
