@@ -775,6 +775,11 @@ class Productions:
         projects = record.get('projects') or {}
         for output in value['outputs']:
             output['project_id'] = (projects.get(output['job']) or {}).get('id')
+            # The copy finished with the brand's end card (None without one), and the film's report: where the page
+            # is, and in one line which shots are worth another look or what was not checked.
+            output['finished'] = ((record.get('branded') or {}).get(output['job']) or {}).get('video')
+            report = (record.get('reports') or {}).get(output['job']) or {}
+            output['report'] = dict(path=report.get('path'), state=report.get('state'), summary=report.get('summary'))
         value['stalled'] = errors.with_reason(deepcopy(record.get('stalled')))
         value['progress'] = self._progress(record)
         value['over_budget'] = self._elapsed_budget(value['progress'])
@@ -1181,7 +1186,8 @@ class Productions:
                 path = folder / 'film-report.html'
                 path.write_text(film_report.page(record['state'].get('title') or record['state'].get('id'), view['shots']),
                                 encoding='utf-8')
-                saved = dict(done=True, path=str(path))
+                state, summary = film_report.verdict(film_report.rows(view['shots']))
+                saved = dict(done=True, path=str(path), state=state, summary=summary)
             except Exception as error:  # noqa: BLE001 - the film is finished either way
                 logging.getLogger(__name__).warning('A film report was not saved (%s)', type(error).__name__)
                 saved = dict(done=True, path=None)
@@ -1401,14 +1407,19 @@ class Productions:
                 if 'join' in action:
                     parts = item.get('pieces') or {}
                     shots = {t['job']: s['id'] for s in record['state']['shots'] for t in s['takes']}
-                    clips = []
+                    clips, speaking = [], []
+                    spoken = {s.get('id'): bool(s.get('lines')) for s in record['state']['screenplay'].get('shots') or ()}
                     for r in item['takes']:
                         rows = parts.get(shots.get(r))
-                        clips += ([dict(from_job=children[x['job']]['id'], **_on_frames(x['start'], x['end'])) for x in rows]
-                                  if rows else [children[r]['id']])
+                        added = ([dict(from_job=children[x['job']]['id'], **_on_frames(x['start'], x['end'])) for x in rows]
+                                 if rows else [children[r]['id']])
+                        clips += added
+                        speaking += [spoken.get(shots.get(r), False)] * len(added)
                     item = dict(kind='assemble', clips=clips, transition=item['transition'],
                                 transition_seconds=record['state']['screenplay'].get('transition_seconds', .5),
                                 match_skin=True,   # shots made one by one: skin colour evened out across the film
+                                # Which clips have lines: room tone is set under the dialogue, not beside or over it.
+                                **({'speaking': speaking} if any(speaking) else {}),
                                 # A film with an end card is saved once more by the finisher, so its join is kept finer.
                                 master=isinstance(record['state']['screenplay'].get('brand'), str),
                                 **join_finish(record['state'], item))

@@ -2517,6 +2517,7 @@ class Jobs:
                                       transition_seconds=spec['transition_seconds'], transitions=spec.get('transitions'),
                                       look=spec.get('look') or 'none', letterbox=bool(spec.get('letterbox')),
                                       match_skin=bool(spec.get('match_skin')), master=bool(spec.get('master')),
+                                      speaking=spec.get('speaking'),
                                       width=spec.get('width'),
                                       height=spec.get('height'), audio=spec['audio'], progress=progress,
                                       cancelled=lambda: bool(row.get('_cancel')))

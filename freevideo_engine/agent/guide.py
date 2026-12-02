@@ -203,7 +203,7 @@ GUIDE = {
         'and give each shot its scene; a shot that changes it writes its own blocking. Blocking and continuity go into every shot prompt.',
         'Each finished output also gives project_id: the film opened as an editing project, one part per shot with its action as the note. '
         'Finish the sound or change the cut on that project (projects get, then finish_sound); the MP4 in library_id stays as it was. '
-        'project_id is null where editing is not available.',
+        'project_id is null where editing is not available. Each output also gives finished (the copy with the brand end card, or null) and report: path of the saved film-report.html, state (clean, look or unchecked) and summary, one line naming the shots worth another look or the checks that did not run.',
         'A shot whose prompt has numbered cuts and several takes: do not stop at the first take unless every cut of it is good '
         '(scores 7 or more of 10); wait for the other takes, read segments, and choose with pieces '
         '[{take, start, end}] to take the best part of every cut from different takes. Cut only where the takes cut, '

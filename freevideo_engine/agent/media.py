@@ -202,13 +202,39 @@ SOUND_PEAK = .98     # a clip that is turned up never passes this sample peak
 CUT_FADE = .03       # s: each side of a hard cut fades this long, so two unrelated soundtracks do not click
 
 
-def sound_gains(levels, group=SOUND_GROUP, limit=SOUND_LIMIT):
+AMBIENT_UNDER = (6., 18.)   # LU: a shot nobody speaks in sits this far under the film's speaking level, no nearer, no further
+AMBIENT_LIMIT = 15.         # dB: such a shot is turned up or down by at most this
+
+
+def sound_gains(levels, group=SOUND_GROUP, limit=SOUND_LIMIT, speaking=None):
     """One gain in dB per clip from its loudness in LUFS (-inf: silent), so shots made separately sit at one level.
 
-    Takes are generated one by one and come out at different volumes, which a cut then shows as a jump. The clips
-    within `group` LU of the loudest are brought to their median, by at most `limit` dB. Quieter clips (a shot of
-    room tone or footsteps with nobody speaking) are left as they are: they are meant to be quiet."""
+    Takes are generated one by one and come out at different volumes, which a cut then shows as a jump.
+
+    With `speaking` (one true or false per clip, as a film knows from its script): the clips somebody speaks in are
+    brought to their median, by at most `limit` dB. A clip nobody speaks in is held between AMBIENT_UNDER below that
+    level: room tone that came out louder than the dialogue is turned down under it, and a shot that came out almost
+    silent is brought up to where it can be heard (a film's first run had -10 dBFS street sound next to -16 dBFS
+    lines and a -40 dBFS opening).
+
+    Without it: the clips within `group` LU of the loudest are brought to their median, by at most `limit` dB, and
+    quieter clips are left as they are."""
     finite = [level for level in levels if math.isfinite(level)]
+    if speaking is not None and len(speaking) == len(levels):
+        said = sorted(level for level, spoken in zip(levels, speaking) if spoken and math.isfinite(level))
+        if said and len(finite) >= 2:
+            middle = len(said) // 2
+            anchor = said[middle] if len(said) % 2 else (said[middle - 1] + said[middle]) / 2
+            near, far = anchor - AMBIENT_UNDER[0], anchor - AMBIENT_UNDER[1]
+            gains = []
+            for level, spoken in zip(levels, speaking):
+                if not math.isfinite(level):
+                    gains.append(0.)
+                elif spoken:
+                    gains.append(max(-limit, min(limit, anchor - level)))
+                else:
+                    gains.append(max(-AMBIENT_LIMIT, min(AMBIENT_LIMIT, min(near, max(far, level)) - level)))
+            return gains
     if len(finite) < 2:
         return [0.] * len(levels)
     top = max(finite)
@@ -281,13 +307,14 @@ def _clip_levels(plans, starts, joins, overlaps, rate):
 
 def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions=None, look='none', letterbox=False,
              width=None, height=None, audio=True, progress=None, cancelled=None, smooth_sound=True, master=False,
-             match_skin=False):
+             match_skin=False, speaking=None):
     """Join trimmed clips into one 24 fps H.264/AAC MP4.
 
     `smooth_sound` brings the clips' sound to one level (sound_gains) and fades a few hundredths of a second on each
     side of every hard cut, so separately made shots do not jump in volume or click where they meet.
     `master` saves at MASTER_OPTIONS, for a file that will be encoded again.
     `match_skin` evens out skin colour between the clips of one film (skin_gains).
+    `speaking` says for each clip whether somebody speaks in it, so room tone is set under the dialogue (sound_gains).
 
     `transition` is how every clip hands over to the next (film_look.TRANSITIONS: a cut, a crossfade, or a styled
     move), unless `transitions` lists one kind per join. `look` grades every frame (film_look.LOOKS) and
@@ -348,7 +375,11 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
     colours = skin_gains(_clip_skin(plans, width, height)) if match_skin and joins else []
     colours = colours if len(colours) == len(plans) else [1.] * len(plans)
     rate = next((plan['sample_rate'] for plan in plans if plan['sample_rate']), None) if audio else None
-    gains = sound_gains(_clip_levels(plans, starts, joins, overlaps, rate)) if rate and smooth_sound and joins else []
+    if speaking is not None and (not isinstance(speaking, (list, tuple)) or len(speaking) != len(plans)
+                                 or any(type(flag) is not bool for flag in speaking)):
+        raise ValueError('speaking must list true or false for each clip')
+    gains = (sound_gains(_clip_levels(plans, starts, joins, overlaps, rate), speaking=speaking)
+             if rate and smooth_sound and joins else [])
     gains = gains if len(gains) == len(plans) else [0.] * len(plans)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)

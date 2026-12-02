@@ -59,7 +59,40 @@ class Gains(unittest.TestCase):
         self.assertEqual(media.sound_gains([-10., -17.9], limit=2.), [-2., 2.])
 
 
+class Speaking(unittest.TestCase):
+    def test_room_tone_goes_under_the_dialogue_and_a_near_silent_shot_comes_up(self):
+        # A film's first run: an opening at -40, two loud street shots at -10, lines at -13 to -19.
+        gains = media.sound_gains([-40., -10., -10., -13., -16., -19.], speaking=[False, False, False, True, True, True])
+        self.assertEqual(gains[3:], [-3., 0., 3.])                 # lines meet at -16
+        self.assertEqual(gains[1:3], [-12., -12.])                 # street sound ends 6 under the lines
+        self.assertEqual(gains[0], 6.)                             # the opening is lifted to 18 under them
+        self.assertEqual(media.sound_gains([-25., -16., -16.], speaking=[False, True, True]), [0., 0., 0.])   # already in place
+
+    def test_limits_and_silence(self):
+        gains = media.sound_gains([-70., -16., -math.inf, -30.], speaking=[False, True, False, True])
+        self.assertEqual(gains[0], 15.)                            # never more than AMBIENT_LIMIT
+        self.assertEqual(gains[2], 0.)
+        self.assertEqual(gains[1], -6.)                            # lines to their middle (-23), 6 dB at most
+        self.assertEqual(gains[3], 6.)
+
+    def test_no_speaking_clip_falls_back_to_the_plain_rule(self):
+        self.assertEqual(media.sound_gains([-20., -16., -18.], speaking=[False, False, False]), [2., -2., 0.])
+        self.assertEqual(media.sound_gains([-20., -16., -18.], speaking=[True]), [2., -2., 0.])   # wrong length: ignored
+
+
 class Join(unittest.TestCase):
+    def test_a_loud_shot_without_lines_is_set_under_the_shot_with_lines(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            clip(folder / 'street.mp4', .3)
+            clip(folder / 'line.mp4', .1)
+            made = media.assemble([folder / 'street.mp4', folder / 'line.mp4'], folder / 'film.mp4', speaking=[False, True])
+            sound = sound_of(folder / 'film.mp4')
+            self.assertAlmostEqual(rms_db(sound[:, 24000:72000]) - rms_db(sound[:, 120000:168000]), -6, delta=1.5)
+            self.assertEqual(made['sound_gains_db'][1], 0.)
+            with self.assertRaises(ValueError):
+                media.assemble([folder / 'street.mp4', folder / 'line.mp4'], folder / 'bad.mp4', speaking=[True])
+
     def test_two_shots_come_out_at_one_level_with_a_soft_cut(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
