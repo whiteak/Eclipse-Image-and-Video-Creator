@@ -136,7 +136,7 @@ export function nextSteps(record, t = (en) => en) {
             fix.title = t('Moves the sound so the voice meets the lips, in a few seconds with no new take; the original is kept', '移动声音让台词对上口型，几秒完成，无需重拍；原片会保留');
             fix.onclick = async () => {
                 fix.disabled = true; say.textContent = t('Lining up the voice and checking again…', '正在对齐口型并重新检查…');
-                const response = await api.fetchApi('/freevideo/report-card/sync', {method: 'POST', headers, body: JSON.stringify({id})});
+                const response = await api.fetchApi('/freevideo/report-card/sync', {method: 'POST', headers, body: JSON.stringify({id, move: true})});
                 const result = await response.json().catch(() => null);
                 fix.disabled = false;
                 if (response.ok && result) showCard(result); else say.textContent = result?.error || t('Could not line it up.', '没能对齐。');

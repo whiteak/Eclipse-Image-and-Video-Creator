@@ -739,11 +739,20 @@ def register():
 
     @server.routes.post('/freevideo/report-card/sync')
     async def sync(request):
-        """Line a take's voice up with the lips (the lip-sync flag's offset); the original stays as video.unsynced.mp4."""
+        """{id, move: true}: line a take's voice up with the lips (the lip-sync flag's offset); the original stays as
+        video.unsynced.mp4. Without move: the measure only, nothing changed."""
         if request.headers.get('X-FreeVideo-Library') != '1':
             raise web.HTTPForbidden(text='Missing header')
         try:
             body = await request.json()
+            if body.get('move') is not True:
+                # Asking is not moving: a call meant to read the measure rewrote a good take's sound 83 ms early
+                # (2 Dec 2026). Without "move": true the take is left alone and only the measure is given.
+                report = await asyncio.to_thread(saved, folder_paths.get_output_directory(), body.get('id'))
+                flag = next((f for f in (report or {}).get('flags', []) if f.get('check') == 'lip_sync'), None)
+                return web.json_response(dict(moved=False, lip_sync=flag, voice_shift_ms=(report or {}).get('voice_shift_ms', 0),
+                                              note='Nothing was changed. Send "move": true to move the sound by the measured offset.'),
+                                         headers={'Cache-Control': 'no-store'})
             async with busy:
                 report = await asyncio.to_thread(line_up_voice, folder_paths.get_output_directory(),
                                                  folder_paths.get_input_directory(), body.get('id'))
