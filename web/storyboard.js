@@ -84,8 +84,13 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
     };
     host.append(read);
     const jobs = [];
+    // A shot that continues the one before carries only one small picture of each person, and with two or more cast
+    // members both faces drift (0.41-0.59 against 0.65-0.82 in the shot it continued, 2 Dec 2026). Such a shot is made as
+    // a shot of its own: it gets a storyboard picture and the model that holds several faces.
+    const apart = i => Boolean(play.shots?.[i]?.continue) && (rows[i]?.cast || []).map(p => p.character)
+        .filter(key => typeof play.characters?.[key]?.card === 'string').length >= 2;
     (play.shots || []).forEach((shot, i) => {
-        if (shot.continue) return;      // a continuing shot starts from the shot before it
+        if (shot.continue && !apart(i)) return;      // a continuing shot starts from the shot before it
         const people = (rows[i]?.cast || []).map(p => p.character).filter(Boolean);
         const cell = el('div'); cell.className = 'fv-film-shot'; cell.style.cssText = 'border:1px solid var(--border-color,#444);border-radius:8px;padding:6px;font-size:12px';
         cell.append(el('div', `${i + 1}. ${String(shot.action || shot.idea || '').slice(0, 70)}`));
@@ -249,7 +254,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
         board.append(cell);
     });
     const check = () => {
-        const wanted = (play.shots || []).map((shot, i) => shot.continue || frames[i]?.own ? true : Boolean(frames[i]?.start) && (!ends[i] || Boolean(frames[i]?.end)));
+        const wanted = (play.shots || []).map((shot, i) => (shot.continue && !apart(i)) || frames[i]?.own ? true : Boolean(frames[i]?.start) && (!ends[i] || Boolean(frames[i]?.end)));
         if (wanted.every(Boolean)) onReady(filmWith());
     };
     // The film: each shot starts (and ends) on its approved pictures; shots with two or more cast members get three
@@ -257,6 +262,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
     const filmWith = () => {
         const film = JSON.parse(JSON.stringify(play));
         film.shots.forEach((shot, i) => {
+            if (apart(i)) delete shot.continue;
             if (frames[i]?.start) shot.first = {file: frames[i].start.frame};
             if (frames[i]?.end) shot.last = {file: frames[i].end.frame};
             if (rows[i]?.ensemble || (rows[i]?.cast || []).length >= 2) shot.takes = Math.max(shot.takes || 0, 3);
