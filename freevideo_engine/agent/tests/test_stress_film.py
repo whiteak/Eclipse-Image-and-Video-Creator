@@ -63,3 +63,24 @@ class BigFeeling(unittest.TestCase):
         self.assertIn('calmest third', calm['text'])
         other = [dict(score=v) for v in (.2, .25, .3, .3, .35, .4)]
         self.assertFalse(report_card.face_summary(card, other, feeling=True)['passed'])
+
+
+class TurnedAway(unittest.TestCase):
+    card = dict(name='Scarlett', bar=.72)
+
+    def test_a_face_turned_away_all_shot_is_not_judged(self):
+        from freevideo_engine import report_card
+        track = [dict(score=.51, look=.4), dict(score=.45, look=.5)] + [dict(score=.38, look=1.5)] * 9
+        found = report_card.face_summary(self.card, track)
+        self.assertIsNone(found['passed'])
+        self.assertIn('not judged', found['text'])
+        self.assertEqual(report_card.take_qa_part(dict(faces=[found]))[0], [])
+
+    def test_only_seconds_facing_the_camera_are_judged(self):
+        from freevideo_engine import report_card
+        track = [dict(score=.8, look=.1)] * 4 + [dict(score=.4, look=1.4)] * 6
+        found = report_card.face_summary(self.card, track)
+        self.assertTrue(found['passed'])
+        self.assertIn('left out', found['text'])
+        wrong = report_card.face_summary(self.card, [dict(score=.3, look=.1)] * 4 + [dict(score=.4, look=1.4)] * 6)
+        self.assertIs(wrong['passed'], False)

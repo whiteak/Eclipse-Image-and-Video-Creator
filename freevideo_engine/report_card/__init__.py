@@ -13,6 +13,7 @@ Checks, all on the CPU and none of them downloading anything:
   (film_look.exposure). These are advice: they never fail a take, since a dark or pale picture may be the style.
 """
 import json
+import math
 import os
 import re
 import subprocess
@@ -236,7 +237,7 @@ def assign(samples, names, min_px=MIN_FACE_PX, strangers=False):
             name = face.get('name')
             if name in tracks and name not in taken and (face.get('score') or 0) >= SAME_PERSON:
                 taken.add(name)
-                tracks[name].append(dict(t=sample['t'], score=face['score'], x=(x0 + x1) / 2, size=y1 - y0))
+                tracks[name].append(dict(t=sample['t'], score=face['score'], x=(x0 + x1) / 2, size=y1 - y0, look=face.get('look')))
             elif name in tracks:
                 loose.append(face)
         if strangers:
@@ -246,7 +247,7 @@ def assign(samples, names, min_px=MIN_FACE_PX, strangers=False):
                     taken.add(name)
                     x0, y0, x1, y1 = face['box']
                     tracks[name].append(dict(t=sample['t'], score=face.get('score') or 0., x=(x0 + x1) / 2, size=y1 - y0,
-                                             stranger=True))
+                                             stranger=True, look=face.get('look')))
     return tracks, small
 
 
@@ -407,6 +408,10 @@ def motion_flags(tracks, width, cuts=()):
     return flags
 
 
+TURNED = .65          # faces.turn beyond this (about 30 degrees round) is turned away: its score says little
+FACING_LEAST, FACING_SHARE = 2, .25    # seconds facing the camera a face needs to be judged: this many, and this share
+
+
 def big_feeling(folder):
     """Whether the take's own words (its lines left out) ask for a big expression: a laugh, tears, a shout."""
     from ..agent.drama import BIG_FEELING
@@ -421,6 +426,20 @@ def face_summary(card, track, min_px=MIN_FACE_PX, feeling=False):
     if not track:
         return dict(name=card['name'], scored=0, passed=None,
                     text='%s: no face big enough to score (%d px or more).' % (card['name'], min_px))
+    # A face turned well away from the camera scores low whoever it is (a couple laughing toward each other, 50-60
+    # degrees round: 0.33-0.45 for her and 0.52-0.56 for him, on a take that was plainly both of them, 2 Dec 2026).
+    # Only seconds facing the camera are judged; with too few of them the face is not judged at all.
+    seen = len(track)
+    facing = [p for p in track if not isinstance(p.get('look'), (int, float)) or abs(p['look']) <= TURNED]
+    if len(facing) < max(FACING_LEAST, math.ceil(seen * FACING_SHARE)):
+        values = sorted(p['score'] for p in track)
+        lost = sum(1 for p in track if p.get('stranger'))
+        return dict(name=card['name'], scored=seen, median=round(values[len(values) // 2], 3), worst=round(values[0], 3),
+                    bar=card['bar'], passed=None, turned=seen - len(facing),
+                    text='%s: not judged, turned away from the camera for %d of %d seconds (median %.2f while turned; '
+                         'a turned face scores low whoever it is).' % (card['name'], seen - len(facing), seen, values[len(values) // 2]),
+                    **({'lost': lost} if lost else {}))
+    turned, track = seen - len(facing), facing
     values = sorted(p['score'] for p in track)
     median = values[len(values) // 2]
     share = sum(v >= card['bar'] for v in values) / len(values)
@@ -440,6 +459,8 @@ def face_summary(card, track, min_px=MIN_FACE_PX, feeling=False):
     if calm is not None:
         text += (' The shot asks for a big expression, so it is judged on its calmest third of seconds: %.2f (%s).'
                  % (calm, 'pass' if passed else 'below the bar'))
+    if turned:
+        text += ' %d more seconds turned away from the camera are left out.' % turned
     if lost:
         text += ' For %d of %d seconds the face on screen did not look like %s at all.' % (lost, len(values), card['name'])
     return dict(name=card['name'], scored=len(values), median=round(median, 3), worst=round(values[0], 3),
