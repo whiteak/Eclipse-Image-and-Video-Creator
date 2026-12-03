@@ -930,6 +930,7 @@ def take_qa_part(report):
 
 NOT_CHECKED = ('Faces not checked', 'Speech not checked')
 CUT_MATCH = 0.6   # s, as take_qa: a cut this close to a planned one is that cut
+OPENING_RESTART = 2.   # s: a jump to another picture this early fails the take whatever take_qa saw
 
 
 def unchecked(lines):
@@ -955,6 +956,9 @@ def for_take(output_root, input_root, identity, planned=None, seen=None):
     problems, notes = take_qa_part(report)
     if planned is not None:
         jumps = unplanned_cuts(report, planned, seen)
+        # A jump in the opening seconds is the take restarting from another picture (a studio still morphing into the
+        # set): take_qa can miss a slow one, so the Report Card's own reading is enough there (3 Dec 2026, "One Tap").
+        jumps = sorted(set(jumps) | {t for t in unplanned_cuts(report, planned) if t <= OPENING_RESTART})
         if jumps:
             problems.append('the picture jumps to another shot at %s, which the script does not ask for'
                             % ', '.join('%.1f s' % t for t in jumps))

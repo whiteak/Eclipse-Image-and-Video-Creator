@@ -149,30 +149,18 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     const present = kind === 'start' && opens.length && arrival ? opens : people;
                     const photos = photosFor(present), faces = present.flatMap(key => photos[key]);
                     const carded = present.filter(key => typeof play.characters?.[key]?.card === 'string');
-                    // One person with a LoRA Studio recipe in a tall film: the shot starts from their own approved still, with their
-                    // LoRA; no picture is drawn. Every Scarlett take at 0.74-0.88 was made this way (the take may cut off the still
-                    // after a few frames, which the Report Card trims). In a wide film the stills are tall, so the shot starts from
-                    // her LoRA alone: no picture is drawn (a drawn picture sends the shot to the ensemble model, which takes no LoRA).
-                    const [aw, ah] = String(play.aspect || '9:16').split(':').map(Number);
+                    // One person with a LoRA Studio recipe: the shot is filmed from their LoRA with no picture, in a tall film
+                    // as in a wide one. A tall film used to start from their approved still on its grey studio backdrop, and
+                    // four of five such shots opened on the backdrop and morphed into the set over 1.2-1.7 s (3 Dec 2026);
+                    // the engine no longer starts film shots from it. In a wide film a lone cast member's shot drawn as
+                    // pictures went to the model that takes no LoRA, and in a wide doorway shot her face read as somebody
+                    // else for 7 of 8 seconds (0.19-0.23); her own LoRA with no picture passed (0.72) (2 Dec 2026).
                     const lone = people.length === 1 && carded.length === 1;
-                    const solo = kind === 'start' && !ends[i] && lone;
-                    const still = solo && !(aw > ah) ? castPhotos[play.characters[carded[0]].card]?.still : null;
-                    // In a wide film this holds with an end picture too. A lone cast member's shot drawn as pictures went
-                    // to the model that takes no LoRA, and in a wide doorway shot her face read as somebody else for 7
-                    // of 8 seconds (0.19-0.23, with or without the end picture); her own LoRA with no picture passed
-                    // (0.72), and with the picture as first frame it showed one frame of it and jumped (2 Dec 2026).
-                    if (lone && aw > ah && castPhotos[play.characters[carded[0]].card]?.still) {
+                    if (lone && castPhotos[play.characters[carded[0]].card]?.still) {
                         frames[i] = {own: true};
                         say.textContent = kind === 'start'
                             ? t(`Starts from ${play.characters[carded[0]].name || carded[0]}'s own LoRA look, no picture needed.`, `用${play.characters[carded[0]].name || carded[0]}自己的LoRA开始，无需画面。`)
                             : t('No end picture: this shot is filmed from the LoRA look, which holds the face.', '不画结尾画面：此镜头用LoRA拍摄以保持人脸。');
-                        check();
-                        return;
-                    }
-                    if (still) {
-                        frames[i] = {own: true};
-                        img.src = api.apiURL('/view?' + new URLSearchParams({filename: still.split('/').pop(), subfolder: still.split('/').slice(0, -1).join('/'), type: 'input'}));
-                        say.textContent = t(`Starts from ${play.characters[carded[0]].name || carded[0]}'s own approved still.`, `从${play.characters[carded[0]].name || carded[0]}自己的定妆照开始。`);
                         check();
                         return;
                     }

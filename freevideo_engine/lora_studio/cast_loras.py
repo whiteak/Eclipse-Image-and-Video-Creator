@@ -45,6 +45,11 @@ def shot_of(text):
     return 'close' if _CLOSE.search(text) else 'waist' if _WAIST.search(text) else 'default'
 
 
+def film(text):
+    """Whether a prompt is a film shot's (agent.drama writes them in the structured form)."""
+    return isinstance(text, str) and text.lstrip().startswith('integrated_multimodal_description:')
+
+
 def recipe(text, media, width, height, *, folders=None):
     """(text, media, width, height) with the first linked card's recipe applied: its words after the prompt, its
     size, and a still of the card as the first frame when the request has none. Nothing changes without a recipe."""
@@ -73,6 +78,11 @@ def recipe(text, media, width, height, *, folders=None):
             width, height = size
     # A wide request with a tall card starts from the card's wide stills when it has them ("first_frames_wide").
     frames = (link.get('first_frames') if same_shape else link.get('first_frames_wide') if width > height else None) or {}
+    if film(text):
+        # A film shot is set somewhere: started from the card's still on its grey studio backdrop, four of five tall solo
+        # shots opened on the backdrop and morphed into the set over 1.2-1.7 s, too long to trim (3 Dec 2026). The LoRA
+        # holds the face without it, as in wide films (0.74-0.80).
+        frames = {}
     if isinstance(media, dict) and 'first' not in media and isinstance(frames, dict) and frames:
         name = frames.get(shot) or frames.get('default') or next(iter(frames.values()))
         root = Path(folders.get_input_directory()).resolve()

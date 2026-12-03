@@ -494,6 +494,13 @@ def off_camera(text, many=False):
 EYE_LINE_MANY = ('%s are in one conversation, not talking to the camera: everyone looks at whoever is speaking. The '
                  'bodies stay angled toward the camera and only the heads turn partly toward the speaker, so the faces '
                  'are seen in three-quarter view with both eyes visible, never side-on in profile, and nobody looks into the lens.')
+# Shots asked for as "close-up, head and shoulders" came out full figure and standing (3 Dec 2026, a tall film whose
+# solo shots started from the card's full-length still): the framing is said once more as something that holds.
+CLOSE_FRAMING = re.compile(r'\b(extreme close[- ]?up|close[- ]?up|head and shoulders|head-and-shoulders|tight shot)\b', re.I)
+MEDIUM_FRAMING = re.compile(r'\b(medium shot|medium close[- ]?up|waist[- ]?up|mid shot)\b', re.I)
+HOLD_CLOSE = ('The framing stays this close for the whole shot: the head and shoulders fill the frame, and the camera '
+              'never pulls back to show the body, legs or feet.')
+HOLD_MEDIUM = ('The framing stays waist-up for the whole shot: the camera never pulls back to show the legs or feet.')
 LISTEN_ONE = ('While the line is spoken, %s listens with the lips closed: halfway through, %s gives a small nod, then '
               'shifts a little in the seat and settles again.')
 LISTEN_TWO = ('While the line is spoken, %s and %s listen with the lips closed: halfway through, they exchange a quick '
@@ -624,6 +631,11 @@ def prompt(play, shot):
     if len(people) > 1 and speakers and not LOOKS_AWAY.search(asked):
         names = [_cap(characters[key].get('name') or key) for key in people]
         body += ' ' + (EYE_LINE if len(names) == 2 else EYE_LINE_MANY) % (', '.join(names[:-1]) + ' and ' + names[-1])
+    framing = shot.get('framing') or ''
+    if people and not cuts and CLOSE_FRAMING.search(framing) and 'medium' not in framing.lower():
+        body += ' ' + HOLD_CLOSE
+    elif people and not cuts and MEDIUM_FRAMING.search(framing):
+        body += ' ' + HOLD_MEDIUM
     listeners = [key for key in people if key not in speakers]
     if speakers and listeners and not cuts:
         names = [_cap(characters[key].get('name') or key) for key in listeners]
