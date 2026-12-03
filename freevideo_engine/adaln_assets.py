@@ -243,6 +243,11 @@ def restore_projections(cache, manifest):
     rows = projection_groups(manifest)
     if not rows:
         raise ValueError('This model has no original AdaLN projection source')
+    if '+ref2va-adaln' in str(manifest.get('source_id', '')):
+        # The ensemble package (hybrid_cache) mixes two models' projections: no published file matches blocks 25-49,
+        # so a fetch can only fail after many GB (it did, 3 Dec 2026). Its tables are made locally instead.
+        raise ValueError('The ensemble model has no table for this schedule. Build its tables again '
+                         '(hybrid_cache.build); nothing is downloaded for it.')
     missing = []
     for row in rows:
         path = asset_path(cache, row['file'])
