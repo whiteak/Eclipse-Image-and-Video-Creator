@@ -69,6 +69,12 @@ class ComfyPort:
         model = image_pack.base(installation()[1]['model_root']) / MODEL_FILE
         return inspect(path, seconds, model, self.output_root / 'FreeVideo' / '.editor' / 'speech')
 
+    def face_pass(self, identity):
+        """Redraws a film take's faces that fall under the bar (face_detail.film_pass); a note, or None."""
+        from ..face_detail import film_pass
+        return film_pass('http://127.0.0.1:%d' % self.server.port, self.output_root, self.input_root, identity,
+                         set(self.folders.get_filename_list('loras')))
+
     def library_video(self, identity):
         from ..comfy_library import _video, _report
         try:

@@ -1433,6 +1433,7 @@ class Productions:
         except Exception as error:  # noqa: BLE001 - a failed check must not block the film; the judge sees it as unchecked
             logging.getLogger(__name__).warning('A take could not be checked (%s)', type(error).__name__)
             result = dict(error=type(error).__name__, problems=[], notes=[], ok=True)
+        result = self._face_pass(library, result, planned)
         with self.changed:
             self._inspecting.discard((identity, job))
             if identity not in self.records:
@@ -1441,6 +1442,33 @@ class Productions:
             draft.setdefault('qa', {})[job] = result
             self._bump(draft)
             self._save(draft)
+
+    def _face_pass(self, library, result, planned):
+        """A take that failed only because a face fell under the bar has those faces redrawn from the card photos
+        (face_detail.film_pass, a few minutes a face on the GPU) and is checked again, so a take that is right but for
+        the likeness is kept instead of reshot. Runs off the CPU lock; any failure leaves the check as it was."""
+        face = getattr(self.jobs.port, 'face_pass', None)
+        problems = result.get('problems') or []
+        if (face is None or result.get('error') or not problems
+                or not all("'s face " in str(p) and ', under ' in str(p) for p in problems)):
+            return result
+        from ..face_detail import film_switch
+        if not film_switch():
+            return result
+        try:
+            note = face(library)
+            if not note:
+                return result
+            with self.jobs.cpu:
+                from ..report_card import for_take
+                again, notes = for_take(self.jobs.port.output_root, self.jobs.port.input_root, library,
+                                        planned=planned, seen=result.get('cuts'))
+            kept = [p for p in result['problems'] if "'s face " not in str(p)]
+            faces = [n for n in result['notes'] if "'s face " not in str(n)]
+            return dict(result, problems=kept + again, notes=faces + notes + [note], ok=not (kept + again))
+        except Exception as error:  # noqa: BLE001 - the take is judged as filmed
+            logging.getLogger(__name__).warning('The face pass did not run on a take (%s)', error)
+            return dict(result, notes=result['notes'] + ['Face pass could not run (%s)' % type(error).__name__])
 
     def _execute(self, identity, action):
         """Carry out one action; True when it changed a child, a receipt or a tombstone."""

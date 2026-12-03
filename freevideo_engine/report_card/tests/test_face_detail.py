@@ -237,3 +237,39 @@ class Pasting(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FilmPass(unittest.TestCase):
+    def report(self, folder, faces):
+        from freevideo_engine.report_card import FILE
+        (folder / FILE).write_text(json.dumps(dict(faces=faces)), encoding='utf-8')
+
+    def test_only_the_short_faces_are_redrawn_and_the_gain_is_said(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            self.report(folder, [dict(name='Ann', median=.69, passed=False), dict(name='Bob', median=.8, passed=True),
+                                 dict(name='Cy', median=None, passed=False)])
+            made = dict(face_detail=dict(people=[dict(name='Ann', before=.691, after=.769, kept=True)]))
+            with mock.patch('freevideo_engine.report_card.take_folder', return_value=folder), \
+                    mock.patch.object(fd, 'apply', return_value=made) as apply:
+                note = fd.film_pass('http://x', root, root, 'take', set())
+            self.assertEqual(apply.call_args.kwargs['only'], ['Ann'])
+            self.assertEqual(note, 'Faces redrawn from the card photos: Ann 0.69 to 0.77')
+
+    def test_a_take_that_passed_or_was_already_redrawn_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            self.report(folder, [dict(name='Ann', median=.8, passed=True)])
+            with mock.patch('freevideo_engine.report_card.take_folder', return_value=folder), \
+                    mock.patch.object(fd, 'apply') as apply:
+                self.assertIsNone(fd.film_pass('http://x', root, root, 'take', set()))
+                self.report(folder, [dict(name='Ann', median=.6, passed=False)])
+                (folder / fd.STATE).write_text('{}', encoding='utf-8')
+                self.assertIsNone(fd.film_pass('http://x', root, root, 'take', set()))
+            apply.assert_not_called()
+
+    def test_the_switch(self):
+        with mock.patch.dict('os.environ', {'FREEVIDEO_FILM_FACE_PASS': '0'}):
+            self.assertFalse(fd.film_switch())
+        with mock.patch.dict('os.environ', {}, clear=True):
+            self.assertTrue(fd.film_switch())

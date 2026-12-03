@@ -526,6 +526,42 @@ def applied(output_root, identity):
         return None
 
 
+def film_switch():
+    """Whether a film redraws the faces of its takes that fall under the bar (on unless FREEVIDEO_FILM_FACE_PASS=0).
+    Jason judged a photo-guided pass fine by eye on 3 Dec 2026 (a face 0.69 rose to 0.77 with no seam)."""
+    import os
+    return os.environ.get('FREEVIDEO_FILM_FACE_PASS', '1').strip().lower() not in ('0', 'off', 'no', 'false')
+
+
+def short_faces(report):
+    """Names of the faces a take's Report Card failed that were seen well enough to redraw."""
+    return [f['name'] for f in (report or {}).get('faces') or ()
+            if f.get('passed') is False and f.get('median') is not None]
+
+
+def film_pass(url, output_root, input_root, identity, lora_names):
+    """A film take whose faces fall under the bar gets the face pass (card photos, strong) for those people only,
+    once: a take that already had one is left as it is. Returns a note for the take's check, or None when nothing ran."""
+    from .report_card import take_folder, FILE
+    folder = take_folder(Path(output_root).resolve(), identity)
+    if (folder / STATE).is_file():
+        return None
+    try:
+        report = json.loads((folder / FILE).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    names = short_faces(report)
+    if not names:
+        return None
+    report = apply(url, output_root, input_root, identity, lora_names, only=names)
+    people = (report.get('face_detail') or {}).get('people') or []
+    kept = ['%s %.2f to %.2f' % (p['name'], p['before'], p['after']) for p in people
+            if p.get('kept') and p.get('before') is not None and p.get('after') is not None]
+    if kept:
+        return 'Faces redrawn from the card photos: ' + ', '.join(kept)
+    return 'Face pass tried on %s; the score did not rise, so the take is as filmed' % ', '.join(names)
+
+
 def register():
     from aiohttp import web
     import asyncio
