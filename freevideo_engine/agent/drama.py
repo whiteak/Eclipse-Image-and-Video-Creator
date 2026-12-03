@@ -464,6 +464,30 @@ STEADY_GAZE = '%s %s a steady gaze on the camera for the whole shot.'
 # camera". A shot with two or more cast and a line now says where the eyes go, unless its own words already do.
 EYE_LINE = ('%s talk to each other, not to the camera: whoever speaks looks at the other, who looks back at them, so '
             'their faces are seen turned partly toward each other in three-quarter view and nobody looks into the lens.')
+# The script guide used to ask two-person shots to face the camera, so scripts say "faces to the camera": in a shot
+# where two or more talk, those words are what EYE_LINE replaces, so they are turned toward the others and do not count
+# as the shot directing the eyes itself.
+TO_CAMERA = re.compile(r'\b(?P<verb>(?:fac(?:e|es|ing)(?: turned)?)|turn(?:s|ed|ing)?|look(?:s|ing)?|gaz(?:e|es|ing)|eyes)'
+                       r'(?P<to>\s+(?:(?:in)?to|toward|towards|at|on))?\s+(?:the )?(?:camera|lens)(?: at a slight angle)?\b', re.I)
+
+
+def off_camera(text, many=False):
+    """A conversation shot's words with their asks to face the camera turned toward the other people (TO_CAMERA)."""
+    if not text:
+        return text
+
+    def other(hit):
+        verb, others = hit.group('verb'), ('the others' if many else 'the other person')
+        if verb.lower().startswith('facing'):
+            return verb + ' each other'
+        if verb.lower().startswith('fac') and hit.group('to'):
+            return verb + ' toward each other'     # "faces to the camera": their faces
+        if verb.lower().startswith('fac'):
+            return verb + ' ' + others             # "she faces the camera"
+        return verb + ' toward ' + others
+    return TO_CAMERA.sub(other, text)
+
+
 EYE_LINE_MANY = ('%s are in one conversation, not talking to the camera: everyone looks at whoever is speaking, so the '
                  'faces are seen turned partly toward the speaker in three-quarter view and nobody looks into the lens.')
 LISTEN_ONE = ('While the line is spoken, %s listens with the lips closed: halfway through, %s gives a small nod, then '
@@ -481,6 +505,18 @@ def prompt(play, shot):
         return shot['prompt']
     characters = play.get('characters', {})
     people = cast(play, shot)
+    # Two or more cast and a line: a conversation, whose eyes EYE_LINE directs, so its asks to face the camera go.
+    talk = len(people) > 1 and any(isinstance(line, dict) and line.get('who') in characters
+                                   for row in (shot.get('cuts') or [shot]) for line in row.get('lines') or ())
+    # The shot's own words on where the eyes go, before any ask to face the camera is turned (EYE_LINE reads these).
+    asked = ' '.join(TO_CAMERA.sub('', x.get(k) or '') for x in [shot] + list(shot.get('cuts') or [])
+                     for k in ('framing', 'action', 'camera') if isinstance(x.get(k) or '', str))
+    if talk:
+        many = len(people) > 2
+        shot = dict(shot, **{k: off_camera(shot[k], many) for k in ('framing', 'action', 'camera') if isinstance(shot.get(k), str)})
+        if shot.get('cuts'):
+            shot['cuts'] = [dict(c, **{k: off_camera(c[k], many) for k in ('framing', 'action', 'camera') if isinstance(c.get(k), str)})
+                            for c in shot['cuts']]
     lead = ', '.join(x for x in (play.get('style'), shot.get('framing')) if x)
     # A speaker's number is its place in the order of vocal events of this video (the official rule): the first
     # voice heard is (S1), the next new one (S2); the number is reused at every later line of the same shot.
@@ -581,7 +617,7 @@ def prompt(play, shot):
         body += ' ' + SPEAKS_AT_ONCE % (_cap(characters[speakers[0]].get('name') or speakers[0]), 'begins')
     if len(people) == 1 and not cuts and PUSH_IN.search(shot.get('camera') or '') and not LOOKS_AWAY.search(shot.get('action') or ''):
         body += ' ' + STEADY_GAZE % (_cap(characters[people[0]].get('name') or people[0]), 'holds')
-    if len(people) > 1 and speakers and not LOOKS_AWAY.search(scene_words):
+    if len(people) > 1 and speakers and not LOOKS_AWAY.search(asked):
         names = [_cap(characters[key].get('name') or key) for key in people]
         body += ' ' + (EYE_LINE if len(names) == 2 else EYE_LINE_MANY) % (', '.join(names[:-1]) + ' and ' + names[-1])
     listeners = [key for key in people if key not in speakers]

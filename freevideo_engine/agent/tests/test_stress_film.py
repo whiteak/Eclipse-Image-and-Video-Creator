@@ -205,3 +205,31 @@ class EyeLine(unittest.TestCase):
                                              lines=[dict(who='s', line='Hi.')]))
         for text in (alone, quiet, own):
             self.assertNotIn('not to the camera', text)
+
+
+class FacesToCamera(unittest.TestCase):
+    """Old scripts ask two people to face the camera; in a conversation that is what the eye line replaces."""
+
+    def play(self):
+        return dict(characters=dict(s=dict(name='Scarlett'), j=dict(name='James')))
+
+    def test_faces_to_the_camera_is_turned_and_the_eye_line_still_given(self):
+        from freevideo_engine.agent import drama
+        text = drama.prompt(self.play(), dict(cast=['s', 'j'], framing='Medium two-shot, both facing the camera at a slight angle.',
+                                              action='They sit across the table, faces to the camera, and talk.',
+                                              lines=[dict(who='s', line='Hi.')]))
+        self.assertNotIn('camera at a slight angle', text)
+        self.assertNotIn('faces to the camera', text)
+        self.assertIn('faces toward each other', text)
+        self.assertIn('Scarlett and James talk to each other, not to the camera', text)
+
+    def test_words(self):
+        from freevideo_engine.agent import drama
+        self.assertEqual(drama.off_camera('He looks into the camera and smiles.'), 'He looks toward the other person and smiles.')
+        self.assertEqual(drama.off_camera('She faces the camera.', many=True), 'She faces the others.')
+        self.assertEqual(drama.off_camera('The camera pushes in slowly.'), 'The camera pushes in slowly.')
+
+    def test_a_lone_speaker_keeps_the_camera(self):
+        from freevideo_engine.agent import drama
+        text = drama.prompt(self.play(), dict(cast=['s'], action='She looks into the camera.', lines=[dict(who='s', line='Hi.')]))
+        self.assertIn('looks into the camera', text)
