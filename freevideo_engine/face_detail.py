@@ -239,8 +239,11 @@ def paste(source, out, people):
             for person in people:
                 x, y, w, h = person['box']
                 clip = stack.enter_context(av.open(str(person['video'])))
-                redrawn.append(f.to_ndarray(width=w, height=h, format='rgb24', interpolation='LANCZOS')
-                               for f in clip.decode(clip.streams.video[0]))
+                # Each person's own size, bound now: read when the frames are, every clip came out at the last
+                # person's window size and the first paste of two people stopped on it (3 Dec 2026).
+                redrawn.append((lambda clip=clip, w=w, h=h: (
+                    f.to_ndarray(width=w, height=h, format='rgb24', interpolation='LANCZOS')
+                    for f in clip.decode(clip.streams.video[0])))())
             for index, frame in enumerate(reader.decode(stream)):
                 array = frame.to_ndarray(format='rgb24')
                 t = index / float(rate)
@@ -340,6 +343,21 @@ def redraw(url, output_root, clip, text, lora, strength, level, seed=SEED, wait=
             return video
 
 
+def timing(video):
+    """Where a pass spent its time, from the engine's own record beside the redrawn clip (seconds); {} when unread."""
+    try:
+        engine = json.loads(Path(video).with_suffix('.engine.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    found = {}
+    for key in ('first_pass_load_seconds', 'sample_seconds', 'decode_seconds', 'load_seconds', 'total_seconds'):
+        if isinstance(engine.get(key), (int, float)):
+            found[key] = round(engine[key], 1)
+    if isinstance(engine.get('step_seconds'), list):
+        found['step_seconds'] = [round(v, 1) for v in engine['step_seconds'] if isinstance(v, (int, float))]
+    return found
+
+
 def _forget(output_root, video):
     """A redrawn clip is a work of its own in Creations until it is pasted in: it is removed from there after."""
     try:
@@ -396,13 +414,22 @@ def apply(url, output_root, input_root, identity, lora_names, update=lambda **va
                 row.update(kept=False, why='face not found often enough to follow')
                 continue
             x, y, w, h, size = window(track, width, height)
-            clip = staging / ('%s-%d.mp4' % (run, number))
-            update(phase='rendering', person=name, done=number, of=len(cast))
-            cut(source, clip, (x, y, w, h), size)
-            staged.append(clip)
-            video = redraw(url, output_root, clip, prompt_for(name, speaks(prompt, name), person['trigger']),
-                           person['lora'], person['strength'], level, seed=SEED + number)
-            made.append(video)
+            # The redrawn clip is kept beside the take, named by who, how strongly and which window: a pass that is
+            # run again (after a failed paste, or to look at it once more) does not film the face a second time.
+            video = folder / ('video.face-%s-%s-%d-%d-%d-%d.mp4' % (level, person['id'], x, y, w, h))
+            if not video.is_file():
+                clip = staging / ('%s-%d.mp4' % (run, number))
+                update(phase='rendering', person=name, done=number, of=len(cast))
+                cut(source, clip, (x, y, w, h), size)
+                staged.append(clip)
+                started = time.monotonic()
+                work = redraw(url, output_root, clip, prompt_for(name, speaks(prompt, name), person['trigger']),
+                              person['lora'], person['strength'], level, seed=SEED + number)
+                row['minutes'] = round((time.monotonic() - started) / 60, 1)
+                row['timing'] = timing(work)
+                import shutil
+                shutil.copyfile(work, video)
+                made.append(work)
             row.update(box=[x, y, w, h], zoom=round(size[1] * 1.5 / h, 2), _paste=dict(video=video, box=(x, y, w, h), track=track))
         pasted = [row for row in done if '_paste' in row]
         if pasted:

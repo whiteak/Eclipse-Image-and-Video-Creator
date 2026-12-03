@@ -129,6 +129,7 @@ class Pass(unittest.TestCase):
 
             def redraw(url, output_root, clip, text, lora, strength, level, seed=0):
                 said.append((text, lora, level))
+                (root / 'redrawn.mp4').write_bytes(b'r')
                 return root / 'redrawn.mp4'
             with mock.patch('freevideo_engine.report_card.take_folder', return_value=folder), \
                     mock.patch('freevideo_engine.report_card.cast_cards', return_value=cards), \
@@ -151,6 +152,7 @@ class Pass(unittest.TestCase):
         self.assertEqual(len(pasted[1]), 1)
         self.assertEqual(files['video.mp4'], b'pasted 1')
         self.assertEqual(files[fd.ORIGINAL], b'take')
+        self.assertEqual(sum(name.startswith('video.face-detail-') and name.endswith('.mp4') for name in files), 2)   # kept for a rerun
         self.assertIn('is the one speaking', said[0][0])
         self.assertIn('does not speak', said[1][0])
         self.assertEqual([lora for _, lora, _ in said], ['a1.safetensors', 'b1.safetensors'])
@@ -166,6 +168,49 @@ class Pass(unittest.TestCase):
         report, pasted, said, files = self.run_pass(dict(Ann=.80, Bob=.70), only=['Ann'], level='detail-strong')
         self.assertEqual([(lora, level) for _, lora, level in said], [('a1.safetensors', 'detail-strong')])
         self.assertEqual(files['video.mp4'], b'pasted 1')
+
+
+class Pasting(unittest.TestCase):
+    def test_two_people_with_windows_of_different_sizes_are_pasted_each_at_their_own(self):
+        import av
+        import numpy as np
+        from fractions import Fraction
+
+        def clip(path, width, height, colour, sound=False):
+            with av.open(str(path), 'w', format='mp4') as writer:
+                picture = writer.add_stream('libx264', rate=24)
+                picture.width, picture.height, picture.pix_fmt = width, height, 'yuv420p'
+                audio = writer.add_stream('aac', rate=32000) if sound else None
+                for index in range(6):
+                    image = av.VideoFrame.from_ndarray(np.full((height, width, 3), colour, np.uint8), format='rgb24').reformat(format='yuv420p')
+                    image.pts, image.time_base = index, Fraction(1, 24)
+                    for packet in picture.encode(image):
+                        writer.mux(packet)
+                for packet in picture.encode(None):
+                    writer.mux(packet)
+                if audio is not None:
+                    frame = av.AudioFrame.from_ndarray(np.zeros((2, 8000), np.float32), format='fltp', layout='stereo')
+                    frame.sample_rate, frame.pts = 32000, 0
+                    for packet in audio.encode(frame):
+                        writer.mux(packet)
+                    for packet in audio.encode(None):
+                        writer.mux(packet)
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            clip(root / 'take.mp4', 640, 384, 60, sound=True)
+            clip(root / 'a.mp4', 192, 128, 200)
+            clip(root / 'b.mp4', 192, 128, 200)
+            people = [dict(video=root / 'a.mp4', box=(20, 40, 168, 96), track=[(0., [80, 60, 130, 120])]),
+                      dict(video=root / 'b.mp4', box=(300, 30, 252, 144), track=[(0., [400, 60, 470, 140])])]
+            fd.paste(root / 'take.mp4', root / 'out.mp4', people)
+            with av.open(str(root / 'out.mp4')) as made:
+                self.assertEqual(len(made.streams.audio), 1)
+                frame = next(made.decode(video=0)).to_ndarray(format='rgb24')
+            self.assertEqual(frame.shape, (384, 640, 3))
+            # both faces were pasted (brighter than the take), and the picture outside the ovals is the take's
+            self.assertGreater(int(frame[90, 105, 0]), 75)
+            self.assertGreater(int(frame[100, 435, 0]), 75)
+            self.assertLess(abs(int(frame[300, 600, 0]) - 60), 6)
 
 
 if __name__ == '__main__':
