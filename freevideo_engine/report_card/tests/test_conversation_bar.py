@@ -45,3 +45,8 @@ class FarTurn(unittest.TestCase):
         self.assertTrue(face['passed'])
         self.assertIn('past three-quarter', face['text'])
         self.assertFalse(rc.face_summary(dict(name='Ann', bar=.72), track(.47, 1.8), talking=True)['passed'])
+
+
+class TurnShown(unittest.TestCase):
+    def test_the_face_row_carries_its_turn(self):
+        self.assertEqual(rc.face_summary(dict(name='Ann', bar=.72), track(.8, -1.6))['turn'], 1.6)

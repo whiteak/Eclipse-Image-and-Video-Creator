@@ -517,8 +517,11 @@ def face_summary(card, track, min_px=MIN_FACE_PX, talking=False):
         text += ' %d more seconds turned away from the camera are left out.' % turned
     if lost:
         text += ' For %d of %d seconds the face on screen did not look like %s at all.' % (lost, len(values), card['name'])
+    # How far the face is turned in its middle second (0 front on, about 0.5 three-quarter, 2 or more profile).
+    turns = sorted(abs(p['look']) for p in track if isinstance(p.get('look'), (int, float)))
+    extra = dict(**({'lost': lost} if lost else {}), **({'turn': round(turns[len(turns) // 2], 2)} if turns else {}))
     return dict(name=card['name'], scored=len(values), median=round(median, 3), worst=round(values[0], 3),
-                share=round(share, 2), bar=card['bar'], passed=passed, text=text, **({'lost': lost} if lost else {}))
+                share=round(share, 2), bar=card['bar'], passed=passed, text=text, **extra)
 
 
 # --- The card -----------------------------------------------------------------------------------------------------
