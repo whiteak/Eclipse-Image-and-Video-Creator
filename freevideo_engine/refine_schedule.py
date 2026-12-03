@@ -10,7 +10,16 @@ VIDEO_SIGMAS = (0.9035, 0.6316, 0.3158, 0.)
 # three steps add detail at the larger size while the picture keeps its content.
 UPSCALE = 'upscale-sigma3-v1'
 UPSCALE_SIGMAS = (0.30, 0.2097, 0.1049, 0.)
-SIGMAS = {COMMUNITY: VIDEO_SIGMAS, UPSCALE: UPSCALE_SIGMAS}
+# A face-detail pass (fork addition, face_detail): a close crop of a finished take, redrawn part of the way with
+# that person's LoRA. The same clocks scaled to start at 0.55 (and 0.70 for the stronger one), so the features of a
+# face are drawn again while its pose, light and movement stay; the take's own sound is used as is.
+DETAIL = 'detail-sigma3-v1'
+DETAIL_SIGMAS = (0.55, 0.3845, 0.1922, 0.)
+DETAIL_STRONG = 'detail-strong-sigma3-v1'
+DETAIL_STRONG_SIGMAS = (0.70, 0.4893, 0.2447, 0.)
+SIGMAS = {COMMUNITY: VIDEO_SIGMAS, UPSCALE: UPSCALE_SIGMAS, DETAIL: DETAIL_SIGMAS, DETAIL_STRONG: DETAIL_STRONG_SIGMAS}
+FROM_VIDEO = (UPSCALE, DETAIL, DETAIL_STRONG)   # the first pass is a finished video: only the refinement is sampled
+DETAILS = {'detail': DETAIL, 'detail-strong': DETAIL_STRONG}   # as the node's Upscale size names them
 
 
 def sigmas(schedule):

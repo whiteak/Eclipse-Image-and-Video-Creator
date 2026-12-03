@@ -1395,12 +1395,15 @@ def generate(prompt, width, height, seconds, seed, output_directory, *,
              prompt_rewrite_report=None, preview=False, refine_from=None, report_extra=None,
              continue_from=None, frames=None, first_frame_reference=False, voice_reference=False, hide_tail=False,
              step_cache=None, upscale_factor=2, allow_empty_prompt=False, upscale_from=None, upscale_to=None,
-             fast_mode=None):
+             fast_mode=None, upscale_detail=None):
     from .comfy_environment import control_process
     if control_process(environ):
         raise RuntimeError('Generation requires a dispatched executor')
     if upscale_to not in (None, '', '4k'):
         raise ValueError('Upscale size must be 4k')
+    from .refine_schedule import DETAILS
+    if upscale_detail is not None and (upscale_detail not in DETAILS or upscale_to or not upscale_from):
+        raise ValueError('A face-detail pass is detail or detail-strong, of a clip')
     if upscale_to:
         # The 4K size: a small frame-wise model, not a generation (frame_upscale).
         return upscale_frames(upscale_from, output_directory, source=source, environ=environ, progress=progress,
@@ -1465,17 +1468,23 @@ def generate(prompt, width, height, seconds, seed, output_directory, *,
         if upscale or preview or continue_from is not None:
             raise ValueError('An upscale of a finished video is a request of its own')
         from .work_upscale import FACTOR, size as upscaled_size, work_request
-        work = work_request(output_directory, upscale_from)
-        saved = work[0].parent / 'prompt.txt'
-        prompt = saved.read_text(encoding='utf-8') if saved.is_file() else ''
-        allow_empty_prompt = allow_empty_prompt or not prompt.strip()
+        if upscale_detail:
+            # A face-detail pass (fork addition, face_detail): a crop of a take drawn again part of the way, with the
+            # description, seed and LoRAs this request gives. The clip need not be a work of its own.
+            from .work_upscale import detail_request
+            work = detail_request(output_directory, upscale_from, seed)
+        else:
+            work = work_request(output_directory, upscale_from)
+            saved = work[0].parent / 'prompt.txt'
+            prompt = saved.read_text(encoding='utf-8') if saved.is_file() else ''
+            allow_empty_prompt = allow_empty_prompt or not prompt.strip()
         width, height = upscaled_size(work[1]['geometry']['width'], work[1]['geometry']['height'])
         seconds, seed = work[1]['geometry']['seconds'], work[1]['seed']
         two_pass, upscale_factor, base_steps, refine_steps, step_cache = True, FACTOR, 8, 3, None
         frames, first_frame_reference, voice_reference, hide_tail = None, False, False, False
     staged = bool(preview or upscale or work)
     from .refine_schedule import UPSCALE
-    schedule = UPSCALE if work else None
+    schedule = DETAILS.get(upscale_detail, UPSCALE) if work else None
     if fast_mode is not None:
         from . import fast_tier
         two_pass, base_steps, refine_steps = fast_tier.bridge_steps(fast_mode, preview=preview, refine_from=refine_from,
@@ -1609,6 +1618,8 @@ def generate(prompt, width, height, seconds, seed, output_directory, *,
         state['upscaled_preview'] = str(upscale[0])
     if work:
         state['upscaled_work'] = str(work[0])
+        if upscale_detail:
+            state['upscale_detail'] = upscale_detail
     from .diagnostic_resources import encoder_prewarm as prewarm_summary
     state['encoder_prewarm'] = prewarm_summary(encoder_prewarm)
     save(run / 'comfy-request.json', state)
@@ -1677,8 +1688,14 @@ def generate(prompt, width, height, seconds, seed, output_directory, *,
             # The video's own sound, used as is: it sets the length and is copied into the result.
             from .work_upscale import media as work_media, source as work_source
             extra['media'] = work_media(None, work_source(work[0]))
+            if upscale_detail:
+                # The LoRAs this request carries draw the face; pictures and other media are not taken.
+                given = ((export_inputs(run, canvas) or {}).get('media') or {}) if export_inputs else {}
+                extra['media'] = work_media(dict(extra['media'], loras=given.get('loras') or []), work_source(work[0]), detail=True)
             save(run / 'media.json', extra['media'])
             command += ['--media', str(run / 'media.json'), '--upscale-from', str(work[0])]
+            if upscale_detail:
+                command += ['--upscale-detail', upscale_detail]
             state['command'] = command
         elif export_inputs:
             send_progress({'label': 'Retaining and checking input media', 'timing_phase': 'encoding'})

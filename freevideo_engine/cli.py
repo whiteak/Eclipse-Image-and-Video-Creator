@@ -108,6 +108,9 @@ def main():
     generate.add_argument('--audio', type=Path, help='Audio file; may be combined with image/video references in --media')
     generate.add_argument('--audio-use', choices=('reference', 'original'),
                           help='Audio use (default: reference); with --media alone, applies to its single audio file')
+    generate.add_argument('--upscale-detail', choices=('detail', 'detail-strong'),
+                          help='With --upscale-from: a face-detail pass. The clip is drawn again part of the way '
+                               '(more with detail-strong) and the LoRAs of --media are used')
     generate.add_argument('--redo-sound', type=Path,
                           help='Make new sound for an existing MP4 (absolute path); its picture is kept as it is')
     generate.add_argument('--continue-from', type=Path, help='Continue an existing MP4 using its absolute path')

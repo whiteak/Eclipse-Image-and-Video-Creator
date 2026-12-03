@@ -194,18 +194,21 @@ def plan(canvas, enabled=True, task='t2va', *, base_steps=8, refine_steps=3, sta
     if default:
         result['reason'] = '8 steps on a smaller canvas, learned latent upscale, then the original DMD8 schedule tail (2 steps).'
     if refine_steps == 3:
-        from .refine_schedule import COMMUNITY, UPSCALE, sigmas
+        from .refine_schedule import COMMUNITY, UPSCALE, FROM_VIDEO, sigmas
         result.update(version=3, mode='vdn%d-lbh-community3' % base_steps,
             refine_schedule=COMMUNITY, video_sigmas=list(sigmas(COMMUNITY)),
             reason='%d steps on a smaller canvas, learned latent upscale, then three independent refinement steps.' % base_steps)
         if schedule not in (None, COMMUNITY):
             # Only a finished video is upscaled this way; its first pass is the video itself.
-            if schedule != UPSCALE or not staged:
+            if schedule not in FROM_VIDEO or not staged:
                 raise ValueError('Unsupported refinement schedule')
             # Only the three refinement steps are sampled.
-            result.update(staged=True, mode='vdn%d-lbh-upscale3' % base_steps, refine_schedule=UPSCALE,
-                video_sigmas=list(sigmas(UPSCALE)), total_steps=refine_steps,
+            result.update(staged=True, mode='vdn%d-lbh-upscale3' % base_steps, refine_schedule=schedule,
+                video_sigmas=list(sigmas(schedule)), total_steps=refine_steps,
                 reason='A finished video, learned latent upscale, then three light refinement steps.')
+            if schedule != UPSCALE:   # a face-detail pass (face_detail): the same route, drawn further
+                result.update(mode='vdn%d-lbh-%s' % (base_steps, schedule.rsplit('-', 2)[0] + '3'),
+                    reason='A finished video, learned latent upscale, then three refinement steps that redraw detail.')
     elif schedule is not None:
         raise ValueError('Unsupported refinement schedule')
     if scale != 2 and upscaling:
@@ -237,14 +240,14 @@ def steps(sampling_plan=None):
     base, refine = sampling_plan.get('base_steps'), sampling_plan.get('refine_steps')
     validate_steps(base, refine if enabled else 2, enabled)
     expected = base + refine if enabled else base
-    if enabled and sampling_plan.get('refine_schedule') == 'upscale-sigma3-v1':
+    from .refine_schedule import FROM_VIDEO, SIGMAS
+    if enabled and sampling_plan.get('refine_schedule') in FROM_VIDEO:
         expected = refine   # a finished video is the first pass: only the refinement is sampled
     if (type(sampling_plan.get('version')) is not int or sampling_plan['version'] not in (1, 2, 3)
             or (sampling_plan['version'] == 1 and (base != 8 or refine != (2 if enabled else 0)))
             or (sampling_plan['version'] == 3 and (not enabled or refine != 3
-                or (sampling_plan.get('refine_schedule'), sampling_plan.get('video_sigmas')) not in (
-                    ('community-sigma3-v1', [0.9035, 0.6316, 0.3158, 0.]),
-                    ('upscale-sigma3-v1', [0.30, 0.2097, 0.1049, 0.]))))
+                or (sampling_plan.get('refine_schedule'), sampling_plan.get('video_sigmas')) not in [
+                    (name, list(values)) for name, values in SIGMAS.items()]))
             or (not enabled and (type(refine) is not int or refine != 0))
             or type(sampling_plan.get('total_steps')) is not int or sampling_plan['total_steps'] != expected):
         raise ValueError('Invalid sampling step plan')

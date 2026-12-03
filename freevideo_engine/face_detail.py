@@ -1,0 +1,518 @@
+"""Face detail on a finished take (fork addition): each cast face is filmed again up close and put back.
+
+A face that is small in the frame, or that shares the frame with someone else, loses its likeness: the video model
+gives it few pixels, and in a shot of two people their LoRAs cannot be used (they blend the faces). So after the take
+is made, for each cast member with a LoRA linked to their card:
+
+- the face is followed through the take (the Report Card's face checker, four times a second);
+- one steady window around it is cut out of every frame, so that the face fills it the way it does in a close-up, and
+  scaled to a size the video model draws (896x512 or 512x896);
+- that clip is drawn again part of the way by Eclipse's own video node with that person's LoRA alone, at 1.5 times its
+  size, listening to the take's own sound, so the lips keep their words (work_upscale's route with the detail
+  schedule of refine_schedule: pose, light and movement stay, the features of the face are drawn again);
+- the redrawn face, and only the face, is pasted back over the take through a soft oval, its colour matched to the
+  face it replaces.
+
+The result is kept only for the people whose face score rose; the take's original stays beside it as
+video.before-face.mp4 and Undo puts it back. Nothing here depends on who the people are.
+"""
+import json
+import math
+import re
+import time
+import uuid
+from fractions import Fraction
+from pathlib import Path
+
+ORIGINAL = 'video.before-face.mp4'
+STATE = 'video.face-detail.json'
+STRENGTHS = ('detail', 'detail-strong')      # the node's Upscale size values (refine_schedule.DETAILS)
+SIZES = dict(wide=(896, 512), tall=(512, 896))   # what the clip is cut at; the pass returns it 1.5 times larger
+FACE_SHARE = .42      # of the window's height the face fills: a close-up, where a LoRA holds a face best
+STEP = .25            # seconds between two readings of the faces
+KNOWN = .3            # report_card.SAME_PERSON: under this a face is someone else
+MIN_SIGHTINGS = 3
+GAP = 1.              # seconds a face may be lost between two sightings and still be followed across
+OVAL = 1.5            # the pasted oval's size against the face box; it is whole inside 70% of that and fades out
+MIN_GAIN = .02        # a redrawn face is kept when its median score rose by this much
+SEED = 4242
+
+
+class FaceDetailError(ValueError):
+    pass
+
+
+# --- Where the face is --------------------------------------------------------------------------------------------
+
+def sightings(samples, name, alone=False):
+    """[(t, box)] of `name` through the take: each reading's best-scoring face named so, when it is known to be that
+    person (KNOWN). `alone`: the take has one cast member, so a lone face on screen is theirs even when it no longer
+    looks like them (the very face this pass is for)."""
+    found = []
+    for sample in samples:
+        faces = sample.get('faces') or []
+        mine = sorted((f for f in faces if f.get('name') == name), key=lambda f: -(f.get('score') or 0))
+        if mine and ((mine[0].get('score') or 0) >= KNOWN or alone and len(faces) == 1):
+            found.append((float(sample['t']), [float(v) for v in mine[0]['box']]))
+    return found
+
+
+def median_score(samples, name):
+    """The median of `name`'s best score per reading (any size of face), or None when never seen."""
+    values = sorted(max(f.get('score') or 0 for f in sample['faces'] if f.get('name') == name)
+                    for sample in samples if any(f.get('name') == name for f in sample.get('faces') or ()))
+    return round(values[len(values) // 2], 3) if values else None
+
+
+def box_at(track, t):
+    """The face box at time t, between the two sightings around it; None where the face is lost for longer than GAP
+    or t lies more than half a GAP outside the sightings."""
+    if not track:
+        return None
+    before = [row for row in track if row[0] <= t]
+    after = [row for row in track if row[0] > t]
+    if not before:
+        return list(after[0][1]) if after[0][0] - t <= GAP / 2 else None
+    if not after:
+        return list(before[-1][1]) if t - before[-1][0] <= GAP / 2 else None
+    (t0, a), (t1, b) = before[-1], after[0]
+    if t1 - t0 > GAP:
+        return list(a) if t - t0 <= GAP / 2 else list(b) if t1 - t <= GAP / 2 else None
+    w = (t - t0) / (t1 - t0) if t1 > t0 else 0.
+    return [a[i] + (b[i] - a[i]) * w for i in range(4)]
+
+
+def window(track, width, height):
+    """(x, y, w, h, size): one steady window for the whole take, in the shape of SIZES (wide for a wide take), big
+    enough for the face to fill FACE_SHARE of its height and to hold everywhere the face goes, inside the frame.
+    `size` is the SIZES entry the window is scaled to."""
+    size = SIZES['wide' if width >= height else 'tall']
+    shape = size[0] / size[1]
+    heights = sorted(box[3] - box[1] for _, box in track)
+    face = heights[len(heights) // 2]
+    x0, y0 = min(box[0] for _, box in track), min(box[1] for _, box in track)
+    x1, y1 = max(box[2] for _, box in track), max(box[3] for _, box in track)
+    margin = face * (OVAL - 1) / 2 + face * .15     # room for the oval and a little of what is around it
+    h = max(face / FACE_SHARE, y1 - y0 + 2 * margin, (x1 - x0 + 2 * margin) / shape)
+    w = h * shape
+    scale = min(1., width / w, height / h)
+    w, h = w * scale, h * scale
+    # even numbers, at least 2 px, never past the frame
+    w, h = max(2, min(width, int(round(w / 2)) * 2)), max(2, min(height, int(round(h / 2)) * 2))
+    x = min(max(0, int(round((x0 + x1) / 2 - w / 2))), width - w)
+    y = min(max(0, int(round((y0 + y1) / 2 - h / 2))), height - h)
+    return x, y, w, h, size
+
+
+def oval(w, h, box):
+    """A float (h, w, 1) mask for a window of w x h: 1 over the face `box` (window coordinates), fading smoothly to 0
+    at OVAL times its size."""
+    import numpy as np
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    rx, ry = max(1., (box[2] - box[0]) / 2 * OVAL), max(1., (box[3] - box[1]) / 2 * OVAL)
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    r = np.sqrt(((xs + .5 - cx) / rx) ** 2 + ((ys + .5 - cy) / ry) ** 2)
+    a = np.clip((1 - r) / .3, 0, 1)
+    return (a * a * (3 - 2 * a))[..., None]
+
+
+# --- What the pass is told ----------------------------------------------------------------------------------------
+
+def speaks(prompt, name):
+    """True when the take's prompt gives `name` a line (films write "Name (S1) says: <d>...</d>"), False when it gives
+    lines only to others, None when it has no lines at all."""
+    lines = re.findall(r'^[ \t]*([^\n<]*?)<d>', prompt or '', re.M)
+    if not lines:
+        return None
+    return any(re.match(r'\W*%s\b' % re.escape(name), who, re.I) for who in lines)
+
+
+def prompt_for(name, speaking, trigger=None):
+    """What the pass is told: the person, close up, as they already are. Nothing of what is said is written, so no
+    words are added to the sound (it is the take's own, used as is)."""
+    text = ('A close-up of %s, the same person in the same pose, with the same expression, hair, clothes and light as '
+            'in the footage. The face is sharp and detailed, with natural skin.' % name)
+    if speaking is True:
+        text += ' %s is the one speaking, lips moving with the voice.' % name
+    elif speaking is False:
+        text += ' %s listens and does not speak: the voice heard is someone else, off screen.' % name
+    if trigger:
+        from .lora_triggers import prepend_words
+        text = prepend_words(text, trigger)
+    return text
+
+
+def linked(input_root, card_id, names):
+    """(LoRA file name, strength, trigger words) linked to a cast card when the file is installed, else None."""
+    from .lora_studio.cast_loras import read_links
+    link = read_links(input_root).get(card_id)
+    if not isinstance(link, dict) or not isinstance(link.get('lora'), str) or link['lora'] not in names:
+        return None
+    strength = link.get('strength', 1.)
+    try:
+        from .lora_triggers import get_trigger_words
+        trigger = get_trigger_words(link['lora'])
+    except Exception:   # noqa: BLE001 - the words linked with the card stand in
+        trigger = None
+    trigger = trigger or link.get('trigger_words') or link.get('trigger')
+    return (link['lora'], float(strength) if type(strength) in (int, float) and strength else 1.,
+            trigger.strip() if isinstance(trigger, str) and trigger.strip() else None)
+
+
+def graph(text, clip, seed, lora, strength, level):
+    """The ComfyUI API prompt of one pass: Eclipse's own video node drawing `clip` (a path under the output folder)
+    again with one LoRA. The node sets the size and length from the clip."""
+    return {'lora': dict(class_type='FreeVideoLoRAStack',
+                         inputs=dict(adapters=json.dumps([dict(name=lora, strength=strength, enabled=True)]))),
+            'video': dict(class_type='FreeVideoGenerate',
+                          inputs=dict(text=text, width=1344, height=768, seconds=5., seed=seed, loras=['lora', 0],
+                                      upscale_from=clip, upscale_to=level, force_regenerate=True))}
+
+
+# --- Cutting and pasting ------------------------------------------------------------------------------------------
+
+def cut(source, out, box, size):
+    """The window `box` (x, y, w, h) of every frame of `source` at `size`, nearly lossless, with the take's own sound
+    copied as is. Returns the number of frames."""
+    import av
+    from .comfy_metadata import _copy_stream
+    x, y, w, h = box
+    count = 0
+    with av.open(str(source)) as reader, av.open(str(out), 'w', format='mp4') as writer:
+        stream = reader.streams.video[0]
+        rate = stream.average_rate or 24
+        picture = writer.add_stream('libx264', rate=rate)
+        picture.width, picture.height, picture.pix_fmt = size[0], size[1], 'yuv420p'
+        picture.options = {'crf': '8', 'preset': 'fast'}
+        sound_in = next(iter(reader.streams.audio), None)
+        if sound_in is None:
+            raise FaceDetailError('The take has no sound, which the pass needs to keep the lips in time.')
+        sound_out = _copy_stream(writer, sound_in)
+        for frame in reader.decode(stream):
+            array = frame.to_ndarray(format='rgb24')[y:y + h, x:x + w]
+            import numpy as np
+            image = av.VideoFrame.from_ndarray(np.ascontiguousarray(array), format='rgb24').reformat(
+                width=size[0], height=size[1], format='yuv420p', interpolation='LANCZOS')
+            image.pts, image.time_base = count, Fraction(1) / Fraction(rate)
+            count += 1
+            for packet in picture.encode(image):
+                writer.mux(packet)
+        for packet in picture.encode(None):
+            writer.mux(packet)
+        reader.seek(0)
+        for packet in reader.demux(sound_in):
+            if packet.dts is None:
+                continue
+            packet.stream = sound_out
+            writer.mux(packet)
+    if not count:
+        raise FaceDetailError('The take has no picture to read.')
+    return count
+
+
+def paste(source, out, people):
+    """`source` with each person's redrawn face over their own. `people`: [dict(video=the redrawn clip, box=the window
+    (x, y, w, h), track=sightings)]. The take's sound and saved tags are copied as is. Where a face is lost, or the
+    redrawn clip has ended, the take's own picture stays."""
+    import av
+    import contextlib
+    import numpy as np
+    from .comfy_metadata import _copy_stream
+    out = Path(out)
+    temporary = out.with_name('.face-%s.mp4' % uuid.uuid4().hex)
+    try:
+        with contextlib.ExitStack() as stack:
+            reader = stack.enter_context(av.open(str(source)))
+            writer = stack.enter_context(av.open(str(temporary), 'w', format='mp4',
+                                                 options={'movflags': 'use_metadata_tags+faststart'}))
+            for key, value in reader.metadata.items():   # the take's graph rides along, so Another take still works
+                writer.metadata[key] = value
+            stream = reader.streams.video[0]
+            rate = stream.average_rate or 24
+            width, height = stream.codec_context.width, stream.codec_context.height
+            picture = writer.add_stream('libx264', rate=rate)
+            picture.width, picture.height, picture.pix_fmt = width, height, 'yuv420p'
+            picture.options = {'crf': '14', 'preset': 'medium'}
+            sound_in = next(iter(reader.streams.audio), None)
+            sound_out = _copy_stream(writer, sound_in) if sound_in is not None else None
+            redrawn = []
+            for person in people:
+                x, y, w, h = person['box']
+                clip = stack.enter_context(av.open(str(person['video'])))
+                redrawn.append(f.to_ndarray(width=w, height=h, format='rgb24', interpolation='LANCZOS')
+                               for f in clip.decode(clip.streams.video[0]))
+            for index, frame in enumerate(reader.decode(stream)):
+                array = frame.to_ndarray(format='rgb24')
+                t = index / float(rate)
+                for person, frames in zip(people, redrawn):
+                    new = next(frames, None)
+                    face = box_at(person['track'], t)
+                    if new is None or face is None:
+                        continue
+                    x, y, w, h = person['box']
+                    mask = oval(w, h, [face[0] - x, face[1] - y, face[2] - x, face[3] - y])
+                    if not mask.any():
+                        continue
+                    old = array[y:y + h, x:x + w].astype(np.float32)
+                    new = new.astype(np.float32)
+                    # The redrawn face takes the colour and brightness of the face it replaces, so the oval has no edge.
+                    weight = mask.sum()
+                    gain = ((old * mask).sum((0, 1)) / weight + 1) / ((new * mask).sum((0, 1)) / weight + 1)
+                    new = np.clip(new * np.clip(gain, .8, 1.25), 0, 255)
+                    array[y:y + h, x:x + w] = np.clip(old * (1 - mask) + new * mask + .5, 0, 255).astype(np.uint8)
+                image = av.VideoFrame.from_ndarray(np.ascontiguousarray(array), format='rgb24').reformat(format='yuv420p')
+                image.pts, image.time_base = index, Fraction(1) / Fraction(rate)
+                for packet in picture.encode(image):
+                    writer.mux(packet)
+            for packet in picture.encode(None):
+                writer.mux(packet)
+            if sound_out is not None:
+                reader.seek(0)
+                for packet in reader.demux(sound_in):
+                    if packet.dts is None:
+                        continue
+                    packet.stream = sound_out
+                    writer.mux(packet)
+        temporary.replace(out)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return out
+
+
+# --- The pass -----------------------------------------------------------------------------------------------------
+
+def _call(url, method, path, body=None, timeout=60):
+    import urllib.request
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(url + path, method=method, data=data, headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.loads(response.read() or b'{}')
+
+
+def made_from(output_root, clip, since):
+    """The work Eclipse's video node saved for `clip` (its comfy-request.json names the clip it drew again)."""
+    wanted = str(Path(clip).resolve())
+    for path in sorted((Path(output_root) / 'FreeVideo').glob('*/*/comfy-request.json'), key=lambda p: -p.stat().st_mtime):
+        if path.stat().st_mtime < since - 5:
+            break
+        try:
+            state = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if state.get('upscaled_work') and str(Path(state['upscaled_work']).resolve()) == wanted:
+            video = path.parent / 'video.mp4'
+            return video if video.is_file() else None
+    return None
+
+
+def redraw(url, output_root, clip, text, lora, strength, level, seed=SEED, wait=3600, poll=3.):
+    """Queues one pass on this ComfyUI and waits for it. Returns the redrawn clip's path."""
+    output_root = Path(output_root).resolve()
+    since = time.time()
+    g = graph(text, Path(clip).resolve().relative_to(output_root).as_posix(), seed, lora, strength, level)
+    prompt = _call(url, 'POST', '/prompt', dict(prompt=g)).get('prompt_id')
+    if not prompt:
+        raise FaceDetailError('ComfyUI did not take the face pass')
+    deadline = time.monotonic() + wait
+    while True:
+        if time.monotonic() > deadline:
+            raise TimeoutError('The face pass took longer than %d minutes' % (wait // 60))
+        time.sleep(poll)
+        history = _call(url, 'GET', '/history/' + prompt).get(prompt)
+        if not history:
+            continue
+        status = history.get('status') or {}
+        if status.get('status_str') and status['status_str'] != 'success':
+            raise FaceDetailError('The face pass stopped in ComfyUI: %s' % json.dumps(status.get('messages', ''))[-600:])
+        if status.get('completed') or history.get('outputs'):
+            video = made_from(output_root, clip, since)
+            if video is None:
+                raise FaceDetailError('The face pass finished without a video')
+            return video
+
+
+def _forget(output_root, video):
+    """A redrawn clip is a work of its own in Creations until it is pasted in: it is removed from there after."""
+    try:
+        from .comfy_library import delete_video
+        folder = Path(video).parent
+        delete_video(output_root, '%s/%s' % (folder.parent.name, folder.name))
+    except Exception:   # noqa: BLE001 - a clip left in Creations is clutter, not a failure
+        pass
+
+
+def apply(url, output_root, input_root, identity, lora_names, update=lambda **values: None, level='detail',
+          only=None, keep_all=False):
+    """Runs the face pass on one saved take and, for the people whose face score rose, puts the result in its place.
+    `only`: card names to do (default: every cast member with a linked LoRA). `keep_all`: keep every redrawn face
+    whatever its score did (to look at a pass that the score does not favour). Returns the take's new Report Card,
+    with what was done under 'face_detail'."""
+    from .effects import previous_cards
+    from .report_card import take_folder, build, cast_cards, run_faces, FILE
+    if level not in STRENGTHS:
+        raise FaceDetailError('The strength is detail or detail-strong')
+    output_root = Path(output_root).resolve()
+    folder = take_folder(output_root, identity)
+    original = folder / ORIGINAL
+    source = original if original.is_file() else folder / 'video.mp4'
+    if not source.is_file():
+        raise FaceDetailError('The take has no video')
+    cards = cast_cards(output_root, input_root, folder, previous_cards(output_root, folder))
+    cast = []
+    for card in cards:
+        link = linked(input_root, card['id'], lora_names)
+        if card['pictures'] and link and (not only or card['name'] in only):
+            cast.append(dict(card, lora=link[0], strength=link[1], trigger=link[2]))
+    if not cast:
+        raise FaceDetailError('No cast member of this take has a LoRA linked to their card, which the face pass draws with.')
+    update(phase='finding faces', people=[c['name'] for c in cast])
+    seen = run_faces(source, cards, step=STEP)
+    width, height = seen.get('width') or 0, seen.get('height') or 0
+    try:
+        prompt = (folder / 'prompt.txt').read_text(encoding='utf-8')
+    except OSError:
+        prompt = ''
+    staging = output_root / 'eclipse-face-detail'
+    staging.mkdir(parents=True, exist_ok=True)
+    run = uuid.uuid4().hex[:10]
+    done, staged, made = [], [], []
+    candidate = folder / 'video.face.mp4'
+    try:
+        for number, person in enumerate(cast):
+            name = person['name']
+            track = sightings(seen['samples'], name, alone=len(cards) == 1)
+            row = dict(name=name, before=median_score(seen['samples'], name))
+            done.append(row)
+            if len(track) < MIN_SIGHTINGS:
+                row.update(kept=False, why='face not found often enough to follow')
+                continue
+            x, y, w, h, size = window(track, width, height)
+            clip = staging / ('%s-%d.mp4' % (run, number))
+            update(phase='rendering', person=name, done=number, of=len(cast))
+            cut(source, clip, (x, y, w, h), size)
+            staged.append(clip)
+            video = redraw(url, output_root, clip, prompt_for(name, speaks(prompt, name), person['trigger']),
+                           person['lora'], person['strength'], level, seed=SEED + number)
+            made.append(video)
+            row.update(box=[x, y, w, h], zoom=round(size[1] * 1.5 / h, 2), _paste=dict(video=video, box=(x, y, w, h), track=track))
+        pasted = [row for row in done if '_paste' in row]
+        if pasted:
+            update(phase='pasting')
+            paste(source, candidate, [row['_paste'] for row in pasted])
+            update(phase='checking')
+            after = run_faces(candidate, cards, step=STEP)
+            for row in pasted:
+                row['after'] = median_score(after['samples'], row['name'])
+                row['kept'] = bool(keep_all or row['after'] is not None and (row['before'] is None
+                                                                               or row['after'] >= row['before'] + MIN_GAIN))
+                if not row['kept']:
+                    row['why'] = 'the face score did not rise'
+            kept = [row for row in pasted if row['kept']]
+            if kept and len(kept) < len(pasted):
+                paste(source, candidate, [row['_paste'] for row in kept])
+            if kept:
+                if not original.is_file():
+                    (folder / 'video.mp4').replace(original)
+                candidate.replace(folder / 'video.mp4')
+        summary = dict(level=level, at=time.time(), people=[{k: v for k, v in row.items() if k != '_paste'} for row in done])
+        (folder / STATE).write_text(json.dumps(summary, indent=1), encoding='utf-8')
+    finally:
+        candidate.unlink(missing_ok=True)
+        for path in staged:
+            Path(path).unlink(missing_ok=True)
+        for video in made:
+            _forget(output_root, video)
+    report = build(output_root, input_root, identity, [c['id'] for c in cards])
+    report['face_detail'] = summary
+    (folder / FILE).write_text(json.dumps(report, indent=1), encoding='utf-8')
+    return report
+
+
+def undo(output_root, input_root, identity):
+    """Puts the take's own picture back; returns its Report Card."""
+    from .effects import previous_cards
+    from .report_card import take_folder, build
+    folder = take_folder(output_root, identity)
+    original = folder / ORIGINAL
+    if not original.is_file():
+        raise FaceDetailError('This take has no face pass to undo')
+    cards = previous_cards(output_root, folder)
+    original.replace(folder / 'video.mp4')
+    (folder / STATE).unlink(missing_ok=True)
+    return build(output_root, input_root, identity, cards)
+
+
+def applied(output_root, identity):
+    from .report_card import take_folder
+    try:
+        return json.loads((take_folder(output_root, identity) / STATE).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def register():
+    from aiohttp import web
+    import asyncio
+    import folder_paths
+    from server import PromptServer
+    from .effects import _start, run_state
+    server = PromptServer.instance
+    if server is None or getattr(server, '_freevideo_face_detail', False):
+        return
+    server._freevideo_face_detail = True
+
+    def allowed(request):
+        if request.headers.get('X-FreeVideo-Library') != '1':
+            raise web.HTTPForbidden(text='Missing header')
+
+    @server.routes.get('/freevideo/face-detail')
+    async def face_detail_state(request):
+        """?run= reads a running pass; ?take= says what the last pass on a take did."""
+        run = request.query.get('run')
+        if run:
+            state = run_state(run)
+            if state is None:
+                return web.json_response(dict(error='Unknown run'), status=404)
+            return web.json_response(state, headers={'Cache-Control': 'no-store'})
+        try:
+            body = dict(applied=applied(folder_paths.get_output_directory(), request.query.get('take')))
+        except (ValueError, TypeError):
+            body = dict(applied=None)
+        return web.json_response(body, headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/face-detail')
+    async def face_detail_apply(request):
+        allowed(request)
+        try:
+            body = await request.json()
+            identity, level, only = body.get('id'), body.get('level', 'detail'), body.get('only')
+            if not isinstance(identity, str) or level not in STRENGTHS:
+                raise ValueError('Give a take id; level is detail or detail-strong')
+            if only is not None and not (isinstance(only, list) and all(isinstance(n, str) for n in only)):
+                raise ValueError('only is a list of cast names')
+            from .report_card import take_folder
+            take_folder(folder_paths.get_output_directory(), identity)
+        except (ValueError, TypeError, AttributeError) as error:
+            return web.json_response(dict(error=str(error)), status=400)
+        url = 'http://127.0.0.1:%d' % server.port
+        names = set(folder_paths.get_filename_list('loras'))
+
+        def work(set_):
+            report = apply(url, folder_paths.get_output_directory(), folder_paths.get_input_directory(), identity,
+                           names, set_, level=level, only=only, keep_all=body.get('keep_all') is True)
+            return dict(phase='complete', report=report)
+        state = _start('face-detail', identity, dict(text='Face detail: %s' % identity, run=work))
+        return web.json_response(state, headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/face-detail/undo')
+    async def face_detail_undo(request):
+        allowed(request)
+        try:
+            body = await request.json()
+            report = await asyncio.to_thread(undo, folder_paths.get_output_directory(),
+                                             folder_paths.get_input_directory(), body.get('id'))
+        except (ValueError, TypeError, AttributeError) as error:
+            return web.json_response(dict(error=str(error)), status=400)
+        except OSError as error:
+            return web.json_response(dict(error=str(error)), status=409)
+        return web.json_response(report, headers={'Cache-Control': 'no-store'})

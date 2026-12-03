@@ -141,6 +141,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] Effects routes not registered: %s', error)
     try:
+        # Face detail: each cast face of a finished take filmed again up close with its LoRA and put back (fork addition).
+        from .freevideo_engine.face_detail import register as face_detail_routes
+        face_detail_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Face detail routes not registered: %s', error)
+    try:
         # Review notes: notes pinned to a time on a take that become a retake (fork addition).
         from .freevideo_engine.review_notes import register as review_notes_routes
         review_notes_routes()

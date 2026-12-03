@@ -101,6 +101,7 @@ def upscale_option(value):
 
 
 # The three input labels before they followed the interface wording (0.6.12); a search for the old name still finds the node.
+FACE_DETAILS = ('detail', 'detail-strong')   # Upscale size values of a face-detail pass (face_detail, refine_schedule.DETAILS)
 LEGACY_INPUT_NAMES = ('Continue from video', 'Two-pass acceleration', 'Two-pass: preview first pass')
 
 
@@ -174,7 +175,8 @@ class FreeVideoGenerate(io.ComfyNode):
                                              "The upscale uses the video's own prompt, seed, length and sound."),
                 io.String.Input('upscale_to', display_name='Upscale size', default='', optional=True, advanced=True,
                     socketless=True, tooltip='Set by Upscale in Creations: empty for one 1.5x step, 4k for the 4K size '
-                                             'made frame by frame by a small upscale model.'),
+                                             'made frame by frame by a small upscale model. detail or detail-strong: '
+                                             'a face-detail pass of a clip, with this prompt and these LoRAs.'),
                 io.Combo.Input('fast_mode', display_name='Fastest mode', options=list(FAST_MODE_OPTIONS), default='none',
                     optional=True, advanced=True,
                     tooltip='Uses an additional two-step model and skips the video decoder.'),
@@ -199,7 +201,8 @@ class FreeVideoGenerate(io.ComfyNode):
         refine_from = optional_text(refine_from)
         if optional_text(upscale_from):
             # The bridge reads the finished video's own request; the node's widgets do not apply.
-            return True if optional_text(upscale_to) in (None, '', '4k') else 'Upscale size must be empty or 4k'
+            return (True if optional_text(upscale_to) in (None, '', '4k', *FACE_DETAILS)
+                    else 'Upscale size must be empty, 4k, detail or detail-strong')
         try:
             options = request_options(continue_from, node_frames(frames))
             if fast_mode_option(fast_mode):
@@ -258,6 +261,9 @@ class FreeVideoGenerate(io.ComfyNode):
         upscale_to = optional_text(upscale_to) if upscale_from else None
         # The 4K size is made by a small frame-wise model beside whatever else is loaded (frame_upscale).
         frames_upscale = upscale_to == '4k'
+        # A face-detail pass (fork addition): the clip is drawn again part of the way with this request's own
+        # description, seed and LoRAs (face_detail sends it).
+        face_detail = upscale_to if upscale_to in FACE_DETAILS else None
         if upscale_from:
             # Upscaling a finished video is its own request: three refinement steps, no preview or continuation.
             two_pass, preview, base_steps, refine_steps, step_cache = True, False, 8, 3, 'none'
@@ -485,6 +491,7 @@ class FreeVideoGenerate(io.ComfyNode):
                 **({'allow_empty_prompt': True} if allow_empty_prompt is True else {}),
                 **({'upscale_from': upscale_from} if upscale_from else {}),
                 **({'upscale_to': '4k'} if frames_upscale else {}),
+                **({'upscale_detail': face_detail} if face_detail else {}),
                 **step_cache_option(step_cache),
                 **upscale_option(upscale_factor),
                 **fast_mode_option(fast_mode),

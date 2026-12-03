@@ -103,21 +103,37 @@ def audio_row(source_info):
     return dict(row, range=dict(start_sample=0, end_sample=end))
 
 
-def media(requested, source_info):
-    """The request's media: only the video's own sound (audio_row)."""
+def media(requested, source_info, detail=False):
+    """The request's media: only the video's own sound (audio_row). A face-detail pass (`detail`, fork addition)
+    also keeps the request's LoRAs: they are what draws the face again."""
     row = audio_row(source_info)
     rows = (requested or {}).get('references') or []
-    if (requested or {}).get('loras') or any(value != row for value in rows):
+    loras = list((requested or {}).get('loras') or []) if detail else []
+    if (requested or {}).get('loras') and not detail or any(value != row for value in rows):
         raise ValueError('An upscale of a finished video takes no other inputs')
-    return {'version': 1, 'references': [row], 'loras': []}
+    return {'version': 1, 'references': [row], 'loras': loras}
+
+
+def detail_request(output_directory, relative, seed):
+    """A clip a face-detail pass draws again (face_detail): any 24 fps MP4 with sound inside the output folder, its
+    sides multiples of 64. Returns (video, state) shaped like work_request's, with the given seed."""
+    if not isinstance(relative, str) or not relative.strip():
+        raise NotUpscalable('outside')
+    output_root = Path(output_directory).resolve()
+    video = (output_root / relative).resolve()
+    if not video.is_relative_to(output_root):
+        raise NotUpscalable('outside')
+    info = source(video)
+    return video, dict(seed=seed, geometry=dict(width=info['width'], height=info['height'], fps=24,
+                                                 seconds=info['frames'] / 24))
 
 
 def check(source_info, canvas, sampling_plan):
     """The request samples exactly this video's frames at 1.5x its size."""
     first = sampling_plan.get('first') or {}
     from .geometry import geometry
-    from .refine_schedule import UPSCALE
-    if (sampling_plan.get('refine_schedule') != UPSCALE or sampling_plan.get('scale') != FACTOR
+    from .refine_schedule import FROM_VIDEO
+    if (sampling_plan.get('refine_schedule') not in FROM_VIDEO or sampling_plan.get('scale') != FACTOR
             or (first.get('width'), first.get('height')) != (source_info['width'], source_info['height'])
             or (canvas['width'], canvas['height']) != size(source_info['width'], source_info['height'])
             or canvas.get('requested_frames') != source_info['frames']

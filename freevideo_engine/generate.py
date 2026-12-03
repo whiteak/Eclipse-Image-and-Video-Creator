@@ -593,7 +593,7 @@ def _run(args):
         # and its own sound, cut to its pictures, is used as is (work_upscale).
         from .work_upscale import media as work_media, source as work_source
         upscale_work = work_source(args.upscale_from)
-        media = work_media(media, upscale_work)
+        media = work_media(media, upscale_work, detail=bool(getattr(args, 'upscale_detail', None)))
     original_audio, original_canvas = prepare_request(media, getattr(args, 'width', 1344),
         getattr(args, 'height', 768), continuation=continue_from is not None)
     if continue_from is not None and frames is not None:
@@ -1141,11 +1141,11 @@ def _run(args):
             if not condition.is_file():
                 raise FileNotFoundError(condition)
             from .two_pass import plan as plan_sampling, ensure_checkpoint
-            from .refine_schedule import UPSCALE
+            from .refine_schedule import UPSCALE, DETAILS
             sampling_plan = plan_sampling(canvas, two_pass, profile['engine'].get('task', 't2va'),
                                           base_steps=base_steps, refine_steps=refine_steps,
                                           staged=bool(preview or refine_source or upscale_work), scale=upscale_factor(args),
-                                          schedule=UPSCALE if upscale_work else None)
+                                          schedule=DETAILS.get(getattr(args, 'upscale_detail', None), UPSCALE) if upscale_work else None)
             report['sampling_plan'] = sampling_plan
             if upscale_work:
                 from .work_upscale import check as check_upscale
