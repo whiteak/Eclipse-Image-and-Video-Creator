@@ -459,6 +459,13 @@ STEADY_GAZE = '%s %s a steady gaze on the camera for the whole shot.'
 # natural (Jason, 3 Dec 2026): the steady, understated acting line reads as stillness on someone with nothing to do.
 # Asked for as a mood ("react naturally: small glances, a slight nod") it added only 15% movement: the model took looking
 # at the speaker as the whole action. Concrete beats at a time in the line are what a video model acts out.
+# People who talk to each other looked into the lens instead of at each other (Jason, 3 Dec 2026): nothing said who
+# to look at, the card photos are all front on, and the acting line for a big feeling asked for the face "toward the
+# camera". A shot with two or more cast and a line now says where the eyes go, unless its own words already do.
+EYE_LINE = ('%s talk to each other, not to the camera: whoever speaks looks at the other, who looks back at them, so '
+            'their faces are seen turned partly toward each other in three-quarter view and nobody looks into the lens.')
+EYE_LINE_MANY = ('%s are in one conversation, not talking to the camera: everyone looks at whoever is speaking, so the '
+                 'faces are seen turned partly toward the speaker in three-quarter view and nobody looks into the lens.')
 LISTEN_ONE = ('While the line is spoken, %s listens with the lips closed: halfway through, %s gives a small nod, then '
               'shifts a little in the seat and settles again.')
 LISTEN_TWO = ('While the line is spoken, %s and %s listen with the lips closed: halfway through, they exchange a quick '
@@ -574,6 +581,9 @@ def prompt(play, shot):
         body += ' ' + SPEAKS_AT_ONCE % (_cap(characters[speakers[0]].get('name') or speakers[0]), 'begins')
     if len(people) == 1 and not cuts and PUSH_IN.search(shot.get('camera') or '') and not LOOKS_AWAY.search(shot.get('action') or ''):
         body += ' ' + STEADY_GAZE % (_cap(characters[people[0]].get('name') or people[0]), 'holds')
+    if len(people) > 1 and speakers and not LOOKS_AWAY.search(scene_words):
+        names = [_cap(characters[key].get('name') or key) for key in people]
+        body += ' ' + (EYE_LINE if len(names) == 2 else EYE_LINE_MANY) % (', '.join(names[:-1]) + ' and ' + names[-1])
     listeners = [key for key in people if key not in speakers]
     if speakers and listeners and not cuts:
         names = [_cap(characters[key].get('name') or key) for key in listeners]
@@ -587,7 +597,9 @@ def prompt(play, shot):
         # Left alone the model holds a wide, toothy, posed smile at the lens for the whole shot (proof film, 2 Dec 2026).
         body += ' ' + NATURAL_FACES
     elif people:
-        body += ' ' + SMALL_FEELING
+        # Two or more face each other (EYE_LINE), not the camera.
+        body += ' ' + (SMALL_FEELING if len(people) == 1 else
+                       SMALL_FEELING.replace('the head stays level and the face stays toward the camera,', 'the head stays level,'))
     sound = shot.get('sound') or 'Natural ambience of the scene.'
     if not shot.get('lines') and not any(c.get('lines') for c in cuts or []):
         # Without this the model fills a quiet shot with made-up words (James's bar shot babbled "Gering, ling round the seas").

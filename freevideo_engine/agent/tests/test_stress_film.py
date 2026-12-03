@@ -176,3 +176,32 @@ class Listeners(unittest.TestCase):
                                               lines=[dict(who='s', line='Hi.'), dict(who='j', line='Hello.')]))
         self.assertNotIn('listen', quiet)
         self.assertNotIn('listen', both)
+
+
+class EyeLine(unittest.TestCase):
+    """People talking to each other look at each other, not into the lens (Jason, 3 Dec 2026)."""
+
+    def play(self):
+        return dict(characters=dict(s=dict(name='Scarlett'), j=dict(name='James'), w=dict(name='the waiter')))
+
+    def test_two_people_talking_look_at_each_other(self):
+        from freevideo_engine.agent import drama
+        text = drama.prompt(self.play(), dict(cast=['s', 'j'], action='They talk across the table, laughing.',
+                                              lines=[dict(who='s', line='Hi.')]))
+        self.assertIn('Scarlett and James talk to each other, not to the camera', text)
+        self.assertNotIn('face stays toward the camera', text)
+
+    def test_three_people_look_at_the_speaker(self):
+        from freevideo_engine.agent import drama
+        text = drama.prompt(self.play(), dict(cast=['s', 'j', 'w'], action='The waiter arrives at the table.',
+                                              lines=[dict(who='w', line='Good evening.')]))
+        self.assertIn('everyone looks at whoever is speaking', text)
+
+    def test_one_person_quiet_shots_or_own_eye_words_are_left_alone(self):
+        from freevideo_engine.agent import drama
+        alone = drama.prompt(self.play(), dict(cast=['s'], action='She laughs.', lines=[dict(who='s', line='Hi.')]))
+        quiet = drama.prompt(self.play(), dict(cast=['s', 'j'], action='They sit at the table.'))
+        own = drama.prompt(self.play(), dict(cast=['s', 'j'], action='She looks out of the window.',
+                                             lines=[dict(who='s', line='Hi.')]))
+        for text in (alone, quiet, own):
+            self.assertNotIn('not to the camera', text)
