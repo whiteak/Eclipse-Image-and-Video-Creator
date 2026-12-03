@@ -159,14 +159,36 @@ def linked(input_root, card_id, names):
             trigger.strip() if isinstance(trigger, str) and trigger.strip() else None)
 
 
-def graph(text, clip, seed, lora, strength, level):
+GUIDES = ('lora', 'photos')
+# lora: the person's LoRA alone draws the face. A LoRA draws its own version of a face: at the stronger level it gave
+# Scarlett fuller lips, heavier make-up and another nose, and her score fell (0.69 to 0.66, 3 Dec 2026).
+# photos: the person's own card photos as references on the ensemble model (no LoRA), the setup that held two faces
+# at 0.85 and 0.73 in a shot of two people: the face is drawn toward the very pictures it is scored against.
+
+
+def photo_prompt(text, count, name):
+    """The ensemble model's subject line for one person's card photos in front of the pass's own words."""
+    tags = ' and '.join('<Picture %d>' % n for n in range(1, count + 1))
+    return 'subject_definitions: <Subject 1> is %s: face %s. The footage is <Subject 1>; keep their face exactly as in %s.\n\n%s' % (
+        name, tags, tags, text)
+
+
+def graph(text, clip, seed, lora, strength, level, photos=()):
     """The ComfyUI API prompt of one pass: Eclipse's own video node drawing `clip` (a path under the output folder)
-    again with one LoRA. The node sets the size and length from the clip."""
-    return {'lora': dict(class_type='FreeVideoLoRAStack',
-                         inputs=dict(adapters=json.dumps([dict(name=lora, strength=strength, enabled=True)]))),
-            'video': dict(class_type='FreeVideoGenerate',
-                          inputs=dict(text=text, width=1344, height=768, seconds=5., seed=seed, loras=['lora', 0],
-                                      upscale_from=clip, upscale_to=level, force_regenerate=True))}
+    again with one LoRA, or with `photos` (input names of the person's card photos) on the ensemble model. The node
+    sets the size and length from the clip."""
+    inputs = dict(text=text, width=1344, height=768, seconds=5., seed=seed, upscale_from=clip, upscale_to=level,
+                  force_regenerate=True)
+    g = {'video': dict(class_type='FreeVideoGenerate', inputs=inputs)}
+    if photos:
+        g['media'] = dict(class_type='FreeVideoMedia', inputs=dict(assets=json.dumps(
+            [dict(file=name, role='reference', enabled=True) for name in photos])))
+        inputs.update(media=['media', 0], model='ensemble')
+    else:
+        g['lora'] = dict(class_type='FreeVideoLoRAStack',
+                         inputs=dict(adapters=json.dumps([dict(name=lora, strength=strength, enabled=True)])))
+        inputs['loras'] = ['lora', 0]
+    return g
 
 
 # --- Cutting and pasting ------------------------------------------------------------------------------------------
@@ -317,11 +339,11 @@ def stopped(status):
     return str(status.get('status_str') or 'stopped')
 
 
-def redraw(url, output_root, clip, text, lora, strength, level, seed=SEED, wait=3600, poll=3.):
+def redraw(url, output_root, clip, text, lora, strength, level, seed=SEED, wait=3600, poll=3., photos=()):
     """Queues one pass on this ComfyUI and waits for it. Returns the redrawn clip's path."""
     output_root = Path(output_root).resolve()
     since = time.time()
-    g = graph(text, Path(clip).resolve().relative_to(output_root).as_posix(), seed, lora, strength, level)
+    g = graph(text, Path(clip).resolve().relative_to(output_root).as_posix(), seed, lora, strength, level, photos)
     prompt = _call(url, 'POST', '/prompt', dict(prompt=g)).get('prompt_id')
     if not prompt:
         raise FaceDetailError('ComfyUI did not take the face pass')
@@ -369,7 +391,7 @@ def _forget(output_root, video):
 
 
 def apply(url, output_root, input_root, identity, lora_names, update=lambda **values: None, level='detail',
-          only=None, keep_all=False):
+          only=None, keep_all=False, guide='lora'):
     """Runs the face pass on one saved take and, for the people whose face score rose, puts the result in its place.
     `only`: card names to do (default: every cast member with a linked LoRA). `keep_all`: keep every redrawn face
     whatever its score did (to look at a pass that the score does not favour). Returns the take's new Report Card,
@@ -378,6 +400,8 @@ def apply(url, output_root, input_root, identity, lora_names, update=lambda **va
     from .report_card import take_folder, build, cast_cards, run_faces, FILE
     if level not in STRENGTHS:
         raise FaceDetailError('The strength is detail or detail-strong')
+    if guide not in GUIDES:
+        raise FaceDetailError('The guide is lora or photos')
     output_root = Path(output_root).resolve()
     folder = take_folder(output_root, identity)
     original = folder / ORIGINAL
@@ -387,11 +411,12 @@ def apply(url, output_root, input_root, identity, lora_names, update=lambda **va
     cards = cast_cards(output_root, input_root, folder, previous_cards(output_root, folder))
     cast = []
     for card in cards:
-        link = linked(input_root, card['id'], lora_names)
+        link = linked(input_root, card['id'], lora_names) if guide == 'lora' else (None, 1., None)
         if card['pictures'] and link and (not only or card['name'] in only):
             cast.append(dict(card, lora=link[0], strength=link[1], trigger=link[2]))
     if not cast:
-        raise FaceDetailError('No cast member of this take has a LoRA linked to their card, which the face pass draws with.')
+        raise FaceDetailError('No cast member of this take has a LoRA linked to their card, which the face pass draws with.'
+                              if guide == 'lora' else 'No cast member of this take has face pictures on their card.')
     update(phase='finding faces', people=[c['name'] for c in cast])
     seen = run_faces(source, cards, step=STEP)
     width, height = seen.get('width') or 0, seen.get('height') or 0
@@ -416,15 +441,22 @@ def apply(url, output_root, input_root, identity, lora_names, update=lambda **va
             x, y, w, h, size = window(track, width, height)
             # The redrawn clip is kept beside the take, named by who, how strongly and which window: a pass that is
             # run again (after a failed paste, or to look at it once more) does not film the face a second time.
-            video = folder / ('video.face-%s-%s-%d-%d-%d-%d.mp4' % (level, person['id'], x, y, w, h))
+            video = folder / ('video.face-%s%s-%s-%d-%d-%d-%d.mp4' % (level, '-photos' if guide == 'photos' else '',
+                                                                     person['id'], x, y, w, h))
             if not video.is_file():
                 clip = staging / ('%s-%d.mp4' % (run, number))
                 update(phase='rendering', person=name, done=number, of=len(cast))
                 cut(source, clip, (x, y, w, h), size)
                 staged.append(clip)
                 started = time.monotonic()
-                work = redraw(url, output_root, clip, prompt_for(name, speaks(prompt, name), person['trigger']),
-                              person['lora'], person['strength'], level, seed=SEED + number)
+                text = prompt_for(name, speaks(prompt, name), person['trigger'])
+                photos = ()
+                if guide == 'photos':
+                    root = Path(input_root).resolve()
+                    photos = [Path(p).resolve().relative_to(root).as_posix() for p in person['pictures']][:4]
+                    text = photo_prompt(text, len(photos), name)
+                work = redraw(url, output_root, clip, text, person['lora'], person['strength'], level,
+                              seed=SEED + number, **({'photos': photos} if photos else {}))
                 row['minutes'] = round((time.monotonic() - started) / 60, 1)
                 row['timing'] = timing(work)
                 import shutil
@@ -450,7 +482,7 @@ def apply(url, output_root, input_root, identity, lora_names, update=lambda **va
                 if not original.is_file():
                     (folder / 'video.mp4').replace(original)
                 candidate.replace(folder / 'video.mp4')
-        summary = dict(level=level, at=time.time(), people=[{k: v for k, v in row.items() if k != '_paste'} for row in done])
+        summary = dict(level=level, guide=guide, at=time.time(), people=[{k: v for k, v in row.items() if k != '_paste'} for row in done])
         (folder / STATE).write_text(json.dumps(summary, indent=1), encoding='utf-8')
     finally:
         candidate.unlink(missing_ok=True)
@@ -522,8 +554,9 @@ def register():
         try:
             body = await request.json()
             identity, level, only = body.get('id'), body.get('level', 'detail'), body.get('only')
-            if not isinstance(identity, str) or level not in STRENGTHS:
-                raise ValueError('Give a take id; level is detail or detail-strong')
+            guide = body.get('guide', 'lora')
+            if not isinstance(identity, str) or level not in STRENGTHS or guide not in GUIDES:
+                raise ValueError('Give a take id; level is detail or detail-strong; guide is lora or photos')
             if only is not None and not (isinstance(only, list) and all(isinstance(n, str) for n in only)):
                 raise ValueError('only is a list of cast names')
             from .report_card import take_folder
@@ -535,7 +568,8 @@ def register():
 
         def work(set_):
             report = apply(url, folder_paths.get_output_directory(), folder_paths.get_input_directory(), identity,
-                           names, set_, level=level, only=only, keep_all=body.get('keep_all') is True)
+                           names, set_, level=level, only=only, keep_all=body.get('keep_all') is True,
+                           guide=guide)
             return dict(phase='complete', report=report)
         state = _start('face-detail', identity, dict(text='Face detail: %s' % identity, run=work))
         return web.json_response(state, headers={'Cache-Control': 'no-store'})

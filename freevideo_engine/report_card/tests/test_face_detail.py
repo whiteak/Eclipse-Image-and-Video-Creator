@@ -77,6 +77,28 @@ class Words(unittest.TestCase):
         self.assertEqual(json.loads(g['lora']['inputs']['adapters']), [dict(name='ann.safetensors', strength=.9, enabled=True)])
 
 
+class Photos(unittest.TestCase):
+    def test_the_photo_guide_sends_card_photos_on_the_ensemble_model_without_a_lora(self):
+        g = fd.graph('words', 'c.mp4', 5, None, 1., 'detail', ['freevideo/agent/a1/face.png', 'freevideo/agent/a1/other.png'])
+        self.assertNotIn('lora', g)
+        self.assertEqual(g['video']['inputs']['model'], 'ensemble')
+        self.assertEqual([r['file'] for r in json.loads(g['media']['inputs']['assets'])],
+                         ['freevideo/agent/a1/face.png', 'freevideo/agent/a1/other.png'])
+        text = fd.photo_prompt('A close-up of Ann.', 2, 'Ann')
+        self.assertTrue(text.startswith('subject_definitions: <Subject 1> is Ann: face <Picture 1> and <Picture 2>.'))
+
+    def test_a_detail_pass_keeps_pictures_first_and_the_ensemble_model(self):
+        from freevideo_engine import work_upscale
+        sound = dict(kind='audio')
+        picture = dict(kind='image', path='face.png')
+        with mock.patch.object(work_upscale, 'audio_row', return_value=sound):
+            made = work_upscale.media(dict(references=[picture, sound], model='ensemble'), {}, detail=True)
+            self.assertEqual(made['references'], [picture, sound])
+            self.assertEqual(made['model'], 'ensemble')
+            with self.assertRaises(ValueError):
+                work_upscale.media(dict(references=[picture, sound]), {})
+
+
 class EngineRoute(unittest.TestCase):
     def test_the_detail_schedules_are_planned_like_an_upscale_of_a_finished_video(self):
         from freevideo_engine import two_pass

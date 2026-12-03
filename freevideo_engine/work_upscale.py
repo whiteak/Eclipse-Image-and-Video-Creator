@@ -105,13 +105,20 @@ def audio_row(source_info):
 
 def media(requested, source_info, detail=False):
     """The request's media: only the video's own sound (audio_row). A face-detail pass (`detail`, fork addition)
-    also keeps the request's LoRAs: they are what draws the face again."""
+    also keeps the request's LoRAs, its reference pictures (a person's card photos) and the ensemble model: they are
+    what draws the face again. Pictures come first, so they are <Picture 1>, <Picture 2>... in the prompt."""
     row = audio_row(source_info)
-    rows = (requested or {}).get('references') or []
-    loras = list((requested or {}).get('loras') or []) if detail else []
-    if (requested or {}).get('loras') and not detail or any(value != row for value in rows):
+    requested = requested or {}
+    rows = requested.get('references') or []
+    pictures = [value for value in rows if detail and value.get('kind') == 'image']
+    loras = list(requested.get('loras') or []) if detail else []
+    if (requested.get('loras') or requested.get('model')) and not detail or any(
+            value != row and value not in pictures for value in rows):
         raise ValueError('An upscale of a finished video takes no other inputs')
-    return {'version': 1, 'references': [row], 'loras': loras}
+    result = {'version': 1, 'references': [*pictures, row], 'loras': loras}
+    if detail and requested.get('model') == 'ensemble':
+        result['model'] = 'ensemble'
+    return result
 
 
 def detail_request(output_directory, relative, seed):

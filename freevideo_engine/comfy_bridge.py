@@ -1691,7 +1691,13 @@ def generate(prompt, width, height, seconds, seed, output_directory, *,
             if upscale_detail:
                 # The LoRAs this request carries draw the face; pictures and other media are not taken.
                 given = ((export_inputs(run, canvas) or {}).get('media') or {}) if export_inputs else {}
-                extra['media'] = work_media(dict(extra['media'], loras=given.get('loras') or []), work_source(work[0]), detail=True)
+                pictures = [{k: v for k, v in row.items() if k in ('kind', 'path')}
+                            for row in given.get('references') or () if row.get('kind') == 'image']
+                extra['media'] = work_media(dict(extra['media'], loras=given.get('loras') or [], model=given.get('model'),
+                                                 references=[*pictures, *extra['media']['references']]),
+                                            work_source(work[0]), detail=True)
+                if not extra['media']['loras'] and not pictures:
+                    raise ValueError('A face-detail pass needs a LoRA or reference pictures of the person')
             save(run / 'media.json', extra['media'])
             command += ['--media', str(run / 'media.json'), '--upscale-from', str(work[0])]
             if upscale_detail:
