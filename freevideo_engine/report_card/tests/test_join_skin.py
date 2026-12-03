@@ -69,3 +69,40 @@ class Join(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Colour(unittest.TestCase):
+    def test_gains_bring_a_brighter_bluer_clip_to_the_middle_within_limits(self):
+        means = [(120, 110, 100), (135, 125, 120), (118, 112, 98), None]
+        gains = media.colour_gains(means)
+        self.assertEqual(gains[0], (1., 1., 1.))
+        self.assertLess(gains[1][2], gains[1][0])          # blue pulled down most
+        self.assertGreaterEqual(min(gains[1]), .8)
+        self.assertEqual(gains[3], (1., 1., 1.))
+        self.assertEqual(media.colour_gains([(120, 110, 100), (150, 140, 150)]), [(1., 1., 1.)] * 2)   # too few to judge
+
+    def test_a_brighter_shot_is_brought_toward_the_rest_in_the_joined_film(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            for name, colour in (('a', NORMAL), ('b', NORMAL), ('c', NORMAL)):
+                clip(folder / (name + '.mp4'), colour)
+            import av
+            bright = folder / 'b.mp4'
+            with av.open(str(bright), 'w') as out:
+                stream = out.add_stream('libx264', rate=24)
+                stream.width, stream.height, stream.pix_fmt = 256, 144, 'yuv444p'
+                stream.options = {'crf': '4'}
+                for i in range(24):
+                    image = np.full((144, 256, 3), (90, 95, 115), np.uint8)
+                    image[20:124, 60:196] = (230, 190, 180)
+                    frame = av.VideoFrame.from_ndarray(image, format='rgb24')
+                    frame.pts, frame.time_base = i, Fraction(1, 24)
+                    for packet in stream.encode(frame):
+                        out.mux(packet)
+                for packet in stream.encode():
+                    out.mux(packet)
+            made = media.assemble([folder / 'a.mp4', bright, folder / 'c.mp4'], folder / 'film.mp4', audio=False, match_skin=True)
+            self.assertLess(made['colour_gains'][1][2], 1.)
+            after = np.stack(middle_frames(folder / 'film.mp4', 30)).mean(axis=(0, 1, 2))
+            rest = np.stack(middle_frames(folder / 'film.mp4', 6)).mean(axis=(0, 1, 2))
+            self.assertLess(abs(after - rest).sum(), 25)

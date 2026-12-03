@@ -212,6 +212,17 @@ class Films(unittest.TestCase):
         self.assertEqual(join_finish(state, join), dict(look='warm', letterbox=True, transitions=['cut', 'flash']))
         self.assertEqual(join_finish(state, dict(takes=['a', 'b', 'c'], transition='crossfade')), {})
 
+    def test_inserts_dissolve_in_and_out_of_a_film_joined_with_cuts(self):
+        from freevideo_engine.agent.productions import join_finish, INSERT_DISSOLVE
+        play = dict(characters=dict(s=dict(name='Scarlett')), shots=[
+            dict(id='a', action='Scarlett sits on the bed.'), dict(id='b', action='The app screen scrolls through matches.'),
+            dict(id='c', action='Scarlett smiles.', lines=[dict(who='s', line='Hi.')]), dict(id='d', action='Scarlett waves.')])
+        state = dict(screenplay=play, shots=[dict(id=k) for k in 'abcd'])
+        made = join_finish(state, dict(takes=list('abcd'), transition='cut'))
+        self.assertEqual(made, dict(transitions=['crossfade', 'crossfade', 'cut'], transition_seconds=INSERT_DISSOLVE))
+        play['shots'][1]['action'] = 'Scarlett scrolls on her phone.'
+        self.assertEqual(join_finish(state, dict(takes=list('abcd'), transition='cut')), {})
+
     def test_a_film_joins_with_its_screenplay_finish(self):
         from copy import deepcopy
         from freevideo_engine.agent import drama, production

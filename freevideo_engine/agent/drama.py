@@ -510,6 +510,18 @@ LISTEN_MANY = ('While the line is spoken, %s listen with the lips closed: halfwa
 
 
 
+def is_insert(play, shot):
+    """Whether a shot is an insert (an app screen, a product, an object, a place) rather than people: marked "insert",
+    or with nobody in it, carded or not."""
+    if not isinstance(shot, dict) or not shot:
+        return False
+    if shot.get('insert') is True:
+        return True
+    words = ' '.join(shot.get(k) or '' for k in ('framing', 'action', 'idea') if isinstance(shot.get(k), str))
+    return not cast(play, shot) and not shot.get('lines') and not CROWD.search(words) and not re.search(
+        r'\b(he|she|they|man|woman|men|women|person|someone|hand|hands|fingers?)\b', words, re.I)
+
+
 def prompt(play, shot):
     """The H3 prompt of one shot, from its structured fields."""
     if shot.get('prompt'):

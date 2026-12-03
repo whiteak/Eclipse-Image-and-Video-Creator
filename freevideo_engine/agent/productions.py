@@ -41,6 +41,9 @@ _GOT = re.compile(r'missing|None|True|False|-?\d{1,20}(?:\.\d{1,20})?(?:e[+-]?\d
 _ROW_KEYS = frozenset(('path', 'field', 'allowed', 'got', 'message', 'next'))
 
 
+INSERT_DISSOLVE = .2   # seconds of dissolve in and out of an insert in a film joined with cuts
+
+
 def join_finish(state, join):
     """The look of a join, and one transition per join of its clips when it uses a styled move: a shot that
     continues the shot before it (the same moment, no cut in the story) is joined with a plain cut, so a whip or a
@@ -51,7 +54,18 @@ def join_finish(state, join):
     if join.get('letterbox'):
         extra['letterbox'] = True
     kind = join['transition']
-    if kind in ('cut', 'crossfade') or join.get('pieces'):
+    if kind == 'cut' and not join.get('pieces'):
+        # Inserts (an app screen, a product, a place) dissolve in and out briefly instead of hard-cutting: the hand edit
+        # of a tall promo did this and read better than Eclipse's cuts (3 Dec 2026).
+        shots = state.get('shots') or []
+        play = state.get('screenplay') if isinstance(state.get('screenplay'), dict) else {}
+        written = {s.get('id'): s for s in play.get('shots') or () if isinstance(s, dict)}
+        inserts = [drama.is_insert(play, written.get(s.get('id'))) for s in shots]
+        if len(shots) >= 2 and len(join.get('takes') or ()) == len(shots) and any(inserts):
+            extra['transitions'] = ['crossfade' if inserts[i] or inserts[i + 1] else 'cut' for i in range(len(shots) - 1)]
+            extra['transition_seconds'] = INSERT_DISSOLVE
+        return extra
+    if kind == 'crossfade' or join.get('pieces'):
         return extra
     shots = state['shots']
     if len(shots) < 2 or len(join.get('takes') or ()) != len(shots):
@@ -1517,8 +1531,10 @@ class Productions:
                         clips += added
                         speaking += [spoken.get(shots.get(r), False)] * len(added)
                         strip += [quiet.get(shots.get(r), False)] * len(added)
+                    finish = join_finish(record['state'], item)
                     item = dict(kind='assemble', clips=clips, transition=item['transition'],
-                                transition_seconds=record['state']['screenplay'].get('transition_seconds', .5),
+                                transition_seconds=finish.pop('transition_seconds', None)
+                                or record['state']['screenplay'].get('transition_seconds', .5),
                                 match_skin=True,   # shots made one by one: skin colour evened out across the film
                                 # Which clips have lines: room tone is set under the dialogue, not beside or over it.
                                 **({'speaking': speaking} if any(speaking) else {}),
@@ -1526,7 +1542,7 @@ class Productions:
                                 **({'strip_music': strip} if any(strip) else {}),
                                 # A film with an end card is saved once more by the finisher, so its join is kept finer.
                                 master=isinstance(record['state']['screenplay'].get('brand'), str),
-                                **join_finish(record['state'], item))
+                                **finish)
                 else:
                     take = next(t for s in record['state']['shots'] for t in s['takes'] if t['job'] == ref)
                     if take['generation'] > MAX_GENERATION:

@@ -286,6 +286,58 @@ def _clip_skin(plans, width, height):
         return []
 
 
+# Shots made separately can come out in another light: in a tall film James's booking shot (another room) was about a
+# quarter brighter and bluer than the rest, and matching skin saturation alone left it so (3 Dec 2026). Each clip's
+# average red, green and blue are brought to the film's middle, within limits, before the skin is matched.
+COLOUR_DEADBAND = .04       # a clip whose channels are all within 4 % of the film's middle is left as it is
+COLOUR_LIMITS = (.8, 1.2)   # no channel is darkened or brightened more than this
+
+
+def colour_gains(means, deadband=COLOUR_DEADBAND, limits=COLOUR_LIMITS):
+    """Per clip (r, g, b) gains bringing its average colour to the film's median (None: not measured, left alone)."""
+    seen = [m for m in means if m and all(v > 1 for v in m)]
+    if len(seen) < 3:
+        return [(1., 1., 1.)] * len(means)
+    target = []
+    for channel in range(3):
+        values = sorted(m[channel] for m in seen)
+        middle = len(values) // 2
+        target.append(values[middle] if len(values) % 2 else (values[middle - 1] + values[middle]) / 2)
+    gains = []
+    for m in means:
+        if not m or not all(v > 1 for v in m):
+            gains.append((1., 1., 1.))
+            continue
+        ratios = [target[c] / m[c] for c in range(3)]
+        if all(abs(r - 1) <= deadband for r in ratios):
+            gains.append((1., 1., 1.))
+        else:
+            gains.append(tuple(round(max(limits[0], min(limits[1], r)), 3) for r in ratios))
+    return gains
+
+
+def _clip_colour(plans, width, height):
+    """Average (r, g, b) of a few frames of every clip; an empty list when it cannot be measured."""
+    try:
+        import numpy as np
+        means = []
+        for plan in plans:
+            wanted = {round(2 + (plan['frames'] - 5) * i / (SKIN_SAMPLES - 1)) for i in range(SKIN_SAMPLES)} if plan['frames'] > 8 else {0}
+            scale = min(1., max(.125, 128 / width))
+            small = (max(16, round(width * scale) // 2 * 2), max(16, round(height * scale) // 2 * 2))
+            frames = [array for index, array in enumerate(_frames(plan, *small)) if index in wanted]
+            means.append(tuple(float(v) for v in np.stack(frames).reshape(-1, 3).mean(axis=0)) if frames else None)
+        return means
+    except Exception:  # noqa: BLE001 - matching is a finish; the film joins without it
+        return []
+
+
+def _balance(array, gains):
+    """An RGB uint8 frame with each channel scaled by its gain."""
+    import numpy as np
+    return (array.astype(np.float32) * np.array(gains, np.float32)).clip(0, 255).astype(np.uint8)
+
+
 def _saturate(array, factor):
     """An RGB uint8 frame with its colour scaled about its own grey."""
     import numpy as np
@@ -374,6 +426,8 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
         raise ValueError('master must be true or false')
     if type(match_skin) is not bool:
         raise ValueError('match_skin must be true or false')
+    balance = colour_gains(_clip_colour(plans, width, height)) if match_skin and joins else []
+    balance = balance if len(balance) == len(plans) else [(1., 1., 1.)] * len(plans)
     colours = skin_gains(_clip_skin(plans, width, height)) if match_skin and joins else []
     colours = colours if len(colours) == len(plans) else [1.] * len(plans)
     rate = next((plan['sample_rate'] for plan in plans if plan['sample_rate']), None) if audio else None
@@ -434,6 +488,8 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
                     sound.add(_sample(begin, rate), samples)
                 kept = []
                 for number, array in enumerate(_frames(plan, width, height)):
+                    if balance[index] != (1., 1., 1.):
+                        array = _balance(array, balance[index])
                     if colours[index] != 1.:
                         array = _saturate(array, colours[index])
                     if number < inner:
@@ -462,7 +518,7 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
     return dict(path=str(out), seconds=total / FPS, frames=total, width=width, height=height,
                 has_audio=rate is not None, sample_rate=rate, transition=transition,
                 transition_seconds=longest / FPS if longest else 0., transitions=kinds,
-                look=finisher.look, letterbox=letterbox, sound_gains_db=[round(g, 2) for g in gains], skin_gains=colours,
+                look=finisher.look, letterbox=letterbox, sound_gains_db=[round(g, 2) for g in gains], skin_gains=colours, colour_gains=[list(g) for g in balance],
                 clips=[dict(source=plan['path'], start=float(plan['start']), end=float(plan['end']),
                             seconds=plan['frames'] / FPS, frames=plan['frames'], output_start=starts[index] / FPS)
                        for index, plan in enumerate(plans)])
