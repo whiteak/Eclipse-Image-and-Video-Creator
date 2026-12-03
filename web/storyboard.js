@@ -337,7 +337,9 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
             // the model makes up a room: two close-ups of one restaurant scene came out in other rooms (2 Dec 2026).
             const place = (sets[i] || {}).start;
             if (place && !frames[i]?.start && !shot.continue && !(shot.continuity && shot.continuity.set))
-                shot.continuity = {...(shot.continuity || {}), set: `The place: ${place}`};
+                // Said twice over for a close-up: its background is small and soft, and the person's LoRA put its own room there
+                // (a blue city-window room behind two close-ups of a restaurant scene, 3 Dec 2026).
+                shot.continuity = {...(shot.continuity || {}), set: `The place: ${place.replace(/[.\s]+$/, '')}. Everything seen behind and around the people is this same place and nowhere else, in the same light`};
             // A shot filmed without a picture keeps people on the sides they had in the nearest picture before it, in
             // words, so two people do not swap seats between a wide shot and its close-up.
             const carded = (rows[i]?.cast || []).map(p => p.character).filter(key => typeof play.characters?.[key]?.card === 'string');

@@ -104,7 +104,11 @@ def read_answers(request, answers, frames, fps, cards, only=None):
             # People entering is often the story; more people than both the cast and the opening frame is not.
             allowed = only if only is not None else max([len(cards)] + counts[:1])
             extra = [i + 1 for i, c in enumerate(counts) if c > allowed]
-            if extra:
+            # A shot with no cast card (a waiter at a piano, a hand pouring wine) has nobody to count against: the
+            # people in it are whoever the words bring in, and a hand was counted as an extra person (3 Dec 2026).
+            if extra and not cards and only is None:
+                notes.append('People seen in the four frames: %s.' % '/'.join(map(str, counts)))
+            elif extra:
                 flags.append(dict(check='people', t=frames[extra[0] - 1] / fps,
                                   text='People count: %s seen, more than the cast cards found and the opening frame (at %s).'
                                        % ('/'.join(map(str, counts)), ', '.join(at(k) for k in extra))))
@@ -120,6 +124,10 @@ def read_answers(request, answers, frames, fps, cards, only=None):
             if isinstance(rows, list):
                 for row in rows[:4]:
                     if isinstance(row, dict) and isinstance(row.get('what'), str) and row['what'].strip():
+                        # Nothing to judge is not a fault: the posture is asked on the opening frame, before a person
+                        # the shot brings in has arrived, and fingers hidden behind a bottle are not missing fingers.
+                        if key in ('posture', 'problems') and NOT_SEEN.search(row['what']):
+                            continue
                         frame = row.get('frame') if isinstance(row.get('frame'), int) else 0
                         who = (' (%s)' % name) if key == 'differences' and name else ''
                         flags.append(dict(check=key, t=frames[frame - 1] / fps if 1 <= frame <= len(frames) else 0,
@@ -229,6 +237,7 @@ def picture_questions(image, cards, links, action=None):
     return dict(mode='ask', format='json', max_tokens=300, system=SYSTEM, questions=rows), kinds
 
 
+NOT_SEEN = re.compile(r'\b(no|not|none)\b[^.;]{0,60}\b(visible|in (the )?(frame|picture|shot)|seen|shown)\b|\bno visible\b', re.I)
 LABELS = dict(hands='Hands', placing='Placing', posture='Pose', props='Things held')
 # A "problem" that says nothing is wrong: the reader listed "James is seated as the script says" beside a real mismatch.
 NO_FAULT = re.compile(r"\b(no (issues?|problems?|mismatch\w*)|nothing (is )?wrong|looks? (right|fine|correct|natural|good)|"

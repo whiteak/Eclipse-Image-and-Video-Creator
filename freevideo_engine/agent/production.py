@@ -190,12 +190,46 @@ def unspoken(note):
     return re.sub(r'\s{2,}', ' ', re.sub(r'["\u201c\u201d\u300c\u300d]', '', text)).strip()
 
 
+CHECK_NOTE = re.compile(r'^\s*(Problems last time:|上一次的问题：)')
+# What each kind of check problem asks of the next take, said only as what to do. A take was told "Correction for this
+# take: Problems last time: X's face did not look like X; ..." three times over and SAID it ("Then you problems last
+# time yes buy me dinner", 3 Dec 2026): a prompt never names a problem, a check or a past take.
+DIRECTIONS = (
+    (re.compile(r"(\w[\w .-]{0,40}?)'s face \d\.\d+, under", re.I), lambda m: "%s's face matches the reference exactly." % m.group(1).strip()),
+    (re.compile(r'line not heard|words said besides the lines|line was unclear', re.I),
+     lambda m: 'Each scripted line is said once, clearly, exactly as written, and nothing else is said.'),
+    (re.compile(r'talks in a shot with no lines|made-up talking', re.I), lambda m: 'Nobody speaks in this shot.'),
+    (re.compile(r'in the picture twice|people count|more people|extra (person|people|figure)', re.I),
+     lambda m: 'Only the people the shot names are in the frame, each of them once.'),
+    (re.compile(r'\bhands?\b|\bfingers?\b', re.I), lambda m: 'Hands are natural, with five fingers each.'),
+    (re.compile(r'walks back|turns back across|back to (the|its) start', re.I), lambda m: 'The movement carries on one way to the end of the shot.'),
+)
+
+
+def directions(note):
+    """A director's check note ("Problems last time: ...") as plain directions for the next take, each said once; ''
+    when nothing in it is something a prompt can ask for."""
+    said = []
+    for part in re.split(r'[;；]', CHECK_NOTE.sub('', note)):
+        for pattern, line in DIRECTIONS:
+            found = pattern.search(part)
+            if found:
+                text = line(found)
+                if text not in said:
+                    said.append(text)
+                break
+    return ' '.join(said)
+
+
 def corrected_prompt(play, shot, note=None):
     """Compile a per-generation correction without changing the screenplay."""
-    note = unspoken(note) if note else note
+    if note and CHECK_NOTE.match(note):
+        note = directions(note)
+    else:
+        note = unspoken(note) if note else note     # the user's own words for the take
     if not note:
         return _compiled(play, shot)
-    correction = 'Correction for this take: ' + note
+    correction = note if note.rstrip().endswith(('.', '!', '?', '。')) else note.rstrip() + '.'
     if shot.get('prompt'):
         text = shot['prompt']
         # Insert at the end of the visual section, before either audio section.
@@ -203,6 +237,8 @@ def corrected_prompt(play, shot, note=None):
         start = visual.end() if visual else 0
         end = re.search(r'(?m)^\s*(?:overall_soundscape|non_diegetic_music)\s*:', text[start:])
         stop = start + end.start() if end else len(text)
+        if correction in text:        # already asked for in an earlier take's prompt: never said twice
+            return text
         return text[:stop].rstrip() + ' ' + correction + ('\n\n' + text[stop:].lstrip() if end else '')
     shot = deepcopy(shot)
     # A unique marker prevents cast name expansion from rewriting the note.

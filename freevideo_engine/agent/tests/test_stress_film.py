@@ -126,3 +126,31 @@ class OwnCastList(unittest.TestCase):
         self.assertEqual(drama.cast(play, dict(id='b', action='Scarlett smiles at James across the table.')), ['scarlett', 'james'])
         spoken = dict(id='c', cast=['scarlett'], action='Scarlett listens.', lines=[dict(who='james', line='Hello.')])
         self.assertEqual(drama.cast(play, spoken), ['james', 'scarlett'])
+
+
+class ReshootNoteNeverSpoken(unittest.TestCase):
+    def test_a_check_note_becomes_directions_only(self):
+        from freevideo_engine.agent import production
+        play = dict(characters=dict(scarlett=dict(name='Scarlett')), shots=[])
+        shot = dict(id='a', action='Scarlett sits.', lines=[dict(who='scarlett', line='Then you can buy me dinner.')])
+        note = ("Problems last time: Scarlett's face 0.59, under 0.72; Scarlett's face 0.62, under 0.72; "
+                'Line not heard clearly: "Then you can buy me dinner."; slight blur')
+        text = production.corrected_prompt(play, shot, note)
+        for word in ('Problems', 'last time', 'Correction', 'did not look', 'not heard', 'blur', '0.59'):
+            self.assertNotIn(word, text)
+        self.assertEqual(text.count("Scarlett's face matches the reference exactly."), 1)
+        self.assertIn('Each scripted line is said once', text)
+        self.assertEqual(text.count('Then you can buy me dinner'), 1)
+
+    def test_a_note_with_nothing_to_ask_for_changes_nothing(self):
+        from freevideo_engine.agent import production
+        play = dict(characters=dict(scarlett=dict(name='Scarlett')), shots=[])
+        shot = dict(id='a', action='Scarlett sits.')
+        self.assertEqual(production.corrected_prompt(play, shot, 'Problems last time: slight blur'), production.corrected_prompt(play, shot))
+
+    def test_the_users_own_note_is_kept_without_a_label(self):
+        from freevideo_engine.agent import production
+        play = dict(characters=dict(scarlett=dict(name='Scarlett')), shots=[])
+        text = production.corrected_prompt(play, dict(id='a', action='Scarlett sits.'), 'She looks at the window')
+        self.assertIn('She looks at the window.', text)
+        self.assertNotIn('Correction', text)
