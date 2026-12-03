@@ -451,7 +451,36 @@ def big_feeling(folder):
     return bool(BIG_FEELING.search(re.sub(r'<d>.*?</d>', ' ', prompt, flags=re.S)))
 
 
-def face_summary(card, track, min_px=MIN_FACE_PX):
+# People who talk to each other are filmed turned toward each other in three-quarter view (Jason chose it on 3 Dec
+# 2026: "much more natural"), and a three-quarter face scores lower against front-on card photos. The six eye-line takes
+# of that test scored Scarlett 0.50-0.60 and James 0.55-0.70, and the kept one (0.60 and 0.69) looked right to Jason.
+# In a conversation shot a face that is turned (its middle turn at least CONVERSATION_TURN) is judged against a bar this
+# much lower; a face that still looks at the camera keeps the card's bar, and a laughing or turned-away face in any
+# other shot is never excused.
+CONVERSATION_DROP = .13
+CONVERSATION_TURN = .2
+CONVERSATION = re.compile(r'talk to each other, not to the camera|in one conversation, not talking to the camera|'
+                          r'\b(?:fac\w*|turn\w*|look\w*)(?: partly)? toward (?:each other|the other person|the others)\b', re.I)
+
+
+def conversation(folder):
+    """Whether the take was filmed as people talking to each other (drama.EYE_LINE or its turned words)."""
+    try:
+        prompt = (Path(folder) / 'prompt.txt').read_text(encoding='utf-8')
+    except (OSError, TypeError):
+        return False
+    return bool(CONVERSATION.search(re.sub(r'<d>.*?</d>', ' ', prompt, flags=re.S)))
+
+
+def face_summary(card, track, min_px=MIN_FACE_PX, talking=False):
+    if talking and track:
+        turns = sorted(abs(p['look']) for p in track if isinstance(p.get('look'), (int, float)))
+        if turns and turns[len(turns) // 2] >= CONVERSATION_TURN:
+            summary = face_summary(dict(card, bar=round(card['bar'] - CONVERSATION_DROP, 2)), track, min_px)
+            if summary.get('scored'):
+                summary['text'] += ' Judged at %.2f: a face turned toward the other person in a conversation.' % summary['bar']
+                summary['conversation'] = True
+            return summary
     if not track:
         return dict(name=card['name'], scored=0, passed=None,
                     text='%s: no face big enough to score (%d px or more).' % (card['name'], min_px))
@@ -551,7 +580,8 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
         tracks, small = assign(result['samples'], known, min_px, strangers=only_cast(folder, known, result['samples'], min_px))
         tracks = {c['name']: tracks.get(c['name'], []) for c in cards}
         flags += extra_people(folder, known, result['samples'], result.get('height'))
-        faces = [face_summary(card, tracks[card["name"]], min_px) for card in cards]
+        talking = len(cards) > 1 and conversation(folder)
+        faces = [face_summary(card, tracks[card["name"]], min_px, talking) for card in cards]
         flags += motion_flags(tracks, result.get('width') or 0, [f['t'] for f in flags if f['check'] in ('cut', 'pop')])
         for card in cards:
             if not card['pictures'] or card['name'] not in result.get('refs', {}):

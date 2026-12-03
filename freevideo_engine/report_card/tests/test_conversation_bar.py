@@ -1,0 +1,38 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from freevideo_engine import report_card as rc
+
+
+def track(score, look, n=20):
+    return [dict(t=i / 4, score=score, look=look) for i in range(n)]
+
+
+class ConversationBar(unittest.TestCase):
+    card = dict(name='Ann', bar=.72)
+
+    def test_a_turned_face_in_a_conversation_is_judged_lower(self):
+        face = rc.face_summary(self.card, track(.60, .45), talking=True)
+        self.assertTrue(face['passed'])
+        self.assertEqual(face['bar'], .59)
+        self.assertIn('turned toward the other person', face['text'])
+
+    def test_a_face_still_on_the_camera_or_outside_a_conversation_keeps_the_bar(self):
+        self.assertFalse(rc.face_summary(self.card, track(.60, .05), talking=True)['passed'])
+        self.assertFalse(rc.face_summary(self.card, track(.60, .45))['passed'])
+
+    def test_a_conversation_is_read_from_the_prompt(self):
+        with tempfile.TemporaryDirectory() as root:
+            prompt = Path(root) / 'prompt.txt'
+            self.assertFalse(rc.conversation(root))
+            prompt.write_text('They sit, faces toward each other. <d>[English] look toward the others</d>', encoding='utf-8')
+            self.assertTrue(rc.conversation(root))
+            prompt.write_text('Ann and Bob talk to each other, not to the camera: whoever speaks...', encoding='utf-8')
+            self.assertTrue(rc.conversation(root))
+            prompt.write_text('She looks into the camera. <d>[English] turn toward each other</d>', encoding='utf-8')
+            self.assertFalse(rc.conversation(root))
+
+
+if __name__ == '__main__':
+    unittest.main()
