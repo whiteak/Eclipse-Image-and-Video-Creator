@@ -455,6 +455,10 @@ PUSH_IN = re.compile(r'\b(push(es|ing)? in|zoom(s|ing)? in|doll(y|ies) in|moves?
 SPEAKS_AT_ONCE = ('%s %s speaking at once as the shot opens and faces the same way through the whole line, relaxed and '
                   'alive: natural blinks, easy breathing and small changes of expression while speaking.')
 STEADY_GAZE = '%s %s a steady gaze on the camera for the whole shot.'
+# Cast who only listen while someone else speaks held so still beside a talking waiter that the shot did not look
+# natural (Jason, 3 Dec 2026): the steady, understated acting line reads as stillness on someone with nothing to do.
+LISTENS = ('%s %s with the lips closed and react%s naturally the whole time: small glances, a slight nod, a shift in '
+           'the seat, breathing and blinking, the face following what is said.')
 
 
 
@@ -564,6 +568,11 @@ def prompt(play, shot):
         body += ' ' + SPEAKS_AT_ONCE % (_cap(characters[speakers[0]].get('name') or speakers[0]), 'begins')
     if len(people) == 1 and not cuts and PUSH_IN.search(shot.get('camera') or '') and not LOOKS_AWAY.search(shot.get('action') or ''):
         body += ' ' + STEADY_GAZE % (_cap(characters[people[0]].get('name') or people[0]), 'holds')
+    listeners = [key for key in people if key not in speakers]
+    if speakers and listeners and not cuts:
+        names = [_cap(characters[key].get('name') or key) for key in listeners]
+        who = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
+        body += ' ' + LISTENS % (who, 'listens' if len(names) == 1 else 'listen', 's' if len(names) == 1 else '')
     if people and not BIG_FEELING.search(scene_words):
         # Left alone the model holds a wide, toothy, posed smile at the lens for the whole shot (proof film, 2 Dec 2026).
         body += ' ' + NATURAL_FACES

@@ -154,3 +154,25 @@ class ReshootNoteNeverSpoken(unittest.TestCase):
         text = production.corrected_prompt(play, dict(id='a', action='Scarlett sits.'), 'She looks at the window')
         self.assertIn('She looks at the window.', text)
         self.assertNotIn('Correction', text)
+
+
+class Listeners(unittest.TestCase):
+    """Cast who only listen while someone else speaks are asked for small reactions, not stillness."""
+
+    def play(self):
+        return dict(characters=dict(s=dict(name='Scarlett'), j=dict(name='James'), w=dict(name='the waiter')))
+
+    def test_silent_cast_beside_a_speaker_react(self):
+        from freevideo_engine.agent import drama
+        text = drama.prompt(self.play(), dict(cast=['s', 'j', 'w'], action='The waiter arrives at the table.',
+                                              lines=[dict(who='w', line='Good evening.')]))
+        self.assertIn('Scarlett and James listen with the lips closed and react naturally', text)
+        self.assertNotIn('the waiter listens', text.lower())
+
+    def test_a_shot_with_no_lines_or_with_everyone_speaking_adds_nothing(self):
+        from freevideo_engine.agent import drama
+        quiet = drama.prompt(self.play(), dict(cast=['s', 'j'], action='They sit at the table.'))
+        both = drama.prompt(self.play(), dict(cast=['s', 'j'], action='They talk.',
+                                              lines=[dict(who='s', line='Hi.'), dict(who='j', line='Hello.')]))
+        self.assertNotIn('listen', quiet)
+        self.assertNotIn('listen', both)
