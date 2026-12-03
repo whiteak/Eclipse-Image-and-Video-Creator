@@ -457,8 +457,14 @@ SPEAKS_AT_ONCE = ('%s %s speaking at once as the shot opens and faces the same w
 STEADY_GAZE = '%s %s a steady gaze on the camera for the whole shot.'
 # Cast who only listen while someone else speaks held so still beside a talking waiter that the shot did not look
 # natural (Jason, 3 Dec 2026): the steady, understated acting line reads as stillness on someone with nothing to do.
-LISTENS = ('%s %s with the lips closed and react%s naturally the whole time: small glances, a slight nod, a shift in '
-           'the seat, breathing and blinking, the face following what is said.')
+# Asked for as a mood ("react naturally: small glances, a slight nod") it added only 15% movement: the model took looking
+# at the speaker as the whole action. Concrete beats at a time in the line are what a video model acts out.
+LISTEN_ONE = ('While the line is spoken, %s listens with the lips closed: halfway through, %s gives a small nod, then '
+              'shifts a little in the seat and settles again.')
+LISTEN_TWO = ('While the line is spoken, %s and %s listen with the lips closed: halfway through, they exchange a quick '
+              'glance with each other and %s gives a small nod, then both look back and %s shifts a little in the seat.')
+LISTEN_MANY = ('While the line is spoken, %s listen with the lips closed: halfway through, they exchange quick glances '
+               'with each other and nod, then look back, shifting a little in their seats.')
 
 
 
@@ -571,8 +577,12 @@ def prompt(play, shot):
     listeners = [key for key in people if key not in speakers]
     if speakers and listeners and not cuts:
         names = [_cap(characters[key].get('name') or key) for key in listeners]
-        who = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' and ' + names[-1]
-        body += ' ' + LISTENS % (who, 'listens' if len(names) == 1 else 'listen', 's' if len(names) == 1 else '')
+        if len(names) == 1:
+            body += ' ' + LISTEN_ONE % (names[0], names[0])
+        elif len(names) == 2:
+            body += ' ' + LISTEN_TWO % (names[0], names[1], names[0], names[1])
+        else:
+            body += ' ' + LISTEN_MANY % (', '.join(names[:-1]) + ' and ' + names[-1])
     if people and not BIG_FEELING.search(scene_words):
         # Left alone the model holds a wide, toothy, posed smile at the lens for the whole shot (proof film, 2 Dec 2026).
         body += ' ' + NATURAL_FACES

@@ -166,7 +166,7 @@ class Listeners(unittest.TestCase):
         from freevideo_engine.agent import drama
         text = drama.prompt(self.play(), dict(cast=['s', 'j', 'w'], action='The waiter arrives at the table.',
                                               lines=[dict(who='w', line='Good evening.')]))
-        self.assertIn('Scarlett and James listen with the lips closed and react naturally', text)
+        self.assertIn('Scarlett and James listen with the lips closed: halfway through, they exchange a quick glance', text)
         self.assertNotIn('the waiter listens', text.lower())
 
     def test_a_shot_with_no_lines_or_with_everyone_speaking_adds_nothing(self):
