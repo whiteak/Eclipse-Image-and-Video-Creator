@@ -181,12 +181,10 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     // a pasted-in look, at equal or better face scores (close-up 0.70-0.72 and 0.77-0.81; medium first
                     // take 0.73 and 0.82 against one pass in six with a picture; Jason chose both, 3 Dec 2026). Wide
                     // shots keep their picture, where placing people matters most.
-                    // A shot that also has someone without a cast card (a waiter) keeps its picture: the picture is what
-                    // shows that person and where the cast stands beside them (without one the waiter take invented him).
-                    const told = String(shot.action || shot.idea || shot.prompt || '').toLowerCase();
-                    const uncarded = Object.keys(play.characters || {}).some(key => typeof play.characters[key]?.card !== 'string'
-                        && (people.includes(key) || told.includes(String(play.characters[key]?.name || key).toLowerCase())));
-                    if (carded.length >= 2 && !uncarded && /\b(close|medium)/i.test(shot.framing || '') && !/\bwide/i.test(shot.framing || '')) {
+                    // A shot with someone without a cast card (a waiter) goes without a picture too: its composite pasted
+                    // three cut-outs in a row ("looks awful"), and from words alone the same shot was one natural moment
+                    // with one waiter (Jason chose this, 3 Dec 2026).
+                    if (carded.length >= 2 && /\b(close|medium)/i.test(shot.framing || '') && !/\bwide/i.test(shot.framing || '')) {
                         frames[i] = {own: true};
                         say.textContent = kind === 'start'
                             ? t('No picture: a close-up or medium shot of two or more cast members is filmed from their cast cards, which looks more natural.', '不画画面：多人特写或中景直接用角色卡拍摄，更自然。')
