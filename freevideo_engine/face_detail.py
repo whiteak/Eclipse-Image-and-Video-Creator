@@ -533,10 +533,18 @@ def film_switch():
     return os.environ.get('FREEVIDEO_FILM_FACE_PASS', '1').strip().lower() not in ('0', 'off', 'no', 'false')
 
 
-def short_faces(report):
-    """Names of the faces a take's Report Card failed that were seen well enough to redraw."""
+# How far under its bar a face may be for a film to redraw it. In the first film (3 Dec 2026) the pass lifted faces by
+# 0.06 to 0.14: faces 0.03 to 0.04 under passed, while a waiter shot whose guests look up at him (0.10 to 0.25 under)
+# never passed after six takes and 75 minutes of passes. Those are left to the judge, which reshoots.
+FILM_REACH = .08
+
+
+def short_faces(report, reach=None):
+    """Names of the faces a take's Report Card failed that were seen well enough to redraw (and, with `reach`, are at
+    most that far under their bar)."""
     return [f['name'] for f in (report or {}).get('faces') or ()
-            if f.get('passed') is False and f.get('median') is not None]
+            if f.get('passed') is False and f.get('median') is not None
+            and (reach is None or f.get('bar') is None or f['bar'] - f['median'] <= reach)]
 
 
 def film_pass(url, output_root, input_root, identity, lora_names):
@@ -550,7 +558,7 @@ def film_pass(url, output_root, input_root, identity, lora_names):
         report = json.loads((folder / FILE).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
-    names = short_faces(report)
+    names = short_faces(report, FILM_REACH)
     if not names:
         return None
     report = apply(url, output_root, input_root, identity, lora_names, only=names)

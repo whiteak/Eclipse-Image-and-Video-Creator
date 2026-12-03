@@ -273,3 +273,11 @@ class FilmPass(unittest.TestCase):
             self.assertFalse(fd.film_switch())
         with mock.patch.dict('os.environ', {}, clear=True):
             self.assertTrue(fd.film_switch())
+
+
+class FilmReach(unittest.TestCase):
+    def test_a_face_far_under_its_bar_is_left_to_the_judge(self):
+        faces = dict(faces=[dict(name='Ann', median=.67, bar=.72, passed=False),
+                            dict(name='Bob', median=.55, bar=.72, passed=False)])
+        self.assertEqual(fd.short_faces(faces, fd.FILM_REACH), ['Ann'])
+        self.assertEqual(fd.short_faces(faces), ['Ann', 'Bob'])
