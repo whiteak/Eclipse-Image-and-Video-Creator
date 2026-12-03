@@ -176,15 +176,16 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         check();
                         return;
                     }
-                    // Two or more cast members in a close-up are filmed from their cards and the words, with no picture:
-                    // the same shot came out with real depth and matching light where the picture gave a pasted-in look,
-                    // at the same face scores (0.70-0.72 and 0.77-0.81; Jason chose this, 3 Dec 2026). Wider shots keep
-                    // their picture, where placing people matters most.
-                    if (carded.length >= 2 && /\bclose/i.test(shot.framing || '')) {
+                    // Two or more cast members in a close-up or medium shot are filmed from their cards and the words,
+                    // with no picture: the same shots came out with real depth and matching light where the picture gave
+                    // a pasted-in look, at equal or better face scores (close-up 0.70-0.72 and 0.77-0.81; medium first
+                    // take 0.73 and 0.82 against one pass in six with a picture; Jason chose both, 3 Dec 2026). Wide
+                    // shots keep their picture, where placing people matters most.
+                    if (carded.length >= 2 && /\b(close|medium)/i.test(shot.framing || '') && !/\bwide/i.test(shot.framing || '')) {
                         frames[i] = {own: true};
                         say.textContent = kind === 'start'
-                            ? t('No picture: a close-up of two or more cast members is filmed from their cast cards, which looks more natural.', '不画画面：多人特写直接用角色卡拍摄，更自然。')
-                            : t('No end picture for this close-up.', '此特写不画结尾画面。');
+                            ? t('No picture: a close-up or medium shot of two or more cast members is filmed from their cast cards, which looks more natural.', '不画画面：多人特写或中景直接用角色卡拍摄，更自然。')
+                            : t('No end picture for this shot.', '此镜头不画结尾画面。');
                         check();
                         return;
                     }
