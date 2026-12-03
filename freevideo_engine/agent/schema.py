@@ -277,8 +277,24 @@ def assemble(*, local=False):
         speaking=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether somebody speaks in it. Clips nobody speaks in are then set under the level of the speech')),
         strip_music=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether a score heard in it is taken out (the clip was meant to have no music). Needs sound separation; without it the clips are joined as they are')),
         width=nullable(number(64, 4096, integer=True, multipleOf=2)), height=nullable(number(64, 4096, integer=True, multipleOf=2)),
+        overlays=nullable(array(overlay(local=local), 0, 80, description=(
+            'Pictures laid over clips, picture only, while the clip\'s sound plays on: an app screen recording, a picture '
+            'or another video. Each dissolves in and out over 0.2 s.'))),
         audio={'type': 'boolean', 'default': True}, name=SLUG, **common()), ('kind', 'clips'),
         **{'x-job-kind': 'assemble'})
+
+
+def overlay(*, local=False):
+    return obj(dict(
+        source={'anyOf': [JOB, SAVED, media(local=local, clip=True)], 'description': 'A video or picture; start and end pick part of a video'},
+        clip=number(0, 199, integer=True, description='The clip it is laid over (0 = the first)'),
+        until=number(0, 199, integer=True, description='The last clip it may run into; omitted: only its own clip'),
+        seconds=number(.25, 60, description='How long it shows; omitted: the length of the video (3 s for a picture)'),
+        line=number(1, 40, integer=True, description='Starts as this spoken line of the clip starts (1 = the first)'),
+        lines=number(0, 40, integer=True, description='With line: how many lines the clip speaks, so each can be found'),
+        at=number(0, 60, description='Seconds after the line starts, or after the clip starts. Omitted with no line: it ends where the clip ends'),
+        kind=enum(('screen', 'shot'), default='screen', description='screen: a recording or picture the user made, kept whole on a blurred fill; shot: a filmed cutaway, filling the frame')),
+        ('source', 'clip'))
 
 
 def vlm(*, local=False):
@@ -735,7 +751,9 @@ SCREENPLAY = {'type': 'object', 'description': (
     'characters: {key: {card: cast card ID, or name, look, voice, language}}; '
     'shots: [{id, seconds, action or prompt, camera, framing, sound, music (N/A unless the user asks for music in this shot), takes, seed, '
     'cast: [character keys], lines: [{who: character key, line, how}], '
-    'continue: true to carry on from the previous shot, scene: a key of blocking, blocking: this shot\'s own blocking, continuity: {character key or "set": this shot\'s own row}}]; '
+    'continue: true to carry on from the previous shot, scene: a key of blocking, blocking: this shot\'s own blocking, continuity: {character key or "set": this shot\'s own row}, '
+    'over: the id of a filmed shot this one is shown over (a cutaway: picture only, that shot\'s sound plays on), line: with over, start as that shot\'s line N (1 = first) starts, at: seconds after that, show: seconds shown}, '
+    'or a screen shot that is never filmed: {id, screen: the user\'s recording or picture file (or {file, start, end}), seconds, over, line, at} (over left out: the shot before it)]; '
     'outline: {beats: [{what happens, why}]}, shown to the user before shooting; blocking: {scene: who stands or sits where, faces whom, where the camera is}; '
     'continuity: {character key or "set": clothes, props, place}; also title, style, aspect, quality; a whole-film score is not written here but imported onto a sound track.')}
 

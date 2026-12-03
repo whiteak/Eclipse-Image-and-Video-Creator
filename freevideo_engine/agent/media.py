@@ -361,8 +361,11 @@ def _clip_levels(plans, starts, joins, overlaps, rate):
 
 def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions=None, look='none', letterbox=False,
              width=None, height=None, audio=True, progress=None, cancelled=None, smooth_sound=True, master=False,
-             match_skin=False, speaking=None):
+             match_skin=False, speaking=None, overlays=None):
     """Join trimmed clips into one 24 fps H.264/AAC MP4.
+
+    `overlays` lays pictures over clips, picture only, while the clips' sound plays on (lay_plans): an app screen
+    recording or a picture the user made, or a filmed cutaway.
 
     `smooth_sound` brings the clips' sound to one level (sound_gains) and fades a few hundredths of a second on each
     side of every hard cut, so separately made shots do not jump in volume or click where they meet.
@@ -437,6 +440,8 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
     gains = (sound_gains(_clip_levels(plans, starts, joins, overlaps, rate), speaking=speaking)
              if rate and smooth_sound and joins else [])
     gains = gains if len(gains) == len(plans) else [0.] * len(plans)
+    laid = lay_plans(overlays, plans, starts, overlaps, width, height, rate) if overlays else []
+    painter = _Overlays(laid, width, height)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     temporary = out.with_name('.assemble-%s.mp4' % uuid.uuid4().hex)
@@ -445,6 +450,7 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
         nonlocal written
         if cancelled and cancelled():
             raise InterruptedError('Assembly cancelled')
+        array = painter(array, written)
         frame = av.VideoFrame.from_ndarray(np.ascontiguousarray(finisher(array, written)), format='rgb24')
         frame.pts, frame.time_base = written, Fraction(1, FPS)
         for packet in stream.encode(frame):
@@ -519,6 +525,7 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
                 has_audio=rate is not None, sample_rate=rate, transition=transition,
                 transition_seconds=longest / FPS if longest else 0., transitions=kinds,
                 look=finisher.look, letterbox=letterbox, sound_gains_db=[round(g, 2) for g in gains], skin_gains=colours, colour_gains=[list(g) for g in balance],
+                overlays=[plan['report'] for plan in laid],
                 clips=[dict(source=plan['path'], start=float(plan['start']), end=float(plan['end']),
                             seconds=plan['frames'] / FPS, frames=plan['frames'], output_start=starts[index] / FPS)
                        for index, plan in enumerate(plans)])
@@ -568,6 +575,221 @@ class _Audio:
 
 def _sample(frame, rate):
     return round(Fraction(frame * rate, FPS))
+
+
+# Overlays: pictures laid over the film, picture only ------------------------------------------------------------------
+LAY_DISSOLVE = .2        # seconds of dissolve in and out of every overlay, as for inserts between clips
+PICTURE_SECONDS = 3.     # a picture with no length shows this long
+PICTURE_PUSH = .04       # a still picture slowly grows by this much while it shows, so it does not sit dead
+SAME_SHAPE = .06         # a screen within 6 % of the film's shape fills the frame; otherwise it sits whole on a blurred fill
+MIN_LAY_FRAMES = 6       # an overlay squeezed shorter than a quarter second is left out
+
+
+def speech_spans(samples, rate, *, window=.02, gap=.35, shortest=.2):
+    """[(start, end)] seconds where someone speaks in stereo float samples, from their loudness: a cheap stand-in for the
+    speech model, good enough for generated takes whose room tone sits far under the voice."""
+    import numpy as np
+    if samples is None or not len(samples) or not rate:
+        return []
+    mono = np.asarray(samples, np.float32)
+    mono = mono.mean(axis=1) if mono.ndim == 2 else mono
+    size = max(1, int(rate * window))
+    count = len(mono) // size
+    if not count:
+        return []
+    power = (mono[:count * size].reshape(count, size) ** 2).mean(axis=1)
+    level = 10 * np.log10(power + 1e-12)
+    peak, floor = float(level.max()), float(np.percentile(level, 10))
+    if peak < -50:
+        return []
+    threshold = max(peak - 30, floor + 10)
+    if threshold >= peak - 3:
+        return []
+    spans, begin = [], None
+    for index, loud in enumerate(level >= threshold):
+        if loud and begin is None:
+            begin = index
+        elif not loud and begin is not None:
+            spans.append([begin * window, index * window])
+            begin = None
+    if begin is not None:
+        spans.append([begin * window, count * window])
+    joined = []
+    for start, end in spans:
+        if joined and start - joined[-1][1] < gap:
+            joined[-1][1] = end
+        else:
+            joined.append([start, end])
+    return [(round(a, 3), round(b, 3)) for a, b in joined if b - a >= shortest]
+
+
+def line_start(spans, line, lines, length):
+    """(seconds, how) where spoken line number `line` (1 = the first) of `lines` starts in a clip `length` seconds long.
+
+    Lines are told apart by the longest pauses between the spans heard; with fewer spans than lines the speech is shared
+    out evenly; with no speech heard the clip is."""
+    spans = [list(s) for s in spans]
+    if lines and len(spans) > lines:
+        while len(spans) > lines:
+            gaps = [spans[i + 1][0] - spans[i][1] for i in range(len(spans) - 1)]
+            i = gaps.index(min(gaps))
+            spans[i:i + 2] = [[spans[i][0], spans[i + 1][1]]]
+    if spans and (not lines or len(spans) == lines) and line <= len(spans):
+        return float(spans[line - 1][0]), 'heard'
+    if spans:
+        first, last = spans[0][0], spans[-1][1]
+        return float(first + (last - first) * (line - 1) / max(lines, line)), 'estimated'
+    return float(length * (line - 1) / max(lines or 1, line)), 'estimated'
+
+
+def lay_plans(overlays, plans, starts, overlaps, width, height, rate):
+    """Where each overlay shows, in frames of the joined film: [{path, kind, begin, frames, ...}].
+
+    An overlay names its clip and the last clip it may run into (until); it starts as a spoken line starts (line), at a
+    number of seconds (at, after that line or after the clip starts), or else ends where its clips end, after any other
+    overlay of the same clips that also gave no time. It never runs past its clips nor over an earlier overlay."""
+    if not isinstance(overlays, (list, tuple)) or len(overlays) > 80:
+        raise ValueError('overlays must list at most 80 pictures')
+    rows, heard = [], {}
+    for index, row in enumerate(overlays):
+        name = 'overlays[%d]' % index
+        if not isinstance(row, dict) or 'path' not in row or type(row.get('clip')) is not int:
+            raise ValueError('%s must be {path, clip, ...}' % name)
+        clip, until = row['clip'], row.get('until', row['clip'])
+        if type(until) is not int or not 0 <= clip <= until < len(plans):
+            raise ValueError('%s: clip and until must name clips of this join' % name)
+        path = _file(row['path'])
+        kind = media_kind_of(path)
+        if kind not in ('video', 'image'):
+            raise ValueError('%s is not a video or a picture' % path.name)
+        source = _clip(dict(path=str(path), start=row.get('start', 0), end=row.get('end')), index) if kind == 'video' else None
+        begin = starts[clip]
+        end = starts[until] + plans[until]['frames']
+        if row.get('seconds') is not None:
+            frames = round(_seconds(row['seconds'], name + '.seconds') * FPS)
+        else:
+            frames = source['frames'] if source else round(PICTURE_SECONDS * FPS)
+        if source:
+            frames = min(frames, source['frames'])
+        found = None
+        if row.get('line'):
+            key = (clip, until)
+            if key not in heard:
+                heard[key] = _heard(plans[clip:until + 1], [starts[i] - begin for i in range(clip, until + 1)], rate)
+            at, found = line_start(heard[key], row['line'], row.get('lines') or 0, (end - begin) / FPS)
+            start = begin + round((at + float(row.get('at') or 0)) * FPS)
+        elif row.get('at') is not None:
+            start = begin + round(float(row['at']) * FPS)
+        else:
+            start = None   # ends with its clips, placed below
+        rows.append(dict(path=str(path), kind=row.get('kind', 'screen'), image=kind == 'image', source=source,
+                         clip=clip, window=(begin, end), start=start, frames=frames, found=found))
+    # Overlays with no time end where their clips end, one after another in the order given.
+    for key in {r['window'] for r in rows if r['start'] is None}:
+        group = [r for r in rows if r['start'] is None and r['window'] == key]
+        position = key[1] - sum(min(r['frames'], key[1] - key[0]) for r in group)
+        for r in group:
+            r['start'] = max(key[0], position)
+            position = r['start'] + r['frames']
+    laid, last = [], 0
+    for r in sorted(rows, key=lambda r: r['start']):
+        begin = max(r['start'], r['window'][0], last)
+        end = min(begin + r['frames'], r['window'][1])
+        report = dict(clip=r['clip'], kind=r['kind'], start=round(begin / FPS, 3), seconds=round(max(0, end - begin) / FPS, 3),
+                      **({'line': r['found']} if r['found'] else {}))
+        if end - begin < MIN_LAY_FRAMES:
+            report['skipped'] = 'no room'
+            laid.append(dict(report=report, frames=0, begin=begin))
+            continue
+        laid.append(dict(r, begin=begin, frames=end - begin, report=report))
+        last = end
+    return laid
+
+
+def _heard(plans, offsets, rate):
+    """Speech spans across the clips of one shot, in seconds from its first clip."""
+    if not rate:
+        return []
+    spans = []
+    try:
+        for plan, offset in zip(plans, offsets):
+            samples = _clip_audio(plan, _sample(plan['frames'], rate), rate)
+            spans += [(a + offset / FPS, b + offset / FPS) for a, b in speech_spans(samples, rate)]
+    except Exception:  # noqa: BLE001 - the line is then placed by estimate
+        return []
+    return spans
+
+
+def lay_picture(array, width, height, kind, push=0.):
+    """One overlay frame on the film's canvas: a filmed shot fills it; a screen fills it when it is nearly the same
+    shape, else sits whole and centred on a blurred, darkened copy of itself (never black bars)."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+    picture = Image.fromarray(np.ascontiguousarray(array[..., :3]))
+    shape = picture.width / picture.height
+    near = abs(shape / (width / height) - 1) <= SAME_SHAPE
+
+    def cover(image, w, h):
+        scale = max(w / image.width, h / image.height) * (1 + push)
+        size = (max(w, round(image.width * scale)), max(h, round(image.height * scale)))
+        image = image.resize(size, Image.LANCZOS)
+        left, top = (size[0] - w) // 2, (size[1] - h) // 2
+        return image.crop((left, top, left + w, top + h))
+
+    if kind == 'shot' or near:
+        return np.asarray(cover(picture, width, height), np.uint8)
+    small = cover(picture, max(16, width // 8), max(16, height // 8)).filter(ImageFilter.GaussianBlur(3))
+    canvas = small.resize((width, height), Image.BILINEAR)
+    canvas = Image.fromarray((np.asarray(canvas, np.float32) * .45).astype(np.uint8))
+    scale = min(width / picture.width, height / picture.height) * .94 * (1 + push)
+    size = (max(2, round(picture.width * scale)), max(2, round(picture.height * scale)))
+    canvas.paste(picture.resize(size, Image.LANCZOS), ((width - size[0]) // 2, (height - size[1]) // 2))
+    return np.asarray(canvas, np.uint8)
+
+
+class _Overlays:
+    """Paints the overlays into the joined film as its frames are written, in order."""
+
+    def __init__(self, laid, width, height):
+        self.rows = [r for r in laid if r['frames']]
+        self.width, self.height = width, height
+        self.current, self.source, self.number, self.still = None, None, 0, None
+
+    def _open(self, row):
+        self.current, self.number = row, 0
+        if row['image']:
+            from PIL import Image, ImageOps
+            import numpy as np
+            with Image.open(row['path']) as image:
+                self.still = np.asarray(ImageOps.exif_transpose(image).convert('RGB'))
+            self.source = None
+        else:
+            plan = row['source']
+            self.source = iter(_frames(plan, plan['width'], plan['height']))
+
+    def __call__(self, array, index):
+        row = self.current
+        if row is None or index >= row['begin'] + row['frames']:
+            row = next((r for r in self.rows if r['begin'] <= index < r['begin'] + r['frames']), None)
+            if row is None:
+                self.current = None
+                return array
+            self._open(row)
+        import numpy as np
+        number, total = index - row['begin'], row['frames']
+        if row['image']:
+            picture = lay_picture(self.still, self.width, self.height, row['kind'], PICTURE_PUSH * number / max(1, total - 1))
+        else:
+            picture = lay_picture(next(self.source), self.width, self.height, row['kind'])
+        fade = min(round(LAY_DISSOLVE * FPS), (total - 1) // 2)
+        weight = 1.
+        if fade and number < fade:
+            weight = (number + 1) / (fade + 1)
+        elif fade and number >= total - fade:
+            weight = (total - number) / (fade + 1)
+        if weight >= 1:
+            return picture
+        return (array.astype(np.float32) * (1 - weight) + picture.astype(np.float32) * weight + .5).astype(np.uint8)
 
 
 def _clip(row, index):

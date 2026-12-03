@@ -41,6 +41,54 @@ _GOT = re.compile(r'missing|None|True|False|-?\d{1,20}(?:\.\d{1,20})?(?:e[+-]?\d
 _ROW_KEYS = frozenset(('path', 'field', 'allowed', 'got', 'message', 'next'))
 
 
+def laid_ids(state):
+    """Ids of the filmed shots shown over another shot (picture only), which are not clips of their own in the join."""
+    play = state.get('screenplay') if isinstance(state.get('screenplay'), dict) else {}
+    return {s.get('id') for s in play.get('shots') or () if isinstance(s, dict) and s.get('over') is not None}
+
+
+def screen_source(item):
+    """A screen's recording or picture as an assemble source: {file} or {library}, with start and end."""
+    source = item['screen']
+    source = {'file': source} if isinstance(source, str) else dict(source)
+    return source
+
+
+def overlays(state, refs, clip_shots):
+    """What a join lays over its clips, picture only: screens (the user's recordings) and filmed shots marked "over".
+
+    refs: the chosen job ref of every production shot, in shot order. clip_shots: the shot id of every clip of the join.
+    Each row names its host clip (the first clip of the host shot) and the last clip of that shot (until)."""
+    play = state.get('screenplay') if isinstance(state.get('screenplay'), dict) else {}
+    jobs = {shot['id']: ref for shot, ref in zip(state.get('shots') or (), refs)}
+    rows = []
+    laid = [(s, None) for s in play.get('screens') or () if isinstance(s, dict)]
+    laid += [(s, jobs.get(s.get('id'))) for s in play.get('shots') or () if isinstance(s, dict) and s.get('over') is not None]
+    hosts = {s.get('id'): s for s in play.get('shots') or () if isinstance(s, dict)}
+    for item, ref in laid:
+        host = item.get('over')
+        if host not in clip_shots:
+            continue
+        first = clip_shots.index(host)
+        until = len(clip_shots) - 1 - clip_shots[::-1].index(host)
+        row = dict(clip=first, until=until, id=item['id'], kind='screen' if 'screen' in item else 'shot')
+        if 'screen' in item:
+            row['source'] = screen_source(item)
+            if 'seconds' in item or 'show' in item:
+                row['seconds'] = item.get('show', item.get('seconds'))
+        else:
+            row['source'] = dict(job_ref=ref)
+            row['seconds'] = item.get('show', min(drama.shot_seconds(play, item), LAID_SECONDS))
+        if 'line' in item:
+            row['line'] = item['line']
+            row['lines'] = len(hosts.get(host, {}).get('lines') or ())
+        if 'at' in item:
+            row['at'] = item['at']
+        rows.append(row)
+    return rows
+
+
+LAID_SECONDS = 2.   # a filmed shot laid over another shows this long unless it says (show)
 INSERT_DISSOLVE = .2   # seconds of dissolve in and out of an insert in a film joined with cuts
 
 
@@ -60,8 +108,11 @@ def join_finish(state, join):
         shots = state.get('shots') or []
         play = state.get('screenplay') if isinstance(state.get('screenplay'), dict) else {}
         written = {s.get('id'): s for s in play.get('shots') or () if isinstance(s, dict)}
+        ready = len(join.get('takes') or ()) == len(shots)
+        laid = laid_ids(state)
+        shots = [s for s in shots if s.get('id') not in laid]   # shown over another shot, not a clip of their own
         inserts = [drama.is_insert(play, written.get(s.get('id'))) for s in shots]
-        if len(shots) >= 2 and len(join.get('takes') or ()) == len(shots) and any(inserts):
+        if len(shots) >= 2 and ready and any(inserts):
             extra['transitions'] = ['crossfade' if inserts[i] or inserts[i + 1] else 'cut' for i in range(len(shots) - 1)]
             extra['transition_seconds'] = INSERT_DISSOLVE
         return extra
@@ -69,6 +120,10 @@ def join_finish(state, join):
         return extra
     shots = state['shots']
     if len(shots) < 2 or len(join.get('takes') or ()) != len(shots):
+        return extra
+    laid = laid_ids(state)
+    shots = [s for s in shots if s.get('id') not in laid]
+    if len(shots) < 2:
         return extra
     extra['transitions'] = ['cut' if shot.get('continues') else kind for shot in shots[1:]]
     return extra
@@ -462,10 +517,27 @@ class Productions:
             return math.inf
         return self._single_seconds(dict(screenplay=state['screenplay']))
 
+    def _screen_files(self, play):
+        """Every screen's recording or picture must be on this computer before anything is shot."""
+        problems = []
+        for j, item in enumerate(play.get('screens') or ()):
+            source = screen_source(item)
+            try:
+                if 'library' in source:
+                    self.jobs.port.library_video(source['library'])
+                elif not self.jobs.port.input_path(source['file']).is_file():
+                    raise ValueError
+            except Exception:  # noqa: BLE001 - any failure to find it is the same answer
+                problems.append(dict(path='/screenplay/screens/%d/screen' % j,
+                                     message='must be a recording or picture on this computer: add "%s" on the Check step'
+                                     % str(source.get('file') or source.get('library')).split('/')[-1][:120]))
+        _domain(production._invalid, problems)
+
     def plan(self, request, *, local=True):
         single_seconds = self._single_seconds(request)
         result = _domain(production.plan, {k: v for k, v in request.items() if k != 'ref'},
                          single_seconds=single_seconds)
+        self._screen_files(result['request']['screenplay'])
         state = _domain(production.new, 'dplanpreview', result['request'], now=iso(self.jobs.clock()),
                         single_seconds=single_seconds)
         play = result['request']['screenplay']
@@ -731,6 +803,7 @@ class Productions:
                 return replay
             identity = 'd' + uuid.uuid4().hex[:12]
             state = _domain(production.new, identity, request, now=iso(self.jobs.clock()), single_seconds=single_seconds)
+            self._screen_files(state['screenplay'])
             # new() only takes director, not the initiating actor. Attribution
             # belongs to this boundary, including the future in-process UI.
             for decision in state['decisions']:
@@ -1343,12 +1416,17 @@ class Productions:
         clips = result.get('clips') if isinstance(result, dict) else None
         if saved is None or not isinstance(clips, list):
             return [(0, '')]
-        counts = [len((saved.get('pieces') or {}).get(shot['id']) or ()) or 1 for shot in state['shots']]
-        if sum(counts) != len(clips) or len(counts) != len(saved['takes']):
+        if len(state['shots']) != len(saved['takes']):
+            return [(0, '')]
+        laid = laid_ids(state)   # shown over another shot, not clips of their own
+        joined = [(shot, written) for shot, written in zip(state['shots'], state['screenplay']['shots'])
+                  if shot['id'] not in laid]
+        counts = [len((saved.get('pieces') or {}).get(shot['id']) or ()) or 1 for shot, _ in joined]
+        if sum(counts) != len(clips):
             return [(0, '')]
         starts = [round(float(clip.get('output_start') or 0) * 24) for clip in clips]
         rows, index = [], 0
-        for shot, count in zip(state['screenplay']['shots'], counts):
+        for (_, shot), count in zip(joined, counts):
             first = starts[index]
             if index:  # where the previous clip still shows: half of that overlap goes to each side
                 first += max(0, starts[index - 1] + int(clips[index - 1].get('frames') or 0) - first) // 2
@@ -1524,13 +1602,21 @@ class Productions:
                     quiet = {s.get('id'): drama.no_music(s) or (scored and not drama.music_in_scene(s))
                              for s in record['state']['screenplay'].get('shots') or ()}
                     spoken = {s.get('id'): bool(s.get('lines')) for s in record['state']['screenplay'].get('shots') or ()}
+                    laid, clip_shots = laid_ids(record['state']), []
                     for r in item['takes']:
+                        if shots.get(r) in laid:
+                            continue   # shown over its host shot below, picture only
                         rows = parts.get(shots.get(r))
                         added = ([dict(from_job=children[x['job']]['id'], **_on_frames(x['start'], x['end'])) for x in rows]
                                  if rows else [children[r]['id']])
                         clips += added
                         speaking += [spoken.get(shots.get(r), False)] * len(added)
                         strip += [quiet.get(shots.get(r), False)] * len(added)
+                        clip_shots += [shots.get(r)] * len(added)
+                    laying = overlays(record['state'], item['takes'], clip_shots)
+                    for row in laying:
+                        if 'job_ref' in row['source']:
+                            row['source'] = dict(from_job=children[row['source']['job_ref']]['id'])
                     finish = join_finish(record['state'], item)
                     item = dict(kind='assemble', clips=clips, transition=item['transition'],
                                 transition_seconds=finish.pop('transition_seconds', None)
@@ -1542,6 +1628,8 @@ class Productions:
                                 **({'strip_music': strip} if any(strip) else {}),
                                 # A film with an end card is saved once more by the finisher, so its join is kept finer.
                                 master=isinstance(record['state']['screenplay'].get('brand'), str),
+                                # Screens and cutaways laid over their host shots, picture only (media.assemble).
+                                **({'overlays': [{k: v for k, v in row.items() if k != 'id'} for row in laying]} if laying else {}),
                                 **finish)
                 else:
                     take = next(t for s in record['state']['shots'] for t in s['takes'] if t['job'] == ref)

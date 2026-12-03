@@ -2525,6 +2525,11 @@ class Jobs:
                 clip['path'], finding = str(seen[clip['path']][0]), seen[clip['path']][1]
                 removed.append(dict(clip=index, **{k: v for k, v in finding.items() if k != 'take'}))
             row['_detail'] = None
+        laid = []
+        for item in spec.get('overlays') or ():
+            source = item['source']
+            laid.append(dict({k: v for k, v in item.items() if k != 'source'}, path=str(self.source_video(source)),
+                             **{k: source[k] for k in ('start', 'end') if source.get(k) is not None}))
         row['_phase'] = 'assembling'
         def progress(value):
             row['_detail'] = value if isinstance(value, str) else json.dumps(value)[:200]
@@ -2534,6 +2539,7 @@ class Jobs:
                                       look=spec.get('look') or 'none', letterbox=bool(spec.get('letterbox')),
                                       match_skin=bool(spec.get('match_skin')), master=bool(spec.get('master')),
                                       speaking=spec.get('speaking'),
+                                      **({'overlays': laid} if laid else {}),
                                       width=spec.get('width'),
                                       height=spec.get('height'), audio=spec['audio'], progress=progress,
                                       cancelled=lambda: bool(row.get('_cancel')))
@@ -2545,6 +2551,8 @@ class Jobs:
                                     start=item.get('start', 0.), end=item.get('end')) for item in spec['clips']],
                         transition=spec['transition'], transition_seconds=spec['transition_seconds'],
                         transitions=made.get('transitions'), look=made.get('look', 'none'), letterbox=made.get('letterbox', False))
+        if made.get('overlays'):
+            manifest['overlays'] = made['overlays']
         # Always written, so a film whose shots kept their music says why: 'not_asked' (no clip was marked), or a row per clip.
         manifest['music_removed'] = removed if removed is not None else 'not_asked'
         out.with_suffix('.json').write_text(json.dumps(manifest, indent=1), encoding='utf-8')

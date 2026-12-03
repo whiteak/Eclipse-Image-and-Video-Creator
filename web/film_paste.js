@@ -5,6 +5,7 @@ import { api } from '../../scripts/api.js';
 import { agentGet, agentPost } from './agent_session.js';
 import { ensureStyle } from './report_card.js';
 import { storyboard } from './storyboard.js';
+import { uploadMedia } from './media_upload.js';
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
@@ -33,7 +34,8 @@ Reply with the JSON only: no comments, no explanation.
      "set": "The place at the start of the shot with nobody in it: e.g. the closed black front door of a modern mansion at night, black marble wall, two warm wall lamps",
      "end": "Only when the shot changes something: how its last frame looks, e.g. the door now open, James in the doorway",
      "end_set": "With end only: the place at the end, nobody in it, e.g. the same door now wide open, a warmly lit foyer inside"},
-    {"id": "inside", "seconds": 10, "continue": true, "framing": "medium close-up", "action": "...", "camera": "..."}
+    {"id": "inside", "seconds": 10, "continue": true, "framing": "medium close-up", "action": "...", "camera": "..."},
+    {"id": "app-booking", "screen": "booking.mp4", "seconds": 3, "over": "inside", "line": 1}
   ]
 }
 
@@ -83,6 +85,11 @@ Rules:
 - Keep the camera almost static or moving slowly; one small, natural action per shot.
 - A spoken line: "how": "says clearly and slowly", then the words in "line".
 - Keep each character's look identical in every shot unless the story changes it.
+- Screens: when I list screen recordings or pictures (an app, a website, a product), show each one with a screen shot
+  like "app-booking" above: "screen" is the file name exactly as I wrote it, "seconds" how long it shows, "over" the id of
+  the shot whose sound plays under it, and "line" (optional, 1 = that shot's first line) the line it starts with. It is
+  never filmed: my real recording is cut in over that shot. Never write a filmed shot that shows an app or a phone screen;
+  show my recording instead, or keep the phone's screen turned away from the camera.
 - Give every character a "height_cm" (a believable adult height when I have not said), so people standing together are drawn at the right size beside each other.
 - ${cast}
 
@@ -111,6 +118,26 @@ export function linkCards(play, cards) {
         else { unknown.push(person.card); delete person.card; }
     }
     return unknown;
+}
+
+// Screen shots name the user's own recordings (an app screen, a product) by file name; each is uploaded once, then the
+// script names the uploaded copy. A name with a folder in it is already a file on this computer.
+export function screenNames(play) {
+    const names = [];
+    for (const row of [...(play?.shots || []), ...(play?.screens || [])]) {
+        const source = row && row.screen;
+        const name = typeof source === 'string' ? source : (source && typeof source.file === 'string' ? source.file : '');
+        if (name && !name.includes('/') && !names.includes(name)) names.push(name);
+    }
+    return names;
+}
+export function linkScreens(play, files) {
+    for (const row of [...(play?.shots || []), ...(play?.screens || [])]) {
+        if (!row || row.screen == null) continue;
+        if (typeof row.screen === 'string' && files.has(row.screen)) row.screen = files.get(row.screen);
+        else if (row.screen && typeof row.screen.file === 'string' && files.has(row.screen.file)) row.screen = {...row.screen, file: files.get(row.screen.file)};
+    }
+    return play;
 }
 
 const plainProblem = problem => {
@@ -215,6 +242,46 @@ export async function openFilmPaste(t = (en) => en) {
         reach(2, 2);
         await storyboard(result, request.screenplay, planRows, ends, t, {sets, onReady: film => { request = {...request, screenplay: film}; make.disabled = false; }});
     };
+    // The user's own screen recordings, by the name the script gives them: uploaded once per dialog.
+    const screenFiles = new Map();
+    let useFlow = true;
+    const plan = async play => {
+        const response = await agentPost(api, '/freevideo/agent/drama/plan', {screenplay: play, director: 'builtin'}).catch(() => null);
+        return {response, answer: response ? await response.json().catch(() => ({})) : {}};
+    };
+    const refuse = answer => {
+        const problems = answer.error?.details?.errors || answer.errors || answer.details || [];
+        say.textContent = t('The script needs a fix before it can be made. Ask the chatbot to correct these, or edit them here:', '剧本需要修改后才能生成。请让聊天机器人改正以下问题，或直接在这里修改：');
+        say.className = 'fv-rc-fail';
+        const list = el('ul');
+        for (const problem of (Array.isArray(problems) ? problems : []).slice(0, 12)) list.append(el('li', plainProblem(problem)));
+        if (!list.children.length) list.append(el('li', answer.error?.message || answer.message || t('Could not read the script.', '无法读取剧本。')));
+        result.append(list);
+    };
+    // One file picker per screen the script names and this dialog has not uploaded yet; Check runs again once all are in.
+    const askScreens = names => {
+        say.textContent = names.length === 1
+            ? t('The script shows one of your screen recordings. Choose the file below; Eclipse cuts it in for you.', '剧本用到一段你的屏幕录像。请在下面选择文件，Eclipse 会自动剪进去。')
+            : t(`The script shows ${names.length} of your screen recordings. Choose each file below; Eclipse cuts them in for you.`, `剧本用到 ${names.length} 段你的屏幕录像。请在下面逐个选择文件，Eclipse 会自动剪进去。`);
+        say.className = 'fv-rc-note';
+        const list = el('ul'); list.style.cssText = 'margin:6px 0 0 18px;padding:0';
+        for (const name of names) {
+            const row = el('li'); row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0';
+            const pick = el('input'); pick.type = 'file'; pick.accept = 'video/*,image/*';
+            const state = el('span', '', 'fv-rc-note');
+            pick.onchange = async () => {
+                const file = pick.files?.[0]; if (!file) return;
+                pick.disabled = true; state.textContent = t('Uploading…', '上传中…');
+                try {
+                    const uploaded = await uploadMedia(api, file, {onProgress: part => { state.textContent = t(`Uploading… ${Math.round(part * 100)}%`, `上传中… ${Math.round(part * 100)}%`); }});
+                    screenFiles.set(name, uploaded.file); state.textContent = t('Ready', '已就绪');
+                    if (names.every(n => screenFiles.has(n))) await check.onclick();
+                } catch (error) { state.textContent = error.message; pick.disabled = false; }
+            };
+            row.append(el('b', name), pick, state); list.append(row);
+        }
+        result.append(list);
+    };
     check.onclick = async () => {
         result.replaceChildren(); make.disabled = board.disabled = true; request = null; make.textContent = t('Make the film now', '直接生成影片');
         let play;
@@ -229,37 +296,74 @@ export async function openFilmPaste(t = (en) => en) {
         // A shot that continues the one before is in the same place; scripts leave its "set" out. Without one, a
         // two-person continuing shot was drawn whole by the picture model instead of from the cast's photos (2 Dec 2026).
         (play.shots || []).forEach((shot, i) => { if (shot?.continue && i && !sets[i].start) sets[i].start = sets[i - 1].end || sets[i - 1].start; });
+        // Kept by shot id: screens leave the filmed shots and cutaways join them, so places move.
+        const setsById = new Map(), endsById = new Map();
+        (play.shots || []).forEach((shot, i) => { if (shot?.id) { setsById.set(shot.id, sets[i]); endsById.set(shot.id, ends[i]); } });
+        const missing = screenNames(play).filter(name => !screenFiles.has(name));
+        if (missing.length) { askScreens(missing); return; }
+        linkScreens(play, screenFiles);
         say.textContent = t('Checking…', '检查中…'); say.className = 'fv-rc-note';
         applyFinish(play, finish.value());
-        const body = {screenplay: play, director: 'builtin'};
-        const response = await agentPost(api, '/freevideo/agent/drama/plan', body).catch(() => null);
-        const answer = response ? await response.json().catch(() => ({})) : {};
-        if (!response?.ok) {
-            const problems = answer.error?.details?.errors || answer.errors || answer.details || [];
-            say.textContent = t('The script needs a fix before it can be made. Ask the chatbot to correct these, or edit them here:', '剧本需要修改后才能生成。请让聊天机器人改正以下问题，或直接在这里修改：');
-            say.className = 'fv-rc-fail';
-            const list = el('ul');
-            for (const problem of (Array.isArray(problems) ? problems : []).slice(0, 12)) list.append(el('li', plainProblem(problem)));
-            if (!list.children.length) list.append(el('li', answer.error?.message || answer.message || t('Could not read the script.', '无法读取剧本。')));
-            result.append(list);
-            return;
+        let {response, answer} = await plan(play);
+        if (!response?.ok) { refuse(answer); return; }
+        // Story flow: pacing that fits the words and short cutaways over the joins, offered for the user to keep or drop.
+        const smoother = answer.preview?.flow;
+        let film = answer.request?.screenplay || play;
+        if (smoother && useFlow) {
+            const second = await plan(smoother.screenplay);
+            if (second.response?.ok) {
+                ({response, answer} = second);
+                film = answer.request?.screenplay || smoother.screenplay;
+                for (const row of smoother.added || []) {
+                    const place = setsById.get(row.place) || {start: '', end: ''};
+                    setsById.set(row.id, row.kind === 'glance' ? {start: place.start, end: ''}
+                        : row.kind === 'place' ? {start: place.start ? 'A close detail of the place: ' + place.start : '', end: ''} : {start: '', end: ''});
+                }
+            }
         }
+        sets = (film.shots || []).map(shot => setsById.get(shot.id) || {start: '', end: ''});
+        ends = (film.shots || []).map(shot => endsById.get(shot.id) || '');
         const shots = answer.preview?.shots || answer.shots || [];
-        const total = (play.shots || []).reduce((sum, shot) => sum + (Number(shot.seconds) || Number(play.seconds) || 0), 0);
-        say.textContent = t('Ready: {shots} shots, about {seconds} seconds.', '可以生成：{shots} 个镜头，约 {seconds} 秒。', {shots: shots.length || play.shots.length, seconds: Math.round(total)})
-            .replace('{shots}', String(shots.length || play.shots.length)).replace('{seconds}', String(Math.round(total)));
+        const total = (film.shots || []).filter(shot => shot.over == null).reduce((sum, shot) => sum + (Number(shot.seconds) || Number(film.seconds) || 0), 0);
+        say.textContent = t('Ready: {shots} shots, about {seconds} seconds.', '可以生成：{shots} 个镜头，约 {seconds} 秒。', {shots: shots.length || film.shots.length, seconds: Math.round(total)})
+            .replace('{shots}', String(shots.length || film.shots.length)).replace('{seconds}', String(Math.round(total)));
         say.className = 'fv-rc-pass';
         const list = el('ol'); list.style.cssText = 'margin:6px 0 0 18px;padding:0;max-height:240px;overflow:auto';
-        (play.shots || []).forEach((shot, i) => {
+        (film.shots || []).forEach((shot, i) => {
             // The cast each shot carries pictures for (the plan names them by character key).
-            const people = (shots[i]?.cast || []).map(p => play.characters?.[p.character]?.name || p.character || '').filter(Boolean).join(', ');
+            const people = (shots[i]?.cast || []).map(p => film.characters?.[p.character]?.name || p.character || '').filter(Boolean).join(', ');
             const held = shots[i]?.ensemble ? ' · ' + t('faces held (Ensemble)', '保持人脸（多人模型）') : '';
-            list.append(el('li', `${shot.seconds || play.seconds || ''} s${shot.continue ? ' · ' + t('continues', '接上一镜') : ''}${people ? ' · ' + people : ''}${held} — ${String(shot.action || shot.idea || shot.prompt || '').slice(0, 140)}`));
+            const over = shot.over ? ' · ' + t(`cutaway over "${shot.over}"`, `插入到“${shot.over}”`) : '';
+            list.append(el('li', `${shot.seconds || film.seconds || ''} s${shot.continue ? ' · ' + t('continues', '接上一镜') : ''}${over}${people ? ' · ' + people : ''}${held} — ${String(shot.action || shot.idea || shot.prompt || '').slice(0, 140)}`));
         });
         result.append(list);
+        // The user's own screens: never filmed, cut in over a shot while its sound plays on.
+        if ((film.screens || []).length) {
+            result.append(el('p', t('Your screens, cut in over the film (picture only, the shot\'s sound plays on):', '你的屏幕画面（只替换画面，原镜头声音继续）：'), 'fv-rc-note'));
+            const rows = el('ul'); rows.style.cssText = 'margin:2px 0 0 18px;padding:0';
+            for (const row of film.screens) {
+                const source = typeof row.screen === 'string' ? row.screen : row.screen?.file || row.screen?.library || '';
+                const name = [...screenFiles].find(([, file]) => file === source)?.[0] || String(source).split('/').pop();
+                const when = row.line ? t(`from line ${row.line}`, `从第 ${row.line} 句开始`) : row.at != null ? t(`at ${row.at} s`, `第 ${row.at} 秒`) : t('at its end', '放在结尾');
+                rows.append(el('li', `${name} · ${row.seconds || row.show || ''}${row.seconds || row.show ? ' s · ' : ''}${t(`over "${row.over}"`, `覆盖“${row.over}”`)}, ${when}`, 'fv-rc-note'));
+            }
+            result.append(rows);
+        }
+        if (smoother) {
+            const box = el('div'); box.style.cssText = 'margin:8px 0;padding:8px;border:1px solid var(--border-color,#444);border-radius:8px';
+            const label = el('label'); label.style.cssText = 'display:flex;gap:6px;align-items:center;font-weight:600';
+            const keep = el('input'); keep.type = 'checkbox'; keep.checked = useFlow;
+            label.append(keep, el('span', t('Smooth the story flow (recommended for short promos)', '让故事更连贯（短片推荐）')));
+            keep.onchange = () => { useFlow = keep.checked; void check.onclick(); };
+            const changes = el('ul'); changes.style.cssText = 'margin:4px 0 0 18px;padding:0';
+            for (const change of smoother.changes || []) changes.append(el('li', change.text, 'fv-rc-note'));
+            box.append(label, changes);
+            if (!useFlow) changes.style.opacity = '.6';
+            result.append(box);
+        }
         // A continuing shot that asks for a new framing is usually cut by the model instead of carried on.
-        const jumps = (play.shots || []).map((shot, i) => shot.continue && i > 0 && shot.framing && play.shots[i - 1].framing
-            && shot.framing.trim().toLowerCase() !== play.shots[i - 1].framing.trim().toLowerCase() ? i + 1 : 0).filter(Boolean);
+        const jumps = (film.shots || []).map((shot, i) => shot.continue && i > 0 && shot.framing && film.shots[i - 1].framing
+            && shot.framing.trim().toLowerCase() !== film.shots[i - 1].framing.trim().toLowerCase() ? i + 1 : 0).filter(Boolean);
         if (jumps.length) result.append(el('p', t('Shot {list} continues the shot before but asks for a new framing, so the video will probably cut there. Keep the same framing and put the change in "camera" (for example "the camera pushes in to a close-up").',
             '镜头 {list} 接续上一镜，却换了景别，视频很可能会在那里切镜。请保持同样的景别，把变化写进 "camera"（例如"镜头推近到特写"）。', {list: jumps.join(', ')}).replace('{list}', jumps.join(', ')), 'fv-rc-note'));
         // What the finished film would show (voices, faces, checks that cannot run): said now, while a change is free.
@@ -271,7 +375,7 @@ export async function openFilmPaste(t = (en) => en) {
             result.append(advice);
         }
         if (unknown.length) result.append(el('p', t('Not in your cast (described from the script instead): ', '不在角色库中（按剧本描述生成）：') + unknown.join(', '), 'fv-rc-note'));
-        request = body; planRows = shots; make.disabled = false; board.disabled = false;
+        request = {screenplay: film, director: 'builtin'}; planRows = shots; make.disabled = false; board.disabled = false;
         reach(2, 2);
     };
     make.onclick = async () => {

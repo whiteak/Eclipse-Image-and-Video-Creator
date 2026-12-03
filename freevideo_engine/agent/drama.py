@@ -190,8 +190,14 @@ def check(play, single_seconds=BLOCK_SECONDS):
             problem(path + '/id', '/shots/%d/id must be a unique short name' % i)
         if isinstance(shot['id'], str):
             names.add(shot['id'])
-        if not any(isinstance(shot.get(key), str) and shot[key].strip() for key in ('action', 'idea', 'prompt')) and not shot.get('cuts'):
+        if 'screen' in shot:
+            _check_screen(shot, path, problem, validate)
+        elif not any(isinstance(shot.get(key), str) and shot[key].strip() for key in ('action', 'idea', 'prompt')) and not shot.get('cuts'):
             problem(path, '/shots/%d needs action, idea, prompt or cuts' % i)
+        _check_laid(shot, path, problem, validate)
+        if shot.get('continue') and i and isinstance(play['shots'][i - 1], dict) and (
+                play['shots'][i - 1].get('over') is not None or 'screen' in play['shots'][i - 1]):
+            problem(path + '/continue', 'cannot continue a shot that is laid over another one (over or screen)')
         if shot.get('continue') and i == 0:
             problem(path + '/continue', '/shots/0 cannot continue a previous shot')
         if 'continue' in shot:
@@ -271,9 +277,106 @@ def check(play, single_seconds=BLOCK_SECONDS):
             for field in ('how', 'language'):
                 if field in line:
                     validate(specs._text, line[field], line_path + '/' + field, 20000, empty=True)
+    screens = play.get('screens', [])
+    if not isinstance(screens, list) or len(screens) > MAX_SCREENS:
+        problem('/screens', 'must be a list of at most %d screen shots' % MAX_SCREENS)
+        screens = []
+    for j, item in enumerate(screens):
+        path = '/screens/%d' % j
+        if not isinstance(item, dict) or 'screen' not in item:
+            problem(path, 'must be a screen shot: {id, screen, over, ...}')
+            continue
+        if not isinstance(item.get('id'), str) or not specs.SLUG.fullmatch(item['id']) or item['id'] in names:
+            problem(path + '/id', 'must be a unique short name')
+        else:
+            names.add(item['id'])
+        _check_screen(item, path, problem, validate)
+        _check_laid(item, path, problem, validate)
+        if not isinstance(item.get('over'), str):
+            problem(path + '/over', 'must name the shot this screen is shown over')
+    # What each laid shot plays over: a filmed shot of its own picture and sound, and a line it has.
+    rows = [s for s in (play.get('shots') if isinstance(play.get('shots'), list) else []) if isinstance(s, dict)]
+    hosts = {s.get('id'): s for s in rows if s.get('over') is None and 'screen' not in s}
+    laid = [('/shots/%d' % i, s) for i, s in enumerate(play.get('shots') or []) if isinstance(s, dict)]
+    laid += [('/screens/%d' % j, s) for j, s in enumerate(screens) if isinstance(s, dict)]
+    for path, item in laid:
+        over = item.get('over')
+        if over is None:
+            continue
+        host = hosts.get(over) if isinstance(over, str) else None
+        if host is None or over == item.get('id'):
+            problem(path + '/over', 'must name a filmed shot of this film that is not itself laid over another')
+            continue
+        line = item.get('line')
+        if type(line) is int and line > len(host.get('lines') or ()):
+            problem(path + '/line', 'must be a line of shot "%s" (it has %d)' % (over, len(host.get('lines') or ())))
     if problems:
         raise Screenplay(problems)
     return play
+
+
+MAX_SCREENS = 40
+SCREEN_ONLY = ('lines', 'cast', 'continue', 'cuts', 'first', 'last', 'references', 'idea', 'prompt')
+LAID_NOT = ('lines', 'continue', 'cuts')
+
+
+def _check_screen(shot, path, problem, validate):
+    """A screen shot shows a recording or picture the user made (an app screen, a product shot) instead of a filmed take:
+    {"file": input path} or a saved work {"library": id}, with start and end seconds of a recording."""
+    source = shot['screen']
+    if isinstance(source, str):
+        source = {'file': source}
+    if not isinstance(source, dict) or len([k for k in ('file', 'library') if k in source]) != 1 or set(source) - {'file', 'library', 'start', 'end'}:
+        problem(path + '/screen', 'must be a recording or picture file name, or {"file", "start", "end"}')
+        return
+    name = source.get('file', source.get('library'))
+    if not isinstance(name, str) or not name.strip() or len(name) > 4096 or '\x00' in name:
+        problem(path + '/screen', 'must name a recording or picture file')
+        return
+    if 'file' in source:
+        from ..comfy_assets import media_kind
+        try:
+            kind = media_kind(name)
+        except ValueError:
+            kind = None
+        if kind not in ('video', 'image'):
+            problem(path + '/screen', 'must be a video recording or a picture (mp4, mov, webm, png, jpg…)')
+    for key in ('start', 'end'):
+        if key in source:
+            validate(specs._number, source[key], path + '/screen/' + key, 0., 3600.)
+    if all(type(source.get(k)) in (int, float) for k in ('start', 'end')) and source['end'] <= source['start']:
+        problem(path + '/screen/end', 'must be after start')
+    for key in SCREEN_ONLY:
+        if shot.get(key):
+            problem(path + '/' + key, 'is not used on a screen shot: it shows the recording, not a filmed take')
+
+
+def _check_laid(shot, path, problem, validate):
+    """A shot laid over another (over: that shot's id) shows only its picture there, while the other shot's sound plays on:
+    line (1 = its first line) starts it as that line starts, at adds seconds, show is how long it stays."""
+    if shot.get('over') is not None and not isinstance(shot['over'], str):
+        problem(path + '/over', 'must name the shot it is shown over')
+    laid = shot.get('over') is not None or 'screen' in shot
+    for key in ('line', 'at', 'show'):
+        if key in shot and not laid:
+            problem(path + '/' + key, 'goes with over or screen')
+    if 'line' in shot:
+        validate(specs._int, shot['line'], path + '/line', 1, 40)
+    if 'at' in shot:
+        validate(specs._number, shot['at'], path + '/at', 0., 60.)
+    if 'show' in shot:
+        validate(specs._number, shot['show'], path + '/show', .5, 60.)
+    if 'insert' in shot:
+        validate(specs._bool, shot['insert'], path + '/insert')
+    if shot.get('over') is not None and 'screen' not in shot:
+        for key in LAID_NOT:
+            if shot.get(key):
+                problem(path + '/' + key, 'is not used on a shot laid over another: only its picture is shown')
+
+
+def laid_over(shot):
+    """Whether a screenplay shot is shown over another shot (picture only) rather than as a clip of its own."""
+    return isinstance(shot, dict) and (shot.get('over') is not None or 'screen' in shot)
 
 
 def _check_cuts(shot, path, characters, seconds, problem, validate):

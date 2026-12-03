@@ -74,7 +74,8 @@ def _compiled(play, shot):
 
 # What a screenplay shot and a line may say; anything else would be ignored without a word.
 SHOT_FIELDS = ('id', 'seconds', 'action', 'idea', 'prompt', 'camera', 'framing', 'sound', 'music', 'takes', 'seed',
-               'continue', 'first', 'last', 'references', 'cast', 'lines', 'cuts', 'continuity', 'scene', 'blocking')
+               'continue', 'first', 'last', 'references', 'cast', 'lines', 'cuts', 'continuity', 'scene', 'blocking',
+               'screen', 'over', 'line', 'at', 'show', 'insert')
 LINE_FIELDS = ('who', 'line', 'how', 'language')
 
 
@@ -102,6 +103,34 @@ def _fields(play, problems):
             problems.append(dict(path=prefix + name, message='is not a field here; use ' + ', '.join(known)))
 
 
+def place_screens(play, problems):
+    """Screen shots (a recording or picture the user made, never filmed) move from the shots to play['screens'], each shown
+    over a filmed shot: the one it names in "over", else the filmed shot before it (it then ends where that shot ends), or
+    the one after it for a screen that opens the film (it then starts with that shot)."""
+    shots = play['shots']
+    if not any('screen' in s for s in shots):
+        return
+    filmed = [s for s in shots if not drama.laid_over(s)]
+    if not filmed:
+        problems.append(dict(path='/screenplay/shots', message='needs at least one filmed shot for its screens to be shown over'))
+        return
+    screens = list(play.get('screens') or [])
+    for i, shot in enumerate(shots):
+        if 'screen' not in shot:
+            continue
+        item = deepcopy(shot)
+        if item.get('over') is None:
+            before = next((s['id'] for s in reversed(shots[:i]) if not drama.laid_over(s)), None)
+            if before is None:
+                item['over'] = next(s['id'] for s in shots[i + 1:] if not drama.laid_over(s))
+                item.setdefault('at', 0)
+            else:
+                item['over'] = before
+        screens.append(item)
+    play['shots'] = [s for s in shots if 'screen' not in s]
+    play['screens'] = screens
+
+
 # Takes of a shot with one carded person alone, when the built-in director makes the film and no count was given.
 SOLO_TAKES = 3
 
@@ -123,6 +152,8 @@ def plan(request, *, fields=True, single_seconds=drama.BLOCK_SECONDS):
         problems.extend(dict(path='/screenplay' + p['path'], message=_rule(p)) for p in error.problems)
     if fields:
         _fields(play, problems)
+    if play_ok:
+        place_screens(play, problems)
     director = request.get('director', 'agent')
     if director not in ('agent', 'builtin'):
         problems.append(dict(path='/director', message='must be "agent" or "builtin"'))
@@ -166,6 +197,14 @@ def plan(request, *, fields=True, single_seconds=drama.BLOCK_SECONDS):
                                 takes=shot.get('takes', count), prompt=text))
     _invalid(problems)
     notice = {}
+    if play_ok and play.get('screens'):
+        notice['screens'] = [dict(id=row['id'], over=row['over'], **{k: row[k] for k in ('line', 'at', 'show', 'seconds') if k in row})
+                             for row in play['screens']]
+    if play_ok:
+        from . import flow
+        smoother = flow.plan(play, single_seconds)
+        if smoother:
+            notice['flow'] = smoother
     if play_ok and play.get('music'):
         notice['notice'] = ('screenplay.music is not written into the shots. Music for the whole film is composed or '
                             'provided as an audio file, imported, and laid on one sound track after the cut is joined.')

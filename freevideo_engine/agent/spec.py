@@ -296,6 +296,17 @@ def normalize(value, *, port=None):
             result['clips'].append(dict(row))
         result.update({k: value[k] for k in ('transition', 'transition_seconds', 'transitions', 'look', 'letterbox', 'match_skin', 'master', 'speaking', 'strip_music', 'width', 'height', 'audio', 'name')
                        if k in value})
+        if value.get('overlays'):
+            result['overlays'] = []
+            for row in value['overlays']:
+                row = dict(row)
+                source = row['source']
+                if isinstance(source, str):
+                    source = {'from_job' if JOB_ID.fullmatch(source) else 'library' if LIBRARY_ID.fullmatch(source) else 'file': source}
+                row['source'] = dict(source)
+                if row['clip'] >= len(result['clips']) or row.get('until', row['clip']) >= len(result['clips']) or row.get('until', row['clip']) < row['clip']:
+                    fail('/overlays', 'clip and until must name clips of this join, until not before clip')
+                result['overlays'].append(row)
     elif kind == 'vlm':
         rows = value['questions'] if isinstance(value['questions'], list) else [value['questions']]
         result['questions'] = []
