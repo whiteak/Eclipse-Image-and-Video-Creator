@@ -36,3 +36,12 @@ class ConversationBar(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FarTurn(unittest.TestCase):
+    def test_a_head_turned_past_three_quarter_is_judged_at_the_far_bar(self):
+        face = rc.face_summary(dict(name='Ann', bar=.72), track(.52, 1.8), talking=True)
+        self.assertEqual(face['bar'], .50)
+        self.assertTrue(face['passed'])
+        self.assertIn('past three-quarter', face['text'])
+        self.assertFalse(rc.face_summary(dict(name='Ann', bar=.72), track(.47, 1.8), talking=True)['passed'])

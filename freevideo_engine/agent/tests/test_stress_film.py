@@ -220,7 +220,7 @@ class FacesToCamera(unittest.TestCase):
                                               lines=[dict(who='s', line='Hi.')]))
         self.assertNotIn('camera at a slight angle', text)
         self.assertNotIn('faces to the camera', text)
-        self.assertIn('faces toward each other', text)
+        self.assertIn('faces turned partly toward each other', text)
         self.assertIn('Scarlett and James talk to each other, not to the camera', text)
 
     def test_words(self):

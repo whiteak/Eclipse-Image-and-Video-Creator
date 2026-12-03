@@ -459,6 +459,11 @@ def big_feeling(folder):
 # other shot is never excused.
 CONVERSATION_DROP = .13
 CONVERSATION_TURN = .2
+# Heads that turned on past three-quarter (turn 1.2 or more; 0.5 is three-quarter, 2 or more profile) score lower still,
+# and the cards hold no pictures at that angle to score against: across 11 takes of 3 Dec 2026 Scarlett scored 0.47-0.59
+# there, and the kept 0.59 looked right to Jason. Until the cards have real angled face pictures, such a face is judged
+# at this bar, and the report says so.
+FAR_TURN, FAR_BAR = 1.2, .50
 CONVERSATION = re.compile(r'talk to each other, not to the camera|in one conversation, not talking to the camera|'
                           r'\b(?:fac\w*|turn\w*|look\w*)(?: partly)? toward (?:each other|the other person|the others)\b', re.I)
 
@@ -475,10 +480,16 @@ def conversation(folder):
 def face_summary(card, track, min_px=MIN_FACE_PX, talking=False):
     if talking and track:
         turns = sorted(abs(p['look']) for p in track if isinstance(p.get('look'), (int, float)))
-        if turns and turns[len(turns) // 2] >= CONVERSATION_TURN:
-            summary = face_summary(dict(card, bar=round(card['bar'] - CONVERSATION_DROP, 2)), track, min_px)
+        middle = turns[len(turns) // 2] if turns else 0
+        if middle >= CONVERSATION_TURN:
+            bar = round(card['bar'] - CONVERSATION_DROP, 2)
+            far = middle >= FAR_TURN
+            if far:
+                bar = min(bar, FAR_BAR)
+            summary = face_summary(dict(card, bar=bar), track, min_px)
             if summary.get('scored'):
-                summary['text'] += ' Judged at %.2f: a face turned toward the other person in a conversation.' % summary['bar']
+                summary['text'] += (' Judged at %.2f: a face turned toward the other person in a conversation%s.'
+                                    % (summary['bar'], ', past three-quarter, which the card has no pictures of' if far else ''))
                 summary['conversation'] = True
             return summary
     if not track:

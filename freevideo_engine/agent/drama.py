@@ -462,8 +462,11 @@ STEADY_GAZE = '%s %s a steady gaze on the camera for the whole shot.'
 # People who talk to each other looked into the lens instead of at each other (Jason, 3 Dec 2026): nothing said who
 # to look at, the card photos are all front on, and the acting line for a big feeling asked for the face "toward the
 # camera". A shot with two or more cast and a line now says where the eyes go, unless its own words already do.
-EYE_LINE = ('%s talk to each other, not to the camera: whoever speaks looks at the other, who looks back at them, so '
-            'their faces are seen turned partly toward each other in three-quarter view and nobody looks into the lens.')
+# Asked only for "three-quarter view", heads turned on into near profile (turn 1.5 to 2.5 in the first test, 3 Dec 2026),
+# where no face score holds: the bodies stay angled to the camera and only the heads turn, never side-on.
+EYE_LINE = ('%s talk to each other, not to the camera: whoever speaks looks at the other, who looks back at them. '
+            'Their bodies stay angled toward the camera and only the heads turn partly toward each other, so both faces '
+            'are seen in three-quarter view with both eyes visible, never side-on in profile, and nobody looks into the lens.')
 # The script guide used to ask two-person shots to face the camera, so scripts say "faces to the camera": in a shot
 # where two or more talk, those words are what EYE_LINE replaces, so they are turned toward the others and do not count
 # as the shot directing the eyes itself.
@@ -479,17 +482,18 @@ def off_camera(text, many=False):
     def other(hit):
         verb, others = hit.group('verb'), ('the others' if many else 'the other person')
         if verb.lower().startswith('facing'):
-            return verb + ' each other'
+            return verb + ' partly toward each other'
         if verb.lower().startswith('fac') and hit.group('to'):
-            return verb + ' toward each other'     # "faces to the camera": their faces
+            return verb + ' turned partly toward each other'     # "faces to the camera": their faces
         if verb.lower().startswith('fac'):
             return verb + ' ' + others             # "she faces the camera"
         return verb + ' toward ' + others
     return TO_CAMERA.sub(other, text)
 
 
-EYE_LINE_MANY = ('%s are in one conversation, not talking to the camera: everyone looks at whoever is speaking, so the '
-                 'faces are seen turned partly toward the speaker in three-quarter view and nobody looks into the lens.')
+EYE_LINE_MANY = ('%s are in one conversation, not talking to the camera: everyone looks at whoever is speaking. The '
+                 'bodies stay angled toward the camera and only the heads turn partly toward the speaker, so the faces '
+                 'are seen in three-quarter view with both eyes visible, never side-on in profile, and nobody looks into the lens.')
 LISTEN_ONE = ('While the line is spoken, %s listens with the lips closed: halfway through, %s gives a small nod, then '
               'shifts a little in the seat and settles again.')
 LISTEN_TWO = ('While the line is spoken, %s and %s listen with the lips closed: halfway through, they exchange a quick '
@@ -517,7 +521,7 @@ def prompt(play, shot):
         if shot.get('cuts'):
             shot['cuts'] = [dict(c, **{k: off_camera(c[k], many) for k in ('framing', 'action', 'camera') if isinstance(c.get(k), str)})
                             for c in shot['cuts']]
-    lead = ', '.join(x for x in (play.get('style'), shot.get('framing')) if x)
+    lead = ', '.join(x for x in (play.get('style'), shot.get('framing')) if x).rstrip().rstrip('.')
     # A speaker's number is its place in the order of vocal events of this video (the official rule): the first
     # voice heard is (S1), the next new one (S2); the number is reused at every later line of the same shot.
     heard = [line['who'] for cut in (shot.get('cuts') or [shot]) for line in cut.get('lines', [])]
