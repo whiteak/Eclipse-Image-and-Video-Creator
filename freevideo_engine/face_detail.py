@@ -160,6 +160,8 @@ def linked(input_root, card_id, names):
 
 
 GUIDES = ('lora', 'photos')
+# On the PC (3 Dec 2026, one take, Scarlett from 0.691): LoRA detail 0.682, LoRA strong 0.659, photos detail 0.758,
+# photos strong 0.769, about 3.3 minutes a face. So photos at the strong level is the default.
 # lora: the person's LoRA alone draws the face. A LoRA draws its own version of a face: at the stronger level it gave
 # Scarlett fuller lips, heavier make-up and another nose, and her score fell (0.69 to 0.66, 3 Dec 2026).
 # photos: the person's own card photos as references on the ensemble model (no LoRA), the setup that held two faces
@@ -390,8 +392,8 @@ def _forget(output_root, video):
         pass
 
 
-def apply(url, output_root, input_root, identity, lora_names, update=lambda **values: None, level='detail',
-          only=None, keep_all=False, guide='lora'):
+def apply(url, output_root, input_root, identity, lora_names, update=lambda **values: None, level='detail-strong',
+          only=None, keep_all=False, guide='photos'):
     """Runs the face pass on one saved take and, for the people whose face score rose, puts the result in its place.
     `only`: card names to do (default: every cast member with a linked LoRA). `keep_all`: keep every redrawn face
     whatever its score did (to look at a pass that the score does not favour). Returns the take's new Report Card,
@@ -559,8 +561,8 @@ def register():
         allowed(request)
         try:
             body = await request.json()
-            identity, level, only = body.get('id'), body.get('level', 'detail'), body.get('only')
-            guide = body.get('guide', 'lora')
+            identity, level, only = body.get('id'), body.get('level', 'detail-strong'), body.get('only')
+            guide = body.get('guide', 'photos')
             if not isinstance(identity, str) or level not in STRENGTHS or guide not in GUIDES:
                 raise ValueError('Give a take id; level is detail or detail-strong; guide is lora or photos')
             if only is not None and not (isinstance(only, list) and all(isinstance(n, str) for n in only)):

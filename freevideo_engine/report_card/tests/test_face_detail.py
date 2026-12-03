@@ -162,7 +162,7 @@ class Pass(unittest.TestCase):
                     mock.patch.object(fd, 'cut', side_effect=lambda s, o, b, z: Path(o).write_bytes(b'c')), \
                     mock.patch.object(fd, 'redraw', side_effect=redraw), mock.patch.object(fd, 'paste', side_effect=paste), \
                     mock.patch.object(fd, '_forget'):
-                report = fd.apply('http://x', root, root, '2026-12-03/abc', set(), **options)
+                report = fd.apply('http://x', root, root, '2026-12-03/abc', set(), **dict(dict(guide='lora', level='detail'), **options))
             return report, pasted, said, {p.name: p.read_bytes() for p in folder.iterdir()}
 
     def test_only_the_faces_that_scored_higher_are_kept(self):
