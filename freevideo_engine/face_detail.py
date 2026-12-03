@@ -305,6 +305,15 @@ def made_from(output_root, clip, since):
     return None
 
 
+def stopped(status):
+    """Why ComfyUI stopped a prompt, from its history status: the error's own words, not the whole record."""
+    for message in reversed(status.get('messages') or []):
+        if isinstance(message, (list, tuple)) and len(message) > 1 and isinstance(message[1], dict) and message[1].get('exception_message'):
+            detail = message[1]
+            return ('%s: %s' % (detail.get('exception_type') or 'error', str(detail['exception_message']).strip()))[-1500:]
+    return str(status.get('status_str') or 'stopped')
+
+
 def redraw(url, output_root, clip, text, lora, strength, level, seed=SEED, wait=3600, poll=3.):
     """Queues one pass on this ComfyUI and waits for it. Returns the redrawn clip's path."""
     output_root = Path(output_root).resolve()
@@ -323,7 +332,7 @@ def redraw(url, output_root, clip, text, lora, strength, level, seed=SEED, wait=
             continue
         status = history.get('status') or {}
         if status.get('status_str') and status['status_str'] != 'success':
-            raise FaceDetailError('The face pass stopped in ComfyUI: %s' % json.dumps(status.get('messages', ''))[-600:])
+            raise FaceDetailError('The face pass stopped in ComfyUI: %s' % stopped(status))
         if status.get('completed') or history.get('outputs'):
             video = made_from(output_root, clip, since)
             if video is None:

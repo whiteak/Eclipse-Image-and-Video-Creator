@@ -76,7 +76,9 @@ def read(path):
                 raise ValueError('early_steps is only allowed on video references')
             allowed = ({'path', 'kind', 'early_steps', 'sound', 'guide', 'voice_only', 'keep_source_audio', 'use', 'range', 'segment'} if field == 'references'
                        else {'path', 'strength', 'alpha'})
-            if set(entry) - allowed:
+            # A row that was read before (an upscale's own sound, work_upscale.audio_row) carries the file's digest and
+            # size; both are measured again here, so they are let through and not trusted.
+            if set(entry) - allowed - {'sha256', 'bytes'}:
                 raise ValueError('Unknown ' + field + ' fields')
             row = file_info(entry.get('path'))
             if field == 'references':
