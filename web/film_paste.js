@@ -47,7 +47,7 @@ Rules:
 - Give every shot a "set": the place at its start with nobody in it (and "end_set" with "end"). The storyboard draws the
   set and places your cast into it from their own photos, which keeps their faces true on video.
 - Big expressions cost a face its likeness: a wide-open laugh, a scream or a head thrown back stops looking like the
-  person. Write a smile, a quiet laugh, or tears held back, with the face toward the camera, and give any laugh to a
+  person. Write a smile, a quiet laugh, or tears held back, with the face well seen, and give any laugh to a
   close-up of one person: two people laughing in one frame never hold their faces.
 - A face holds its likeness only when it is big enough: keep a named character waist-up or closer whenever their face
   is seen (the face at least a tenth of the picture's height). In a wide or full-figure shot show them from behind, in
@@ -77,7 +77,9 @@ Rules:
 - Spoken lines: short, and numbers written as words ("seven", not "7"), so the voice reads them right.
 - Prefer ONE character per shot and cut between them (her walk-in, his reaction, her line): a character on my cast list
   alone in a shot gets their own trained look and holds their face best. Put two people together only when the story
-  needs them in one frame, waist-up, both facing the camera at a slight angle so both faces are seen. Avoid "facing each other".
+  needs them in one frame, waist-up, turned partly toward each other in three-quarter view and looking at each other
+  while they talk, so both faces are seen. Never have two people talking to each other look into the camera, and avoid
+  full profile (side-on faces).
 - Keep the camera almost static or moving slowly; one small, natural action per shot.
 - A spoken line: "how": "says clearly and slowly", then the words in "line".
 - Keep each character's look identical in every shot unless the story changes it.
