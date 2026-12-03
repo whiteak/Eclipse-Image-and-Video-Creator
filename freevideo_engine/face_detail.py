@@ -417,6 +417,12 @@ def apply(url, output_root, input_root, identity, lora_names, update=lambda **va
     if not cast:
         raise FaceDetailError('No cast member of this take has a LoRA linked to their card, which the face pass draws with.'
                               if guide == 'lora' else 'No cast member of this take has face pictures on their card.')
+    if guide == 'photos':
+        # The ensemble package keeps no projections: its tables for the face pass's schedules are made here, from the
+        # two H3 files in ComfyUI's models, so the engine never sets off to fetch projections by itself.
+        update(phase='preparing the ensemble model')
+        from .ensemble import build_package
+        build_package()
     update(phase='finding faces', people=[c['name'] for c in cast])
     seen = run_faces(source, cards, step=STEP)
     width, height = seen.get('width') or 0, seen.get('height') or 0

@@ -62,13 +62,16 @@ def table(curve, weight, bias, timesteps):
 
 
 def schedules():
-    """Every (steps, timesteps) a request asks tables for: the 8-step first pass and the 3-step community refine, per task."""
+    """Every (steps, timesteps) a request asks tables for: the 8-step first pass and every 3-step refine schedule
+    (community, upscale and the face-detail ones), per task. The package keeps no projections, so a schedule without
+    its table made the engine fetch 26 GB of projections by itself (face pass on the ensemble model, 3 Dec 2026)."""
     from .adaln import schedule_timesteps
     from .media_request import TASKS
-    from .refine_schedule import timesteps as refine_timesteps
+    from .refine_schedule import SIGMAS, timesteps as refine_timesteps
     for task in TASKS:
         yield [t.tolist() for t in schedule_timesteps(8, device='cpu', task=task)]
-        yield [t.tolist() for t in refine_timesteps('cpu', task)]
+        for name in SIGMAS:
+            yield [t.tolist() for t in refine_timesteps('cpu', task, name)]
 
 
 def build(cache, fl_file, ref_file, out=None, *, channels=5376):
@@ -79,24 +82,31 @@ def build(cache, fl_file, ref_file, out=None, *, channels=5376):
     cache = Path(cache)
     out = Path(out) if out else cache.parent / NAME
     done = out / 'ensemble.json'
-    if done.is_file():
-        return out
-    out.mkdir(parents=True, exist_ok=True)
-    link_tree(cache, out)
-    manifest = json.loads((cache / 'manifest.json').read_text(encoding='utf-8'))
-    curve, rows = projections(fl_file, ref_file)
-    # A new weight identity: the tables are looked up by it, so the package's own tables are never picked up here.
-    for group in manifest['adaln_sources']['groups']:
-        index = int(group['group'].split('/')[1])
-        if index in REF_BLOCKS:
-            group['sha256'] = hashlib.sha256(rows[index][0].numpy().tobytes() + rows[index][1].numpy().tobytes()).hexdigest()
-    manifest.update(source_id=manifest['source_id'] + '+ref2va-adaln-b25-49',
-                    modification=manifest.get('modification', '') + ' AdaLN of blocks 25-49 from MiniMax H3 Ref2VA (ensemble shots).')
-    weights = assets.weight_identity(manifest)
     import sys
     vdn = str(Path(__file__).resolve().parents[1] / 'vendor' / 'vdn')   # the schedules read OpenVDN's keyframe noise level
     if vdn not in sys.path:
         sys.path.append(vdn)
+    if done.is_file():
+        # A package made before a schedule was added gets only that schedule's tables, from the same two files.
+        manifest = json.loads((out / 'manifest.json').read_text(encoding='utf-8'))
+        weights = assets.weight_identity(manifest)
+        have = {row['directory'] for row in manifest.get('adaln_tables') or ()}
+        if all(assets.directory(assets.identity(weights, t, channels)) in have for t in schedules()):
+            return out
+        curve, rows = projections(fl_file, ref_file)
+    else:
+        out.mkdir(parents=True, exist_ok=True)
+        link_tree(cache, out)
+        manifest = json.loads((cache / 'manifest.json').read_text(encoding='utf-8'))
+        curve, rows = projections(fl_file, ref_file)
+        # A new weight identity: the tables are looked up by it, so the package's own tables are never picked up here.
+        for group in manifest['adaln_sources']['groups']:
+            index = int(group['group'].split('/')[1])
+            if index in REF_BLOCKS:
+                group['sha256'] = hashlib.sha256(rows[index][0].numpy().tobytes() + rows[index][1].numpy().tobytes()).hexdigest()
+        manifest.update(source_id=manifest['source_id'] + '+ref2va-adaln-b25-49',
+                        modification=manifest.get('modification', '') + ' AdaLN of blocks 25-49 from MiniMax H3 Ref2VA (ensemble shots).')
+        weights = assets.weight_identity(manifest)
     tables, seen = [], set()
     for timesteps in schedules():
         identity = assets.identity(weights, timesteps, channels)
