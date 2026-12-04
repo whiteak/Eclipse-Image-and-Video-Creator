@@ -1,7 +1,22 @@
 // A prompt as a person would read it: the machine parts the app or a script adds (the ensemble's subject_definitions
 // header, <Picture 2>-style tags, [Shot 1] and "At 00:02.000," time marks) are left out, for names and labels only.
+// A cast card's LoRA trigger words ("abcxyz woman") read as the card's name ("Scarlett") once cast_names.js has
+// learned them; longest first, so the trigger with its class word goes before the bare trigger.
+let castNames = [];
+export function setCastNames(links = {}, cards = []) {
+    const names = new Map(cards.filter(card => card?.id && card.name).map(card => [card.id, String(card.name).trim()]));
+    const pairs = [];
+    for (const [id, link] of Object.entries(links || {})) {
+        const name = names.get(id); if (!name || !link) continue;
+        for (const words of [link.trigger_words, link.trigger]) if (typeof words === 'string' && words.trim().length >= 3) pairs.push([words.trim(), name]);
+    }
+    pairs.sort((a, b) => b[0].length - a[0].length);
+    const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    castNames = pairs.map(([words, name]) => [new RegExp(`(^|[^\\p{L}\\p{N}])${escape(words)}(?![\\p{L}\\p{N}])`, 'giu'), name]);
+}
 export function readablePrompt(text) {
     let value = String(text ?? '');
+    for (const [pattern, name] of castNames) value = value.replace(pattern, (_, before) => before + name);
     value = value.replace(/^\s*subject_definitions:[\s\S]*?\n\s*\n/i, '');          // the ensemble shot's header
     value = value.replace(/<(?:Picture|Video|Audio|Subject) \d+>/g, '');
     value = value.replace(/\[Shot \d+\]\s*/g, '').replace(/\bAt \d{2,}:\d{2}\.\d{3},\s*/g, '');

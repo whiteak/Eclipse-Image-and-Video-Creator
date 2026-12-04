@@ -26,6 +26,7 @@ import { openReportCard, openRanking, openContinuity } from './report_card.js';
 import { openReviewNotes } from './review_notes.js';
 import { openTrackedGraphic } from './tracked_graphics.js';
 import { readablePrompt } from './prompt_text.js';
+import { learnCastNames } from './cast_names.js';
 import { openEnsemble } from './ensemble.js';
 
 const style = document.createElement('link');
@@ -1117,6 +1118,7 @@ export function openLibrary(t, options = {}) {
         while (promptWorkers < 4 && promptWanted.length) { promptWorkers++; readPrompts(); }
     }
     async function readPrompts() {
+        await learnCastNames(api);   // trigger words read as the cast card's name
         while (promptWanted.length && !disposed) {
             const row = promptWanted.shift();
             try {
