@@ -89,7 +89,7 @@ function makeRail({api, t, can = {}, actions = {}}) {
 
     // The box: say what to make, pick a video or a picture, and Make it starts it in that view.
     const MODE_KEY = 'eclipse.home.mode';
-    const modes = [can.video !== false && {id: 'video', name: t('Video', '视频')}, {id: 'picture', name: t('Picture', '图片')}].filter(Boolean);
+    const modes = [can.video !== false && {id: 'video', name: t('Video', '视频')}, {id: 'picture', name: t('Picture', '图片')}, can.video !== false && {id: 'film', name: t('Film', '影片')}].filter(Boolean);
     let mode = (() => { try { return localStorage.getItem(MODE_KEY); } catch { return null; } })();
     if (!modes.some(row => row.id === mode)) mode = modes[0].id;
     const make = el('form', 'fv-home-make'); make.setAttribute('aria-label', t('Describe what to make', '描述要做的内容'));
@@ -98,6 +98,7 @@ function makeRail({api, t, can = {}, actions = {}}) {
     const placeholders = {
         video: t('Describe a video… e.g. A lighthouse at dusk, waves breaking on the rocks, the camera slowly pushes in', '描述一段视频…… 例如：黄昏的灯塔，海浪拍打礁石，镜头缓缓推近'),
         picture: t('Describe a picture… e.g. A cosy reading corner by a rainy window, warm lamp light, photo', '描述一张图片…… 例如：雨天窗边的阅读角，暖色台灯，照片质感'),
+        film: t('Tell your story… e.g. Two old friends meet by chance at a train station and decide to take the next train together', '讲讲你的故事…… 例如：两个老朋友在火车站偶遇，决定一起坐下一班车'),
     };
     const makeBar = el('div', 'fv-home-makebar');
     const modeGroup = el('div', 'fv-home-modes'); modeGroup.setAttribute('role', 'radiogroup'); modeGroup.setAttribute('aria-label', t('Make a', '要做'));
@@ -124,7 +125,7 @@ function makeRail({api, t, can = {}, actions = {}}) {
         for (const b of modeButtons) b.setAttribute('aria-checked', String(b.dataset.mode === id));
         for (const b of modeButtons) b.tabIndex = b.dataset.mode === id ? 0 : -1;
         ask.placeholder = placeholders[id];
-        makeLabel.textContent = id === 'picture' ? t('Make the picture', '生成图片') : t('Make the video', '生成视频');
+        makeLabel.textContent = id === 'picture' ? t('Make the picture', '生成图片') : id === 'film' ? t('Write the film', '写成影片') : t('Make the video', '生成视频');
         if (remember) { try { localStorage.setItem(MODE_KEY, id); } catch { /* Not kept: the default next time. */ } }
     }
     setMode(mode);
@@ -284,6 +285,11 @@ function makeRail({api, t, can = {}, actions = {}}) {
     // Fills the view's prompt with the words and starts it (a picture through Images' own Generate button).
     async function makeFrom(text, kind) {
         showHome(false);
+        // A film: the story goes into the chatbot instructions on the film page (a chatbot writes the script).
+        if (kind === 'film') {
+            try { return (await import('./film_paste.js')).openFilmPaste(t, {story: text}); }
+            catch (error) { console.warn('Eclipse film:', error); return; }
+        }
         if (kind === 'picture') {
             await go('image');
             const box = await until(() => shell()?.viewDialog?.('image')?.querySelector('textarea.fv-iv-prompt'), 5000);
