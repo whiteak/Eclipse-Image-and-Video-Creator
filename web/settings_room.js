@@ -397,8 +397,15 @@ export async function openSetup(options) {
     lora.querySelector('.acts').append(loraRescan);
     const loraHead = groupHead(t('Files in the LoRA folder', 'LoRA 文件夹中的文件'), el('span', '', ''));
     const loraCard = card(); const loraStatus = slot('st-under');
+    // Making a LoRA happens in LoRA Studio (its own page): a few photos in, a trained file out, landing in this folder.
+    const studioOpen = button(t('Open LoRA Studio', '打开 LoRA 工作室'), {kind: 'fill'});
+    tip(studioOpen, t('LoRA Studio', 'LoRA 工作室'), t('Opens in a new tab', '在新标签页打开'));
+    studioOpen.onclick = () => window.open('/freevideo/lora-studio/', '_blank', 'noopener');
+    const studioCard = card(); studioCard.append(row({iconName: 'layers', title: t('Make your own', '自己制作'),
+        sub: t('Train a character, object or style from a few photos. The finished file lands in this folder.', '用几张照片训练人物、物体或风格，完成的文件会放进这个文件夹。'), end: [studioOpen]}).element);
     lora.append(loraHead, loraCard, loraStatus,
-        groupNote(t('Add LoRAs in the create panel. Eclipse models are already accelerated, so no speed LoRA is needed.', '在创作面板里添加 LoRA。Eclipse 的模型已经加速，不需要加速 LoRA。')));
+        groupNote(t('Add LoRAs in the create panel. Eclipse models are already accelerated, so no speed LoRA is needed.', '在创作面板里添加 LoRA。Eclipse 的模型已经加速，不需要加速 LoRA。')),
+        groupHead(t('Make a LoRA', '制作 LoRA'), el('span', '', '')), studioCard);
     const loraVerdicts = createVerdicts((path, options) => api.fetchApi(path, options));
     let loraLoaded = false, loraRun = 0;
     const loraRow = name => {
