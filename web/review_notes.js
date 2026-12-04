@@ -10,7 +10,7 @@ const playing = () => document.querySelector('.fv-library-viewer:not([hidden]) v
 
 export function openReviewNotes(id, t = (en) => en) {
     ensureStyle();
-    const dialog = el('dialog', null, 'fv-report-card');
+    const dialog = el('dialog', null, 'fv-report-card fv-rnotes');
     const list = el('div'), said = el('p', null, 'fv-rc-note');
     let notes = [], retakes = [];
     const time = el('input'); time.type = 'number'; time.min = '0'; time.step = '0.1'; time.style.width = '6em';
@@ -29,6 +29,8 @@ export function openReviewNotes(id, t = (en) => en) {
             row.append(jump, words, remove); return row;
         }));
         if (!notes.length) list.append(el('p', t('No notes yet. Pause on a moment and add one.', '还没有备注。暂停在某一刻再添加。'), 'fv-rc-note'));
+        // One gold button: Add note until there is a note, then Retake with these notes.
+        add.classList.toggle('fv-rc-primary', !notes.length); retake.classList.toggle('fv-rc-primary', notes.length > 0); retake.disabled = !notes.length;
         if (retakes.length) list.append(el('p', t('Retakes made from these notes: ', '根据备注做过的重做：') + retakes.map(r => `${r.at} (seed ${r.seed})`).join(', '), 'fv-rc-note'));
     };
     async function store() {
@@ -56,8 +58,10 @@ export function openReviewNotes(id, t = (en) => en) {
     const close = el('button', t('Close', '关闭')); close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove());
     const entry = el('div'); entry.style.cssText = 'display:flex;gap:8px;align-items:center;margin:8px 0';
+    const at = el('span', t('At', '时间'), 'fv-rc-note'); at.setAttribute('aria-hidden', 'true');
+    const unit = el('span', t('s', '秒'), 'fv-rc-note'); unit.setAttribute('aria-hidden', 'true');
     const pin = el('button', t('Now', '当前')); pin.title = t('Use the paused moment of the open video', '用正在打开的视频暂停的时刻'); pin.onclick = now;
-    entry.append(time, pin, text);
+    entry.append(at, time, unit, pin, text);
     const actions = el('div', null, 'fv-rc-actions'); actions.append(add, retake, close);
     dialog.append(el('h2', t('Review notes', '审片备注')), list, entry, fix, said, actions);
     document.body.append(dialog); dialog.showModal(); now();
