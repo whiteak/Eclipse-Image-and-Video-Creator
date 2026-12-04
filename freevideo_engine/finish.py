@@ -507,6 +507,61 @@ def brands(input_root):
     return found
 
 
+MUSIC_TYPES = ('.mp3', '.wav', '.flac', '.m4a', '.aac', '.ogg')
+MAX_UPLOAD = 200 * 1024 * 1024
+
+
+def make_brand(input_root, name, card, wide=None, music=None, music_ext='', line='', look=True):
+    """A new brand preset made in the page: an end card picture (any shape; scaled to fit), an optional second card
+    for the other shape, optional music and an optional small line under the card. The look is Eclipse's usual one
+    (saturation .82, sharpen .6, grain 5) unless look is False. Returns its {id, name}."""
+    import io
+    import re
+    from PIL import Image
+    name = ' '.join(str(name or '').split())[:60]
+    if not name:
+        raise ValueError('Give the brand a name')
+    slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:40] or 'brand'
+    root = Path(input_root) / 'eclipse-brands'
+    folder, number = root / slug, 2
+    while folder.exists():
+        folder, number = root / ('%s-%d' % (slug, number)), number + 1
+
+    def picture(data, label):
+        if not data or len(data) > MAX_UPLOAD:
+            raise ValueError('Choose the %s picture' % label)
+        try:
+            image = Image.open(io.BytesIO(data))
+            image.load()
+        except Exception as error:
+            raise ValueError('The %s is not a picture Eclipse can read' % label) from error
+        if min(image.size) < 64:
+            raise ValueError('The %s picture is too small' % label)
+        return image.convert('RGBA')
+
+    first = picture(card, 'end card')
+    second = picture(wide, 'second end card') if wide else None
+    ext = str(music_ext or '').lower()
+    if music and (ext not in MUSIC_TYPES or len(music) > MAX_UPLOAD):
+        raise ValueError('The music must be an MP3, WAV, FLAC, M4A, AAC or OGG file')
+    preset = dict(name=name, card='card.png', loudness=-14, outro=True)
+    if look:
+        preset.update(saturation=.82, sharpen=.6, grain=5)
+    line = ' '.join(str(line or '').split())[:120]
+    if line:
+        preset['compliance'] = line
+    folder.mkdir(parents=True)
+    first.save(folder / 'card.png')
+    if second is not None:
+        second.save(folder / 'card-2.png')
+        preset['shapes'] = [dict(card='card-2.png')]
+    if music:
+        (folder / ('music' + ext)).write_bytes(music)
+        preset['music'] = 'music' + ext
+    (folder / 'brand.json').write_text(json.dumps(preset, indent=2), encoding='utf-8')
+    return dict(id=folder.name, name=name)
+
+
 def finish_take(output_root, input_root, identity, name):
     """Finishes a saved take with a brand preset into <output>/finished/; returns the file and the card start."""
     from .activity import track
@@ -542,6 +597,32 @@ def register():
     @server.routes.get('/freevideo/brands')
     async def list_brands(request):
         return web.json_response(await asyncio.to_thread(brands, folder_paths.get_input_directory()), headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/brands')
+    async def make_brand_route(request):
+        # A brand made from the Finish and share card: multipart with name, card, wide (optional), music (optional), line.
+        if request.headers.get('X-FreeVideo-Library') != '1':
+            raise web.HTTPForbidden(text='Missing header')
+        fields, files = {}, {}
+        try:
+            reader = await request.multipart()
+            async for part in reader:
+                if part.filename is not None:
+                    data = await part.read(decode=False)
+                    if len(data) > MAX_UPLOAD:
+                        raise ValueError('That file is too large')
+                    files[part.name] = (data, Path(part.filename).suffix)
+                else:
+                    fields[part.name] = (await part.text())[:500]
+            result = await asyncio.to_thread(
+                make_brand, folder_paths.get_input_directory(), fields.get('name'), (files.get('card') or (None,))[0],
+                (files.get('wide') or (None,))[0], (files.get('music') or (None,))[0], (files.get('music') or (None, ''))[1],
+                fields.get('line', ''), fields.get('look', '1') != '0')
+        except ValueError as error:
+            return web.json_response(dict(error=str(error)), status=400)
+        except OSError as error:
+            return web.json_response(dict(error='Could not save the brand: %s' % error), status=409)
+        return web.json_response(result, headers={'Cache-Control': 'no-store'})
 
     @server.routes.post('/freevideo/finish')
     async def finish_route(request):
