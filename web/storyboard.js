@@ -98,7 +98,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
         const host = shot.over != null ? (play.shots || []).findIndex(s => s.id === shot.over) : -1;
         const title = el('div', null, 'fv-film-shot-title');
         title.append(el('span', shot.over != null ? (host >= 0 ? t(`Cutaway over ${filmedNumber(host)}`, `插入到镜头 ${filmedNumber(host)}`) : t('Cutaway', '插入镜头')) : String(filmedNumber(i)), shot.over != null ? 'fv-film-shot-cut' : 'fv-film-num'),
-            el('span', String(shot.action || shot.idea || '').replace(/^A close detail of the place, nobody in it: (.)/, (_, c) => c.toUpperCase()).slice(0, 80)));
+            el('span', String(shot.action || shot.idea || '').replace(/^A close detail of the place, nobody in it: (.)/, (_, c) => c.toUpperCase()).replace(/^(.{0,80})\s.*$/s, (whole, cut) => whole.length > 80 ? cut.replace(/[,;:.]$/, '') + '…' : whole)));
         cell.append(title);
         const make = (kind) => {
             // The frame keeps the film's shape while it waits, so the board does not jump as pictures arrive.
