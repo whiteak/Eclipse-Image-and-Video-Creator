@@ -6,6 +6,8 @@
 import {welcomeTiles} from './welcome.js';
 import {agentGet} from './agent_session.js';
 import {savedPrompt} from './result_reuse.js';
+import {readablePrompt} from './prompt_text.js';
+import {learnCastNames} from './cast_names.js';
 
 const root = document.documentElement;
 const shell = () => globalThis.FreeVideoShell;
@@ -198,8 +200,8 @@ function makeRail({api, t, can = {}, actions = {}}) {
             const name = el('b', null, t('Video', '视频'));
             b.append(pic, name, el('small', null, videoTimestamp(row, t)));
             // The work's name: the opening words of its prompt.
-            savedPrompt(api, row).then(words => {
-                const short = String(words || '').split(/[.\n]/)[0].trim();
+            Promise.all([savedPrompt(api, row), learnCastNames(api)]).then(([words]) => {
+                const short = readablePrompt(String(words || '').split(/[.\n]/)[0]);
                 if (short) { name.textContent = short.length > 60 ? short.slice(0, 58) + '…' : short; b.title = words; }
             }).catch(() => {});
             b.onclick = () => { showHome(false); actions.open?.(row); };

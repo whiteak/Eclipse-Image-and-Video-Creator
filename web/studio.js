@@ -88,6 +88,7 @@ import { isChinese, translator } from './i18n.js';
 import { attachPromptCheck } from './prompt_check.js';
 import { nextSteps } from './next_steps.js';
 import { readablePrompt } from './prompt_text.js';
+import { learnCastNames } from './cast_names.js';
 import { recipeRow, recipeCards, selectFirstBlank } from './recipes.js';
 
 const cn = isChinese();
@@ -1921,7 +1922,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
         // The bar names the work and keeps its actions; its size and length are not written (only a preview says so).
         const parts = resultSummary(r, true).filter(part => part.key === 'level'), facts = parts.map(part => part.text).join(' · '); summaryFor = r;
         stageBar.setSummary(facts, {parts});
-        savedPrompt(api, r).then(prompt => {
+        Promise.all([savedPrompt(api, r), learnCastNames(api)]).then(([prompt]) => {
             if (summaryFor !== r || disposed) return;
             const letters = Array.from(readablePrompt(prompt));   // without the app's own markup (prompt_text.js)
             const name = letters.length ? letters.slice(0, 24).join('').trim() + (letters.length > 24 ? '…' : '') : t('Untitled', '未命名作品');
