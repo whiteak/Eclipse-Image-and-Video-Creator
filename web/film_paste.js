@@ -414,13 +414,66 @@ export async function openFilmPaste(t = (en) => en) {
         const answer = response ? await response.json().catch(() => ({})) : {};
         if (!response?.ok) { say.textContent = answer.error?.message || answer.message || t('Could not start the film.', '没能开始影片。'); say.className = 'fv-rc-fail'; make.disabled = false; return; }
         reach(4, 4);
-        say.textContent = t('The film has started. Watch it in Autopilot: it shoots every shot, keeps the best take of each and joins the cut.', '影片已开始。在 AI 全自动里查看：它会拍摄每个镜头，保留最好的一条并剪辑成片。');
+        say.textContent = t('The film has started. Eclipse shoots every shot, keeps the best take of each and joins the cut. You can close this page: filming carries on.', '影片已开始。Eclipse 会拍摄每个镜头，保留最好的一条并剪辑成片。可以关闭此页面，拍摄会继续。');
         say.className = 'fv-rc-pass';
-        const watch = el('button', t('Watch it in Autopilot', '在 AI 全自动里查看'), 'fv-rc-primary');
-        watch.onclick = async () => { dialog.close(); try { await globalThis.FreeVideoShell?.go?.('autopilot'); } catch { /* Stay. */ } };
-        // The film is under way: the buttons that would plan or start it again step aside, and watching it leads.
+        // The film is under way: the buttons that would plan or start it again step aside, and its progress shows here.
         check.hidden = board.hidden = make.hidden = true;
-        actions.prepend(watch); watch.focus();
+        if (answer.id) follow(answer.id);
+    };
+    // A started film followed on this page: how far along, then Open the film once it is joined. A pasted film belongs
+    // to no Autopilot conversation, so this page is where it shows.
+    const follow = identity => {
+        const live = el('div', null, 'fv-film-live');
+        const head = el('p', t('Starting…', '正在开始…'), 'fv-film-live-head');
+        const bar = el('div', null, 'fv-film-live-bar'), fill = el('i'); bar.append(fill);
+        const detail = el('p', '', 'fv-film-live-detail');
+        live.append(head, bar, detail);
+        result.replaceChildren(live);
+        const open = el('button', t('Open the film', '打开影片'), 'fv-rc-primary'); open.hidden = true;
+        actions.prepend(open);
+        const minutes = s => s >= 90 ? t(`about ${Math.round(s / 60)} min left`, `约剩 ${Math.round(s / 60)} 分钟`) : t('under 2 min left', '不到 2 分钟');
+        const tick = async () => {
+            if (!dialog.isConnected) return;
+            const view = await agentGet(api, `/freevideo/agent/v1/drama/${encodeURIComponent(identity)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+            if (view && dialog.isConnected) {
+                const p = view.progress || {}, shots = p.shots || {}, takes = p.takes || {};
+                const output = (view.outputs || []).at(-1);
+                fill.style.width = `${Math.round(Math.max(0, Math.min(1, p.fraction || 0)) * 100)}%`;
+                live.dataset.state = view.status;
+                if (view.status === 'finished' || ['failed', 'cancelled'].includes(view.status) || view.error_en || view.stalled) say.textContent = '';
+                if (view.status === 'finished' && output) {
+                    head.textContent = output.finishing ? t('Adding the end card…', '正在加片尾…') : t('Your film is ready', '影片完成了');
+                    detail.textContent = output.report?.summary || t(`${shots.total || ''} shots, ${Math.round(output.seconds || 0)} seconds.`, `${shots.total || ''} 个镜头，${Math.round(output.seconds || 0)} 秒。`);
+                    fill.style.width = '100%';
+                    if (!output.finishing && output.library_id) {
+                        open.hidden = false;
+                        open.onclick = async () => { dialog.close(); (await import('./library.js')).openLibrary(t, {selectedWork: output.library_id}); };
+                        open.focus();
+                        return;
+                    }
+                } else if (['failed', 'cancelled'].includes(view.status)) {
+                    head.textContent = view.status === 'cancelled' ? t('The film was stopped', '影片已停止') : t('The film could not finish', '影片没能完成');
+                    detail.textContent = view.error_en || '';
+                    return;
+                } else if (view.error_en || view.stalled) {
+                    // Stuck: say why in plain words, and which shots need another go. It keeps being read, so a fix shows.
+                    head.textContent = t('The film has stopped and needs a look', '影片停下了，需要查看');
+                    const redo = (view.todo || []).filter(row => row.action === 'reshoot').map(row => row.shot);
+                    detail.textContent = [String(view.error_en || view.stalled?.message || '').replace(/([^.!?])$/, '$1.'), redo.length ? t(`Shots without a good take: ${redo.join(', ')}.`, `没有可用镜头：${redo.join('、')}。`) : ''].filter(Boolean).join(' ');
+                    live.dataset.state = 'failed';
+                } else if (view.paused) {
+                    head.textContent = t('Paused', '已暂停'); detail.textContent = '';
+                } else {
+                    head.textContent = view.join?.state === 'running' ? t('Joining the cut…', '正在剪辑成片…') : t('Shooting your film…', '正在拍摄影片…');
+                    const parts = [t(`Shots done: ${shots.completed || 0} of ${shots.total || 0}`, `已完成镜头：${shots.completed || 0} / ${shots.total || 0}`),
+                        t(`takes made: ${takes.completed || 0} of ${takes.total || 0}`, `已生成：${takes.completed || 0} / ${takes.total || 0} 条`)];
+                    if (Number.isFinite(p.remaining_seconds) && p.remaining_seconds > 0) parts.push(minutes(p.remaining_seconds));
+                    detail.textContent = parts.join(' · ');
+                }
+            }
+            setTimeout(tick, 4000);
+        };
+        void tick();
     };
     const close = el('button', t('Close', '关闭')); close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove());
