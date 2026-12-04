@@ -264,21 +264,26 @@ export async function openFilmPaste(t = (en) => en) {
             ? t('The script shows one of your screen recordings. Choose the file below; Eclipse cuts it in for you.', '剧本用到一段你的屏幕录像。请在下面选择文件，Eclipse 会自动剪进去。')
             : t(`The script shows ${names.length} of your screen recordings. Choose each file below; Eclipse cuts them in for you.`, `剧本用到 ${names.length} 段你的屏幕录像。请在下面逐个选择文件，Eclipse 会自动剪进去。`);
         say.className = 'fv-rc-note';
-        const list = el('ul'); list.style.cssText = 'margin:6px 0 0 18px;padding:0';
+        const list = el('ul', null, 'fv-film-screen-picks');
         for (const name of names) {
-            const row = el('li'); row.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0';
+            const row = el('li', null, 'fv-film-screen-pick');
+            // A themed button over the browser's own file input (kept for the keyboard and screen readers), and a drop target.
             const pick = el('input'); pick.type = 'file'; pick.accept = 'video/*,image/*';
-            const state = el('span', '', 'fv-rc-note');
-            pick.onchange = async () => {
-                const file = pick.files?.[0]; if (!file) return;
-                pick.disabled = true; state.textContent = t('Uploading…', '上传中…');
+            const button = el('label', null, 'fv-film-file'); button.append(pick, el('span', t('Choose file', '选择文件')));
+            const state = el('span', t('or drop it here', '或拖到这里'), 'fv-rc-note');
+            row.ondragover = event => { event.preventDefault(); row.dataset.over = 'true'; };
+            row.ondragleave = () => { delete row.dataset.over; };
+            row.ondrop = event => { event.preventDefault(); delete row.dataset.over; const file = event.dataTransfer?.files?.[0]; if (file && !pick.disabled) void take(file); };
+            pick.onchange = () => { const file = pick.files?.[0]; if (file) void take(file); };
+            const take = async file => {
+                pick.disabled = true; row.dataset.state = 'busy'; state.textContent = t('Uploading…', '上传中…');
                 try {
                     const uploaded = await uploadMedia(api, file, {onProgress: part => { state.textContent = t(`Uploading… ${Math.round(part * 100)}%`, `上传中… ${Math.round(part * 100)}%`); }});
-                    screenFiles.set(name, uploaded.file); state.textContent = t('Ready', '已就绪');
+                    screenFiles.set(name, uploaded.file); state.textContent = t('Ready', '已就绪'); row.dataset.state = 'done';
                     if (names.every(n => screenFiles.has(n))) await check.onclick();
-                } catch (error) { state.textContent = error.message; pick.disabled = false; }
+                } catch (error) { state.textContent = error.message; pick.disabled = false; delete row.dataset.state; }
             };
-            row.append(el('b', name), pick, state); list.append(row);
+            row.append(el('b', name), button, state); list.append(row);
         }
         result.append(list);
     };
@@ -325,40 +330,60 @@ export async function openFilmPaste(t = (en) => en) {
         ends = (film.shots || []).map(shot => endsById.get(shot.id) || '');
         const shots = answer.preview?.shots || answer.shots || [];
         const total = (film.shots || []).filter(shot => shot.over == null).reduce((sum, shot) => sum + (Number(shot.seconds) || Number(film.seconds) || 0), 0);
-        say.textContent = t('Ready: {shots} shots, about {seconds} seconds.', '可以生成：{shots} 个镜头，约 {seconds} 秒。', {shots: shots.length || film.shots.length, seconds: Math.round(total)})
-            .replace('{shots}', String(shots.length || film.shots.length)).replace('{seconds}', String(Math.round(total)));
+        // Filmed shots and cutaways counted apart: a cutaway is laid over a shot, so it adds no time to the film.
+        const filmed = (film.shots || []).filter(shot => shot.over == null).length, laid = (film.shots || []).length - filmed;
+        say.textContent = (laid ? t('Ready: {shots} shots and {laid} cutaways, about {seconds} seconds.', '可以生成：{shots} 个镜头和 {laid} 个插入镜头，约 {seconds} 秒。')
+            : t('Ready: {shots} shots, about {seconds} seconds.', '可以生成：{shots} 个镜头，约 {seconds} 秒。'))
+            .replace('{shots}', String(filmed)).replace('{laid}', String(laid)).replace('{seconds}', String(Math.round(total)));
+        pasted.rows = 4;   // the script steps back once it reads well, so the plan below fits on screen
         say.className = 'fv-rc-pass';
-        const list = el('ol'); list.style.cssText = 'margin:6px 0 0 18px;padding:0;max-height:240px;overflow:auto';
+        // The film in order: each filmed shot, with the cutaways and your screens laid over it listed under it.
+        const list = el('ol', null, 'fv-film-shots');
+        const tag = (text, kind) => el('span', text, 'fv-film-tag' + (kind ? ' fv-film-tag-' + kind : ''));
+        const extra = (kind, label, seconds, text) => {
+            const row = el('li', null, 'fv-film-over'); row.dataset.kind = kind;
+            row.append(tag(label, kind), seconds ? el('span', `${seconds} s`, 'fv-film-sec') : '', el('span', text, 'fv-film-what'));
+            return row;
+        };
+        const screenName = row => { const source = typeof row.screen === 'string' ? row.screen : row.screen?.file || row.screen?.library || '';
+            return [...screenFiles].find(([, file]) => file === source)?.[0] || String(source).split('/').pop(); };
+        let number = 0;
         (film.shots || []).forEach((shot, i) => {
+            if (shot.over != null) return;
+            number += 1;
             // The cast each shot carries pictures for (the plan names them by character key).
             const people = (shots[i]?.cast || []).map(p => film.characters?.[p.character]?.name || p.character || '').filter(Boolean).join(', ');
-            const held = shots[i]?.ensemble ? ' · ' + t('faces held (Ensemble)', '保持人脸（多人模型）') : '';
-            const over = shot.over ? ' · ' + t(`cutaway over "${shot.over}"`, `插入到“${shot.over}”`) : '';
-            list.append(el('li', `${shot.seconds || film.seconds || ''} s${shot.continue ? ' · ' + t('continues', '接上一镜') : ''}${over}${people ? ' · ' + people : ''}${held} — ${String(shot.action || shot.idea || shot.prompt || '').slice(0, 140)}`));
+            const item = el('li', null, 'fv-film-row');
+            const head = el('div', null, 'fv-film-row-head');
+            head.append(el('span', String(number), 'fv-film-num'), el('span', `${shot.seconds || film.seconds || ''} s`, 'fv-film-sec'),
+                el('span', String(shot.action || shot.idea || shot.prompt || '').slice(0, 160), 'fv-film-what'));
+            const tags = el('div', null, 'fv-film-tags');
+            if (shot.continue) tags.append(tag(t('Continues', '接上一镜')));
+            if (people) tags.append(tag(people, 'cast'));
+            if (shots[i]?.ensemble) tags.append(tag(t('Faces held', '保持人脸'), 'cast'));
+            if (tags.children.length) head.append(tags);
+            item.append(head);
+            const under = el('ul', null, 'fv-film-overs');
+            for (const cut of (film.shots || []).filter(c => c.over === shot.id))
+                under.append(extra('cutaway', t('Cutaway', '插入镜头'), cut.show || cut.seconds, String(cut.action || cut.idea || '').slice(0, 140)));
+            for (const row of (film.screens || []).filter(r => r.over === shot.id)) {
+                const when = row.line ? t(`from line ${row.line}`, `从第 ${row.line} 句开始`) : row.at != null ? t(`at ${row.at} s`, `第 ${row.at} 秒`) : t('at the end of the shot', '放在镜头结尾');
+                under.append(extra('screen', t('Your screen', '你的屏幕'), row.seconds || row.show, `${screenName(row)}, ${when}. Picture only; the shot's sound plays on.`));
+            }
+            if (under.children.length) item.append(under);
+            list.append(item);
         });
         result.append(list);
-        // The user's own screens: never filmed, cut in over a shot while its sound plays on.
-        if ((film.screens || []).length) {
-            result.append(el('p', t('Your screens, cut in over the film (picture only, the shot\'s sound plays on):', '你的屏幕画面（只替换画面，原镜头声音继续）：'), 'fv-rc-note'));
-            const rows = el('ul'); rows.style.cssText = 'margin:2px 0 0 18px;padding:0';
-            for (const row of film.screens) {
-                const source = typeof row.screen === 'string' ? row.screen : row.screen?.file || row.screen?.library || '';
-                const name = [...screenFiles].find(([, file]) => file === source)?.[0] || String(source).split('/').pop();
-                const when = row.line ? t(`from line ${row.line}`, `从第 ${row.line} 句开始`) : row.at != null ? t(`at ${row.at} s`, `第 ${row.at} 秒`) : t('at its end', '放在结尾');
-                rows.append(el('li', `${name} · ${row.seconds || row.show || ''}${row.seconds || row.show ? ' s · ' : ''}${t(`over "${row.over}"`, `覆盖“${row.over}”`)}, ${when}`, 'fv-rc-note'));
-            }
-            result.append(rows);
-        }
         if (smoother) {
-            const box = el('div'); box.style.cssText = 'margin:8px 0;padding:8px;border:1px solid var(--border-color,#444);border-radius:8px';
-            const label = el('label'); label.style.cssText = 'display:flex;gap:6px;align-items:center;font-weight:600';
+            const box = el('div', null, 'fv-film-flow');
+            const label = el('label');
             const keep = el('input'); keep.type = 'checkbox'; keep.checked = useFlow;
             label.append(keep, el('span', t('Smooth the story flow (recommended for short promos)', '让故事更连贯（短片推荐）')));
             keep.onchange = () => { useFlow = keep.checked; void check.onclick(); };
-            const changes = el('ul'); changes.style.cssText = 'margin:4px 0 0 18px;padding:0';
+            const changes = el('ul');
             for (const change of smoother.changes || []) changes.append(el('li', change.text, 'fv-rc-note'));
             box.append(label, changes);
-            if (!useFlow) changes.style.opacity = '.6';
+            box.dataset.on = String(useFlow);
             result.append(box);
         }
         // A continuing shot that asks for a new framing is usually cut by the model instead of carried on.
@@ -398,7 +423,7 @@ export async function openFilmPaste(t = (en) => en) {
     const actions = el('div', null, 'fv-rc-actions'); actions.append(check, board, make, close);
     copy.className = 'fv-rc-primary';
     // One gold button at a time: Copy leads until a reply is pasted, then the way on (Storyboard first) does.
-    pasted.addEventListener('input', () => copy.classList.toggle('fv-rc-primary', !pasted.value.trim()));
+    pasted.addEventListener('input', () => { copy.classList.toggle('fv-rc-primary', !pasted.value.trim()); pasted.rows = 10; });
     pasted.addEventListener('input', () => reach(pasted.value.trim() ? 1 : 0, pasted.value.trim() ? 1 : 0), {passive: true});
     dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), stepBar, steps, copy, pasted, finish.row, say, result, actions);
     document.body.append(dialog); dialog.showModal();

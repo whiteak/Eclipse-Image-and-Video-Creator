@@ -49,7 +49,39 @@ const css = `
 .fv-film .fv-film-board{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))!important;gap:16px!important;max-height:56vh!important}
 .fv-film .fv-film-shot{border:1px solid var(--fv-line,#2a2a35)!important;border-radius:16px!important;padding:10px!important;background:rgb(var(--fv-solid2,23 23 31));font-size:13px!important}
 .fv-film .fv-film-shot img{border-radius:10px!important;background:rgb(var(--fv-solid3,30 30 40))!important}
-.fv-film .fv-film-shot textarea{border-radius:8px;padding:6px 8px}`;
+.fv-film .fv-film-shot textarea{border-radius:8px;padding:6px 8px}
+/* Check's answer: the film in order, cutaways and the user's screens under the shot they cover. */
+.fv-film .fv-film-shots{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:300px;overflow:auto}
+.fv-film .fv-film-row{margin:0;padding:10px 12px;border:1px solid var(--fv-line,#2a2a35);border-radius:12px;background:rgb(var(--fv-solid2,23 23 31))}
+.fv-film .fv-film-row-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:13px;line-height:1.45}
+.fv-film .fv-film-num{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgb(var(--fv-solid3,30 30 40));color:var(--fv-fg,#f4f1ea);font-weight:700;font-size:12px;align-self:center}
+.fv-film .fv-film-sec{flex:none;color:var(--fv-accent-ink,#f2b544);font-weight:600;font-variant-numeric:tabular-nums}
+.fv-film .fv-film-what{flex:1 1 300px;min-width:0;color:var(--fv-fg2,#d8d3c8)}
+.fv-film .fv-film-tags{display:flex;flex-wrap:wrap;gap:4px;flex-basis:100%;padding-left:32px}
+.fv-film .fv-film-tag{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--fv-line,#2a2a35);color:var(--fv-fg3,#a8a398)}
+.fv-film .fv-film-tag-cast{color:var(--fv-fg2,#d8d3c8)}
+.fv-film .fv-film-tag-cutaway{border-color:#3d5a7a;color:#9cc4ee}
+.fv-film .fv-film-tag-screen{border-color:var(--fv-accent-line,#8a6a2a);color:var(--fv-accent-ink,#f2b544)}
+.fv-film .fv-film-overs{list-style:none;margin:8px 0 0 32px;padding:0;display:flex;flex-direction:column;gap:4px}
+.fv-film .fv-film-over{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:0;font-size:12.5px;padding-left:10px;border-left:2px solid var(--fv-line,#2a2a35)}
+.fv-film .fv-film-over[data-kind=screen]{border-left-color:var(--fv-accent-line,#8a6a2a)}
+/* The story-flow offer: one tick box and what it would change. */
+.fv-film .fv-film-flow{margin:10px 0;padding:12px 14px;border:1px solid var(--fv-accent-line,#8a6a2a);border-radius:12px;background:color-mix(in srgb,var(--fv-accent-fill,#f2b544) 6%,transparent)}
+.fv-film .fv-film-flow[data-on=false]{border-color:var(--fv-line,#2a2a35);background:transparent}
+.fv-film .fv-film-flow label{display:flex;gap:8px;align-items:center;font-weight:600}
+.fv-film .fv-film-flow ul{margin:6px 0 0 26px;padding:0}
+.fv-film .fv-film-flow[data-on=false] ul{opacity:.6}
+/* Screen recordings the script names: one row each, a themed Choose file button, and a drop target. */
+.fv-film .fv-film-screen-picks{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.fv-film .fv-film-screen-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0;padding:10px 12px;border:1px dashed var(--fv-line,#3a3a44);border-radius:12px}
+.fv-film .fv-film-screen-pick[data-over=true]{border-color:var(--fv-accent-line,#8a6a2a);background:color-mix(in srgb,var(--fv-accent-fill,#f2b544) 8%,transparent)}
+.fv-film .fv-film-screen-pick[data-state=done]{border-style:solid;border-color:#3d7a52}
+.fv-film .fv-film-screen-pick[data-state=done] .fv-rc-note{color:#8fe0a9}
+.fv-film .fv-film-file{position:relative;display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:999px;cursor:pointer;
+  background:var(--fv-accent-fill,#f2b544);color:var(--fv-on-accent,#1a1204);font-weight:600;font-size:13px}
+.fv-film .fv-film-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.fv-film .fv-film-file:focus-within{outline:2px solid var(--fv-focus,#f2b544);outline-offset:2px}
+.fv-film .fv-film-screen-pick[data-state] .fv-film-file{opacity:.5;pointer-events:none}`;
 let styled = false;
 export function ensureStyle() { if (!styled) { document.head.append(el('style', css)); styled = true; } }
 
