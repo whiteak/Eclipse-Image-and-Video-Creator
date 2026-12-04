@@ -416,9 +416,11 @@ export async function openFilmPaste(t = (en) => en) {
         reach(4, 4);
         say.textContent = t('The film has started. Watch it in Autopilot: it shoots every shot, keeps the best take of each and joins the cut.', '影片已开始。在 AI 全自动里查看：它会拍摄每个镜头，保留最好的一条并剪辑成片。');
         say.className = 'fv-rc-pass';
-        const watch = el('button', t('Open Autopilot', '打开 AI 全自动'));
+        const watch = el('button', t('Watch it in Autopilot', '在 AI 全自动里查看'), 'fv-rc-primary');
         watch.onclick = async () => { dialog.close(); try { await globalThis.FreeVideoShell?.go?.('autopilot'); } catch { /* Stay. */ } };
-        actions.prepend(watch);
+        // The film is under way: the buttons that would plan or start it again step aside, and watching it leads.
+        check.hidden = board.hidden = make.hidden = true;
+        actions.prepend(watch); watch.focus();
     };
     const close = el('button', t('Close', '关闭')); close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove());
