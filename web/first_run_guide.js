@@ -14,6 +14,8 @@ export const REPLAY_TEXT = {
     title: ['Getting started', '新手指引'],
     again: ['Show again', '再看一遍'],
     waiting: ['Waiting for the workspace to be ready. The guide will start automatically.', '正在等待创作面板就绪，随后会自动开始指引。'],
+    busy: ['The guide will start when the video being made is finished.', '正在生成的视频完成后，指引会自动开始。'],
+    setup: ['The guide will start once Eclipse has finished setting up its models (see Settings, Models).', 'Eclipse 装好模型后指引会自动开始（见“设置 > 模型”）。'],
     cancel: ['Cancel', '取消'],
     unavailable: ['Open a creation workflow to view the guide.', '请先打开创作工作流，再查看指引。'],
     manual: ['User guide', '使用说明'],
@@ -287,6 +289,7 @@ export function createFirstRunGuide({dialog, api, cn, isBusy = () => false, grou
     let steps = [], index = 0, record = null, manual = false, restoreFocus = null, pollTimer = null, frame = null;
     let serverBlocked = false, checking = false, preparing = false;
     let waiting = null, replayTimer = null, touring = false;
+    let waitReason = '';
     let showcase = null;
     const heldKeys = new Set();
     const resolved = chapter => {
@@ -311,6 +314,8 @@ export function createFirstRunGuide({dialog, api, cn, isBusy = () => false, grou
             const replies = await Promise.all([api.fetchApi('/queue'), api.fetchApi('/freevideo/setup')]);
             if (replies.some(r => !r.ok)) return false;
             const [queue, setup] = await Promise.all(replies.map(r => r.json()));
+            // Why the guide waits, said on the replay note: a generation running, or setup not finished.
+            waitReason = queue.queue_running?.length || queue.queue_pending?.length || setup.task?.busy ? 'busy' : setup.discovery?.ready !== true ? 'setup' : '';
             return Array.isArray(queue.queue_running) && Array.isArray(queue.queue_pending)
                 && !queue.queue_running.length && !queue.queue_pending.length
                 && setup.discovery?.ready === true && !setup.task?.busy;
@@ -477,7 +482,11 @@ export function createFirstRunGuide({dialog, api, cn, isBusy = () => false, grou
         const shown = await show(true, request);
         if (waiting !== request || disposed) return;
         if (shown) cancelReplay();
-        else replayTimer = setTimeout(retryReplay, 1500);
+        else {
+            const say = request.querySelector('p'), words = t(...(REPLAY_TEXT[waitReason] || REPLAY_TEXT.waiting));
+            if (say && say.textContent !== words) say.textContent = words;
+            replayTimer = setTimeout(retryReplay, 1500);
+        }
     }
     async function replay() {
         if (disposed || !dialog.open) return false;
