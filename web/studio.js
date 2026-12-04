@@ -1991,9 +1991,12 @@ export function openStudio(node, {extendFrom = null} = {}) {
         // its bar here (the status line reads in the notes line at the top of the dock).
         // The play bar's row is left out while there is no video to play (glass/studio.css), and its room with it.
         const playerShown = getComputedStyle(playerRow).display !== 'none';
-        const room = fit ? fit.room : output.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
+        let room = fit ? fit.room : output.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
             - (phone?.matches ? 88 + toastSlot() + statusRoom() + 2 * gap : 40 + gap) - (playerShown ? playerRoom() + gap : 0)
             - (nextRow.childElementCount ? nextRow.offsetHeight + gap : 0);   // the next-steps row under a finished take
+        // On a phone the column grows with what it holds (the settings scroll below it), so the picture gets half the
+        // screen however many keys stand under it, instead of the few pixels a fixed column would leave.
+        if (matchMedia('(max-width: 719px)').matches) room = Math.max(room, Math.round(innerHeight * .5));
         if (!(width > 0) || !(room > 0) || !Number.isFinite(previewRatio) || previewRatio <= 0) return;
         const height = Math.max(Math.min(room, 160), Math.min(room, width / previewRatio));
         const fittedWidth = Math.min(width, height * previewRatio), fittedHeight = fittedWidth / previewRatio;
