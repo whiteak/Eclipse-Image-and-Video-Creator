@@ -737,7 +737,7 @@ function recipeCard(ds) {
     const size = el('select', {}, sizes.map(([value, text]) => el('option', {value, text, selected: (recipe.size || []).join('x') === value})));
     const suffix = el('textarea', {rows: 2, placeholder: 'e.g. wearing her open black leather trench coat, ruby-red drop earrings, no sunglasses'}, recipe.prompt_suffix || '');
     return el('div', {class: 'card'}, el('h2', {text: 'Recipe: what @Name brings besides the LoRA'}),
-        el('p', {class: 'muted', text: 'A still of the character as the first frame holds the face far better than the LoRA alone (Scarlett: 0.80-0.92 against 0.69). When the prompt talks, smiles or pushes in, the close-up still is used; when it walks or turns, the waist-up one; otherwise the default. A request that already has a first frame keeps its own.'}),
+        el('p', {class: 'muted', text: 'A still of the character as the first frame holds the face far better than the LoRA alone. When the prompt talks, smiles or pushes in, the close-up still is used; when it walks or turns, the waist-up one; otherwise the default. A request that already has a first frame keeps its own.'}),
         el('div', {class: 'settings-grid'},
             ...[['default', 'First frame (default)'], ['close', 'Close-up shots'], ['waist', 'Walking / turning shots']].map(([key, text]) => el('label', {class: 'f'}, text, el('div', {class: 'row', style: 'gap:6px'}, shots[key].thumb, shots[key].select)))),
         el('label', {class: 'f'}, 'Size', size),
@@ -756,7 +756,7 @@ async function renderCast(box) {
     const linked = cards.find(card => card.id === lora?.cast_id);
     const pick = el('select', {}, el('option', {value: '', text: '(not linked)'}), cards.map(card => el('option', {value: card.id, text: card.name, selected: card.id === lora?.cast_id})));
     box.replaceChildren(
-        el('p', {class: 'muted', text: `When a ${kind === 'prop' ? 'prop' : 'character'} card linked here is mentioned with @ in the creation panel, its LoRA is added at the strength above (and taken off when the mention goes).`}),
+        el('p', {class: 'muted', text: `When a ${kind === 'prop' ? 'prop' : 'character'} card linked here is mentioned with @ in the creation panel, its LoRA is added at the strength set for it here (and taken off when the mention goes).`}),
         el('div', {class: 'row'}, el('label', {class: 'f'}, 'Linked card', pick),
             act('Link', async () => { setDataset(await studio('link', {dataset: ds.id, cast_id: pick.value || null})); toast(pick.value ? 'Linked.' : 'Unlinked.'); renderUse(); }),
             act(`Make a new ${kind === 'prop' ? 'prop' : 'character'} card from this set`, async () => {
@@ -768,8 +768,8 @@ async function renderCast(box) {
                     images: pictures.map((p, i) => ({media: p.input, label: i === 0 ? 'front' : labels[p.slot] || 'other'}))});
                 setDataset(await studio('link', {dataset: ds.id, cast_id: card.id}));
                 toast(`Made the card "${card.name}" and linked it. Write @${card.name} in a prompt.`); renderUse();
-            }, 'primary')),
-        linked ? el('p', {}, 'Linked to ', el('b', {text: linked.name}), `. Write @${linked.name} in the creation panel's prompt.`) : null);
+            }, lora ? 'primary' : '')),   // gold once there is a LoRA to put on the card
+        ...(linked ? [el('p', {}, 'Linked to ', el('b', {text: linked.name}), `. Write @${linked.name} in the creation panel's prompt.`)] : []));
 }
 
 // ── New / edit / delete ────────────────────────────────────────────────────────────────────────────────────────
