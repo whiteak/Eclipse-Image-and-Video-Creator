@@ -9,21 +9,30 @@ const SIZES = {'9:16': [832, 1472], '16:9': [1472, 832], '1:1': [1088, 1088], '4
 const firstSentence = text => (String(text || '').match(/^[^.!?]*[.!?]/) || [String(text || '')])[0].trim();
 
 let token = null;
+// A bare code from the picture service, said in words (a fresh token that still reads 'reload' means the service is not up).
+const WORDS = {reload: 'The picture service is not running. Restart Eclipse, then press Redo start.',
+    setup_required: 'The picture engine is not set up yet. Open Settings, Models and press Check and install, then press Redo start.'};
+const said = (code, fallback) => WORDS[code] || (code ? `${fallback} (${code})` : fallback);
+async function freshToken() {
+    const info = await (await api.fetchApi('/freevideo/image-gen')).json().catch(() => ({}));
+    if (!info.token) throw new Error(info.message_en || said(info.error, 'The picture service did not answer.'));
+    return info.token;
+}
 async function picture(prompt, images, [width, height], seed) {
-    if (!token) token = (await (await api.fetchApi('/freevideo/image-gen')).json()).token;
+    if (!token) token = await freshToken();
     const post = (action, body) => api.fetchApi('/freevideo/image-gen/' + action, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Image': token}, body: JSON.stringify(body)})
         .then(r => r.json().then(v => ({ok: r.ok, ...v})));
     let job = await post('generate', {model: 'minimax-h3-image', prompt, width, height, images, seed});
     if (job.error === 'reload') {   // Eclipse restarted and gave the picture service a new token: fetch it once and retry
-        token = (await (await api.fetchApi('/freevideo/image-gen')).json()).token;
+        token = await freshToken();
         job = await post('generate', {model: 'minimax-h3-image', prompt, width, height, images, seed});
     }
-    if (!job.job) throw new Error(job.message_en || job.error || 'The picture could not start.');
+    if (!job.job) throw new Error(job.message_en || said(job.error, 'The picture could not start.'));
     for (;;) {
         await new Promise(r => setTimeout(r, 2500));
         const state = await post('status', {job: job.job});
         if (state.phase === 'complete') return state.file;
-        if (state.phase === 'failed' || state.phase === 'cancelled') throw new Error(state.message_en || state.error || 'The picture failed.');
+        if (state.phase === 'failed' || state.phase === 'cancelled') throw new Error(state.message_en || said(state.error, 'The picture failed.'));
     }
 }
 
