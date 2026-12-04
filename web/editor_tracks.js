@@ -1440,7 +1440,7 @@ export function createTracks(host, {state, sources = {}, t = translatorFor(null,
         const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroll.clientWidth : 1;
         const delta = (event.deltaY || event.deltaX || 0) * unit;
         const anchor = clamp(event.clientX - scroll.getBoundingClientRect().left, 0, scroll.clientWidth);
-        zoom(state.zoom * Math.exp(-clamp(delta, -600, 600) * .002), anchor);
+        handZoomed = true; zoom(state.zoom * Math.exp(-clamp(delta, -600, 600) * .002), anchor);
     }
     on(addAudio, 'pointerdown', event => event.stopPropagation());
     const activateAudio = event => {
@@ -1501,8 +1501,19 @@ export function createTracks(host, {state, sources = {}, t = translatorFor(null,
     on(document, 'pointerdown', closeHeads, true);
     on(document, 'dragend', () => { clearSourcePreview(); draggedSource = null; dropPreviewKey = ''; showInsertion(null); showGuide(null); });
     on(scroll, 'dragleave', event => { if (!scroll.contains(event.relatedTarget)) { clearSourcePreview(); dropPreviewKey = ''; showInsertion(null); showGuide(null); } });
-    on(zoomOut, 'click', () => zoom(state.zoom / 1.25)); on(zoomIn, 'click', () => zoom(state.zoom * 1.25));
-    on(slider, 'input', () => zoom(Number(slider.value)));
+    on(zoomOut, 'click', () => { handZoomed = true; zoom(state.zoom / 1.25); }); on(zoomIn, 'click', () => { handZoomed = true; zoom(state.zoom * 1.25); });
+    on(slider, 'input', () => { handZoomed = true; zoom(Number(slider.value)); });
+    // Until the zoom is set by hand, the timeline follows the edit as it grows or shrinks: a few short clips fill most
+    // of the width (three 3 s clips were slivers at the start of a 1:15 ruler), with room on the right for the next.
+    let handZoomed = false, fittedSeconds = -1;
+    const followLength = () => {
+        if (handZoomed || gesture || !scroll.clientWidth) return;
+        const seconds = model.duration(state.record) / model.FPS;
+        if (!(seconds > 0) || Math.abs(seconds - fittedSeconds) < .01) return;
+        const shown = seconds * state.zoom, width = scroll.clientWidth;
+        fittedSeconds = seconds;
+        if (shown < width * .35 || shown > width * .95) { zoom(width * .8 / Math.max(2, seconds)); scroll.scrollLeft = 0; }
+    };
     on(fit, 'click', fitAll);
     const unsubscribe = state.subscribe(event => {
         if (event.type === 'record') {
@@ -1510,7 +1521,7 @@ export function createTracks(host, {state, sources = {}, t = translatorFor(null,
             if (gesture && !(gesture.type === 'move' && (gesture.members ?? []).every(clip =>
                 JSON.stringify(model.find(state.record, clip.id)) === JSON.stringify(clip)))) stopPointer(null, true);
             if (gesture) cachedPoints = allPoints(gesture.ids);
-            renderRecord();
+            renderRecord(); followLength();
         } else if (event.type === 'selection') renderSelection();
         else if (event.type === 'playhead') renderPlayhead();
         else if (event.type === 'zoom') { if (gesture) stopPointer(null, true); layout(); }
