@@ -181,6 +181,7 @@ class Store:
         value = dict(id=identity, name=name, kind=kind, **({'shape': shape} if kind == 'object' else {}),
                      trigger=trigger, class_word=class_word,
                      description=_text(body.get('description'), 1000, 'description'),
+                     **({'lettering': _text(body.get('lettering'), 80, 'lettering')} if kind == 'object' else {}),
                      mode='style' if kind == 'style' else 'subject', reference=None, items=[],
                      settings=dict(DEFAULT_SETTINGS), lora=None, runs=[], tests=[], created_at=stamp, updated_at=stamp)
         with _LOCK:
@@ -193,6 +194,8 @@ class Store:
             for key, limit in (('name', MAX_NAME), ('description', 1000), ('class_word', 40)):
                 if key in body:
                     value[key] = _text(body[key], limit, key) or value[key]
+            if 'lettering' in body and value.get('kind') == 'object':   # may be emptied
+                value['lettering'] = _text(body['lettering'], 80, 'lettering')
             if 'trigger' in body:
                 trigger = _text(body['trigger'], 40, 'trigger')
                 if not _TRIGGER.match(trigger):

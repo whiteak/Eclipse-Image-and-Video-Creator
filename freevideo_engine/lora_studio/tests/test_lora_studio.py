@@ -295,6 +295,16 @@ class StoreTests(unittest.TestCase):
         info = self.context.info()
         self.assertTrue({'vehicle', 'building', 'object'} <= set(info['plans']))
         self.assertEqual(info['trial_shapes'], ['building'])
+        # Lettering is written into every caption and the test prompt, never left for the trigger word to learn.
+        sign = self.store.create(dict(name='Bistro', kind='object', shape='building', lettering='LUNA'))
+        self.assertEqual(sign['lettering'], 'LUNA')
+        line = captions.with_trigger('front view from across the street, daylight', sign['trigger'], 'building', 'object', 'subject', 'LUNA')
+        self.assertTrue(line.startswith(sign['trigger'] + ' building'))
+        self.assertIn('the lettering reading "LUNA"', line)
+        self.assertEqual(captions.with_trigger('the sign reading LUNA, dusk', 't', 'building', 'object', 'subject', 'LUNA').count('LUNA'), 1)
+        self.assertIn('reads "LUNA"', training.default_test_prompt(sign))
+        self.assertEqual(self.store.update(sign['id'], dict(lettering=''))['lettering'], '')
+        self.assertNotIn('lettering', self.store.create(dict(name='Ann', kind='character', lettering='X')))
         for bad in (dict(kind='character', shape='vehicle'), dict(kind='object', shape='boat')):
             with self.assertRaises(ValueError):
                 self.store.create(dict(name='x', **bad))

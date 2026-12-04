@@ -22,11 +22,10 @@ _RULES = {
         '"neutral pose".'),
     'subject_object': (
         'Describe this photo for a training caption in 12 to 35 words. Name the camera angle and framing, what the '
-        'object is resting on or who is holding or using it, the background and place, and the lighting. Do NOT '
-        'describe the object\'s own colour, shape, material, markings, logo or brand: refer to it only as "the {cls}". '
-        'The one exception is readable lettering: when the object shows words or numbers (a sign, a name, a number on '
-        'its side), write them out exactly, for example: the sign reading LUNA, the number 7 on the door. Otherwise the '
-        'trigger word is learned as the lettering and gets written on signs.'),
+        'object is resting on or who is holding or using it, the background and place, and the lighting. Write out '
+        'any readable words or numbers on the object exactly (for example: the sign reading LUNA). Apart from that '
+        'lettering, do NOT describe the object\'s own colour, shape, material, logo or brand: refer to it only as '
+        '"the {cls}".'),
     'style': (
         'Describe the content of this picture for a training caption in 15 to 40 words: the subject, what is '
         'happening, the setting, the composition and the time of day. Do NOT mention the art style, medium, '
@@ -106,9 +105,16 @@ def fix_framing(caption, crop):
     return ', '.join([lead] + phrases)
 
 
-def with_trigger(caption, trigger, class_word='', kind='character', mode='subject'):
-    """The caption as written to the .txt file: the trigger word first, then the class word for a subject set."""
+def with_trigger(caption, trigger, class_word='', kind='character', mode='subject', lettering=''):
+    """The caption as written to the .txt file: the trigger word first, then the class word for a subject set.
+
+    `lettering` is what an object's sign or markings read (the set's Lettering field). It is added to every caption
+    that does not already say it, so the trigger word never comes to mean the text: the caption model alone did not
+    write it out (PC test, 4 Dec 2026), and the trigger word then appeared on the building's sign."""
     caption = clean(caption)
+    lettering = (lettering or '').strip().strip('"')
+    if lettering and lettering.lower() not in caption.lower():
+        caption = '%s, the lettering reading "%s"' % (caption, lettering) if caption else 'the lettering reading "%s"' % lettering
     trigger = (trigger or '').strip()
     if not trigger:
         return caption
