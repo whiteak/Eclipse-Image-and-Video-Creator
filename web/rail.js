@@ -76,6 +76,8 @@ function makeRail({api, t, can = {}, actions = {}}) {
         buttons.set(item.id, b); nav.append(b);
     }
     mark.onclick = () => showHome(true);
+    // The command palette (palette.js) asks for Home, Films or Cast by name; the rail does it as its own buttons do.
+    addEventListener('eclipse-rail', event => { const id = event.detail?.id; if (id === 'home') showHome(true); else if (id) void run(id); });
 
     // ---------- Home ----------
     const home = el('section', 'fv-home'); home.hidden = true; home.setAttribute('aria-label', t('Home', '首页')); home.tabIndex = -1;

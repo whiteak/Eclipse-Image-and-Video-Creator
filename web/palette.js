@@ -241,6 +241,8 @@ async function goToRunning() {
     const row = jobs.active()[0]; if (row) await visitJob(row);
 }
 
+const railReady = () => browser && !!document.querySelector('nav.fv-rail');
+const railGo = id => dispatchEvent(new CustomEvent('eclipse-rail', {detail: {id}}));
 const G = {views: ['Views', '视图'], generate: ['Generate', '生成'], works: ['Creations', '作品'], look: ['Appearance', '外观'], help: ['Help', '帮助']};
 export function builtinCommands() {
     const viewCommands = VIEW_KEYS.map((view, index) => ({
@@ -256,6 +258,14 @@ export function builtinCommands() {
     }));
     return [
         ...viewCommands,
+        {id: 'home.open', group: G.views, icon: 'home', title: ['Go to Home', '回到首页'], use: ['Start a video, picture or film from one line', '用一句话开始视频、图片或影片'],
+            keywords: ['start', 'begin', 'welcome', 'shouye', 'sy'], when: railReady, run: () => railGo('home')},
+        {id: 'film.paste', group: G.generate, icon: 'film', title: ['Make a film from a story', '用故事做一部影片'], use: ['A chatbot writes the script; Eclipse films it', '聊天机器人写剧本，Eclipse 来拍'],
+            keywords: ['film', 'movie', 'story', 'script', 'paste', 'chatbot', 'yingpian', 'gushi', 'yp'], when: () => !document.querySelector('dialog.fv-film[open]'),
+            run: async () => railReady() ? railGo('film') : (await import('./film_paste.js')).openFilmPaste(t)},
+        {id: 'cast.open', group: G.works, icon: 'person', title: ['Open Cast', '打开角色库'], use: ['Characters, scenes and props', '角色、场景和道具'],
+            keywords: ['characters', 'people', 'actors', 'scenes', 'props', 'juese', 'js'],
+            run: async () => (await import('./library.js')).openLibrary(t, {tab: 'cast', back: t('Back', '返回')})},
         {id: 'generate', group: G.generate, icon: 'spark', key: 'Mod+Enter', title: ['Generate in this view', '在当前视图开始生成'], use: ['Start this view\'s generation', '开始这个视图的生成'],
             keywords: ['make', 'run', 'start', 'shengcheng', 'sc'], why: generateWhy, run: announceGenerate},
         {id: 'jobs.running', group: G.generate, icon: 'pulse', title: ['Back to the running generation', '回到进行中的生成'], use: ['Open the generation in progress', '打开正在进行的生成画面'],
