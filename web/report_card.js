@@ -76,6 +76,11 @@ const css = `
 .fv-film .fv-film-live-bar{height:6px;border-radius:3px;background:rgb(var(--fv-solid3,30 30 40));overflow:hidden}
 .fv-film .fv-film-live-bar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--fv-accent-fill,#f2b544);transition:width .6s ease}
 .fv-film .fv-film-live-detail{margin:10px 0 0;font-size:13px;color:var(--fv-fg2,#d8d3c8)}
+.fv-film .fv-film-live-open{margin-top:12px}
+.fv-film .fv-film-live{position:relative}
+.fv-film .fv-film-live .fv-film-live-hide{position:absolute;top:12px;right:12px;min-height:28px;padding:0 12px;font-size:12px}
+.fv-film .fv-film-earlier:empty{display:none}
+.fv-film .fv-film-earlier .fv-film-live{margin:0 0 16px}
 .fv-film .fv-film-live[data-state=finished]{border-color:#3d7a52}
 .fv-film .fv-film-live[data-state=failed],.fv-film .fv-film-live[data-state=cancelled]{border-color:#7a3d3d}
 .fv-film .fv-film-live[data-state=failed] .fv-film-live-bar i,.fv-film .fv-film-live[data-state=cancelled] .fv-film-live-bar i{background:#c0605a}
