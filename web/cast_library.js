@@ -179,7 +179,13 @@ export function createCastLibrary({api, text, viewURL, uploadOne, onChange = () 
             : text('Make the images from a prompt', '按提示词生成图片'));
         tipOf(photoTab, text('From a photo', '从照片生成'), text('Make the face close-up, front, side and back from one photo of the person', '用一张人物照片生成脸部特写、正面、侧面和背面'));
         const issue = issueButton(text, () => ({where: CAST_ISSUE, message: status.textContent})); issue.hidden = true;
-        dialog.append(top, name, tall, tabs, photoPane, uploadPane, imagePane, aiPane, status, issue, actions); tabs.append(photoTab, uploadTab, aiTab);
+        // A new card says in one line what it is for and what to give it, before any field.
+        const intro = el('p', 'fv-cast-intro', word(
+            text('One clear photo of the person is enough. Eclipse makes their face close-up, front, side and back from it, and uses them to keep the face the same in every shot.', '一张清晰的人物照片就够了。Eclipse 会据此生成脸部特写、正面、侧面和背面，让每个镜头里的脸都保持一致。'),
+            text('A place you will film in more than once. Give it pictures of the place, or describe it, and every shot set there matches.', '会多次拍摄的场景。给它几张场景图片或文字描述，在这里拍的每个镜头都会一致。'),
+            text('A thing that must look the same in every shot, such as a product or a car. One clear picture of it is enough.', '每个镜头里都要一样的物品，比如产品或汽车。一张清晰的图片就够了。')));
+        intro.hidden = !!id;
+        dialog.append(top, intro, name, tall, tabs, photoPane, uploadPane, imagePane, aiPane, status, issue, actions); tabs.append(photoTab, uploadTab, aiTab);
 
         // A refresh notice is plain secondary text; only failures are shown as errors.
         const message = (content, notice = false) => {
