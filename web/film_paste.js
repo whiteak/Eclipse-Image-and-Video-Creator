@@ -122,6 +122,8 @@ export function linkCards(play, cards) {
 
 // Screen shots name the user's own recordings (an app screen, a product) by file name; each is uploaded once, then the
 // script names the uploaded copy. A name with a folder in it is already a file on this computer.
+const FOLLOW_KEY = 'eclipse.film.following';   // the last film started here, followed until it is seen finished
+
 export function screenNames(play) {
     const names = [];
     for (const row of [...(play?.shots || []), ...(play?.screens || [])]) {
@@ -418,42 +420,56 @@ export async function openFilmPaste(t = (en) => en) {
         say.className = 'fv-rc-pass';
         // The film is under way: the buttons that would plan or start it again step aside, and its progress shows here.
         check.hidden = board.hidden = make.hidden = true;
-        if (answer.id) follow(answer.id);
+        if (answer.id) { earlier.replaceChildren(); follow(answer.id); }
     };
     // A started film followed on this page: how far along, then Open the film once it is joined. A pasted film belongs
     // to no Autopilot conversation, so this page is where it shows.
-    const follow = identity => {
+    // host: where the card goes (this page's answer, or the top of the page when a film started earlier is still being
+    // followed). The film's id is remembered, so closing the page and opening Films again finds it.
+    const follow = (identity, host = result) => {
+        try { localStorage.setItem(FOLLOW_KEY, identity); } catch { /* followed while the page is open */ }
         const live = el('div', null, 'fv-film-live');
-        const head = el('p', t('Starting…', '正在开始…'), 'fv-film-live-head');
+        const head = el('p', host === result ? t('Starting…', '正在开始…') : t('Your last film…', '你上一部影片…'), 'fv-film-live-head');
         const bar = el('div', null, 'fv-film-live-bar'), fill = el('i'); bar.append(fill);
         const detail = el('p', '', 'fv-film-live-detail');
-        live.append(head, bar, detail);
-        result.replaceChildren(live);
-        const open = el('button', t('Open the film', '打开影片'), 'fv-rc-primary'); open.hidden = true;
-        actions.prepend(open);
+        const open = el('button', t('Open the film', '打开影片'), 'fv-rc-primary fv-film-live-open'); open.hidden = true;
+        // Done with it: a finished or stopped film is forgotten once seen, so the next visit starts clean.
+        const forget = () => { try { if (localStorage.getItem(FOLLOW_KEY) === identity) localStorage.removeItem(FOLLOW_KEY); } catch { /* nothing kept */ } };
+        live.append(head, bar, detail, open);
+        // A film from an earlier visit can be put away (filming itself carries on).
+        if (host !== result) {
+            const hide = el('button', t('Hide', '隐藏'), 'fv-film-live-hide'); hide.title = t('Stop showing this film here. Filming carries on.', '不再在这里显示这部影片，拍摄会继续。');
+            hide.onclick = () => { forget(); live.remove(); };
+            live.append(hide);
+        }
+        if (host === result) result.replaceChildren(live); else host.replaceChildren(live);
         const minutes = s => s >= 90 ? t(`about ${Math.round(s / 60)} min left`, `约剩 ${Math.round(s / 60)} 分钟`) : t('under 2 min left', '不到 2 分钟');
         const tick = async () => {
             if (!dialog.isConnected) return;
-            const view = await agentGet(api, `/freevideo/agent/v1/drama/${encodeURIComponent(identity)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+            const response = await agentGet(api, `/freevideo/agent/v1/drama/${encodeURIComponent(identity)}`).catch(() => null);
+            if (response?.status === 404) { forget(); live.remove(); return; }
+            const view = response?.ok ? await response.json().catch(() => null) : null;
             if (view && dialog.isConnected) {
                 const p = view.progress || {}, shots = p.shots || {}, takes = p.takes || {};
                 const output = (view.outputs || []).at(-1);
                 fill.style.width = `${Math.round(Math.max(0, Math.min(1, p.fraction || 0)) * 100)}%`;
                 live.dataset.state = view.status;
-                if (view.status === 'finished' || ['failed', 'cancelled'].includes(view.status) || view.error_en || view.stalled) say.textContent = '';
+                if (host === result && (view.status === 'finished' || ['failed', 'cancelled'].includes(view.status) || view.error_en || view.stalled)) say.textContent = '';
                 if (view.status === 'finished' && output) {
                     head.textContent = output.finishing ? t('Adding the end card…', '正在加片尾…') : t('Your film is ready', '影片完成了');
                     detail.textContent = output.report?.summary || t(`${shots.total || ''} shots, ${Math.round(output.seconds || 0)} seconds.`, `${shots.total || ''} 个镜头，${Math.round(output.seconds || 0)} 秒。`);
                     fill.style.width = '100%';
                     if (!output.finishing && output.library_id) {
                         open.hidden = false;
-                        open.onclick = async () => { dialog.close(); (await import('./library.js')).openLibrary(t, {selectedWork: output.library_id}); };
-                        open.focus();
+                        open.onclick = async () => { forget(); dialog.close(); (await import('./library.js')).openLibrary(t, {selectedWork: output.library_id}); };
+                        dialog.addEventListener('close', forget, {once: true});
+                        if (host === result) open.focus();
                         return;
                     }
                 } else if (['failed', 'cancelled'].includes(view.status)) {
                     head.textContent = view.status === 'cancelled' ? t('The film was stopped', '影片已停止') : t('The film could not finish', '影片没能完成');
                     detail.textContent = view.error_en || '';
+                    dialog.addEventListener('close', forget, {once: true});
                     return;
                 } else if (view.error_en || view.stalled) {
                     // Stuck: say why in plain words, and which shots need another go. It keeps being read, so a fix shows.
@@ -482,6 +498,11 @@ export async function openFilmPaste(t = (en) => en) {
     // One gold button at a time: Copy leads until a reply is pasted, then the way on (Storyboard first) does.
     pasted.addEventListener('input', () => { copy.classList.toggle('fv-rc-primary', !pasted.value.trim()); pasted.rows = 10; });
     pasted.addEventListener('input', () => reach(pasted.value.trim() ? 1 : 0, pasted.value.trim() ? 1 : 0), {passive: true});
-    dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), stepBar, steps, copy, pasted, finish.row, say, result, actions);
+    // A film started from this page earlier and not yet seen through: its progress leads the page.
+    const earlier = el('div', null, 'fv-film-earlier');
+    dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), earlier, stepBar, steps, copy, pasted, finish.row, say, result, actions);
+
     document.body.append(dialog); dialog.showModal();
+    let followed = null; try { followed = localStorage.getItem(FOLLOW_KEY); } catch { /* none kept */ }
+    if (followed) follow(followed, earlier);
 }
