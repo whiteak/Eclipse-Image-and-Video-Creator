@@ -32,7 +32,8 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
     if (cards.length < 2) {
         const need = el('p', cards.length ? t('An ensemble shot needs at least two character cards. Add another in Cast.', '多人镜头至少需要两张角色卡，请在角色页再添加一个。')
             : t('Make at least two character cards in Cast first.', '请先在角色页创建至少两张角色卡。'), 'fv-rc-note');
-        const go = el('button', t('Open Cast', '打开角色'));
+        // Until there are two cards the way on is Cast, so the gold moves there and Make the shot steps back.
+        const go = el('button', t('Open Cast', '打开角色'), 'fv-rc-primary'); make.classList.remove('fv-rc-primary');
         go.type = 'button'; go.onclick = async () => { dialog.close(); (await import('./library.js')).openLibrary(t, {tab: 'cast'}); };
         picks.append(need, go);
     }
@@ -59,7 +60,7 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
     dialog.addEventListener('close', () => { if (thumb.src) URL.revokeObjectURL(thumb.src); });
     const prompt = el('textarea'); prompt.rows = 5; prompt.style.width = '100%';
     if (preset.prompt) prompt.value = String(preset.prompt).replace(/@(\S+)/g, '$1');   // names, not @ mentions
-    prompt.placeholder = t('What happens: the setting, who stands where, the action second by second, and any spoken line.', '描述场景、站位、动作和台词。');
+    prompt.placeholder = t('The setting, who stands where, the action second by second, and any spoken line.', '描述场景、站位、动作和台词。');
     const seconds = el('input'); seconds.type = 'number'; seconds.min = '5'; seconds.max = '15'; seconds.value = '10';
     const camera = el('select');   // camera path presets (plan 6.1): a guide clip from the opening picture, as depth
     for (const [value, words] of [['', t('Still camera (none)', '不加运镜')], ['push_in', t('Push in', '推近')], ['pull_out', t('Pull out', '拉远')],
