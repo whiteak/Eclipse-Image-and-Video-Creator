@@ -101,6 +101,15 @@ export function layoutColumns({t, controls, consoleUI, parts, fold, rail}) {
             requestAnimationFrame(() => target.scrollIntoView({block: 'start'}));
         }}));
     }
+    // Generate stays in reach on the narrow rail: it presses the column's own Generate (or Stop); with no words yet it
+    // opens the drawer at the prompt instead, so a press never does nothing.
+    const railGo = railButton('fv-iv-icon-btn fv-sc-rail-icon fv-iv-rail-go', {iconName: 'gen', name: t('Generate', '生成'), use: t('Start with these settings', '按当前设置开始生成'), onClick: () => {
+        const generate = parts.runbar?.querySelector('.fv-runrow .fv-primary');
+        if (generate && !generate.disabled) return generate.click();
+        controls.closest('.fv-body')?.studioPanels?.setPanel('left', true);
+        requestAnimationFrame(() => { scroll.querySelector('[data-section=prompt]')?.scrollIntoView({block: 'start'}); scroll.querySelector('textarea')?.focus(); });
+    }});
+    rail.append(el('fv-iv-grow fv-sc-rail-icon', 'span'), railGo);
     foot.append(consoleUI.slot, parts.runbar); // the status line (notes, what will download first) stands above Generate
     controls.replaceChildren(head, scroll, foot, rail);
     controls.dataset.columns = 'true';

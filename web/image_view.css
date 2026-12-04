@@ -37,8 +37,8 @@ dialog.fv-studio.fv-image:not([open]){display:none!important}
 :is(.fv-iv,.fv-work-column) .fv-iv-panel[data-collapsed=true]>.fv-iv-rail{opacity:1;pointer-events:auto}
 :is(.fv-iv,.fv-work-column,.fv-sc-col) .fv-iv-rail .fv-iv-icon-btn{width:var(--fv-h,36px);height:var(--fv-h,36px)}
 :is(.fv-iv,.fv-work-column) .fv-iv-rail-sep{width:24px;height:1px;background:var(--fv-line2);margin:4px 0}
-:is(.fv-iv,.fv-work-column) .fv-iv-rail-go{color:var(--fv-on-accent);background:var(--fv-accent-fill)}
-:is(.fv-iv,.fv-work-column) .fv-iv-rail-go:hover{background:var(--fv-accent-fill);filter:brightness(1.08);color:var(--fv-on-accent)}
+:is(.fv-iv,.fv-work-column,.fv-sc-col) .fv-iv-icon-btn.fv-iv-rail-go{color:var(--fv-on-accent);background:var(--fv-accent-fill)}
+:is(.fv-iv,.fv-work-column,.fv-sc-col) .fv-iv-icon-btn.fv-iv-rail-go:hover{background:var(--fv-accent-fill);filter:brightness(1.08);color:var(--fv-on-accent)}
 :is(.fv-iv,.fv-work-column) .fv-iv-rail-thumbs{display:flex;flex-direction:column;gap:8px;overflow:hidden}
 :is(.fv-iv,.fv-work-column) .fv-iv-rail-thumb{width:40px;height:40px;padding:0;border:0;border-radius:var(--fv-rad-ctl,12px);overflow:hidden;cursor:pointer;background:rgb(var(--fv-tint))}
 :is(.fv-iv,.fv-work-column) .fv-iv-rail-thumb img{width:100%;height:100%;object-fit:cover;display:block}
