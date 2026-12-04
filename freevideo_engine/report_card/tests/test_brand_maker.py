@@ -35,6 +35,16 @@ class BrandMaker(unittest.TestCase):
             self.assertEqual(again['id'], 'my-shop-2')
             self.assertNotIn('saturation', json.loads((Path(root) / 'eclipse-brands' / 'my-shop-2' / 'brand.json').read_text()))
 
+    def test_remove_keeps_the_folder_aside(self):
+        with tempfile.TemporaryDirectory() as root:
+            fin.make_brand(root, 'Gone', png())
+            result = fin.remove_brand(root, 'gone')
+            self.assertEqual(fin.brands(root), [])
+            self.assertTrue((Path(result['kept']) / 'brand.json').is_file())
+            for bad in ('gone', '../x', ''):
+                with self.assertRaises(ValueError):
+                    fin.remove_brand(root, bad)
+
     def test_refuses_bad_input(self):
         with tempfile.TemporaryDirectory() as root:
             for args in (('', png()), ('A', None), ('A', b'not a picture'), ('A', png((32, 32)))):

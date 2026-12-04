@@ -562,6 +562,17 @@ def make_brand(input_root, name, card, wide=None, music=None, music_ext='', line
     return dict(id=folder.name, name=name)
 
 
+def remove_brand(input_root, name):
+    """Moves a brand preset out of the list into <input>/eclipse-brands-removed/ (kept, so it can be put back by hand)."""
+    import time
+    folder, _ = brand(input_root, name)
+    away = Path(input_root) / 'eclipse-brands-removed'
+    away.mkdir(parents=True, exist_ok=True)
+    target = away / ('%s-%s' % (folder.name, time.strftime('%Y%m%d-%H%M%S')))
+    folder.rename(target)
+    return dict(id=folder.name, kept=str(target))
+
+
 def finish_take(output_root, input_root, identity, name):
     """Finishes a saved take with a brand preset into <output>/finished/; returns the file and the card start."""
     from .activity import track
@@ -622,6 +633,19 @@ def register():
             return web.json_response(dict(error=str(error)), status=400)
         except OSError as error:
             return web.json_response(dict(error='Could not save the brand: %s' % error), status=409)
+        return web.json_response(result, headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/brands/remove')
+    async def remove_brand_route(request):
+        if request.headers.get('X-FreeVideo-Library') != '1':
+            raise web.HTTPForbidden(text='Missing header')
+        try:
+            body = await request.json()
+            result = await asyncio.to_thread(remove_brand, folder_paths.get_input_directory(), str(body.get('id') or ''))
+        except (ValueError, AttributeError) as error:
+            return web.json_response(dict(error=str(error)), status=400)
+        except OSError as error:
+            return web.json_response(dict(error='Could not remove the brand: %s' % error), status=409)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
 
     @server.routes.post('/freevideo/finish')
