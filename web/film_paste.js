@@ -10,7 +10,7 @@ import { uploadMedia } from './media_upload.js';
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 
 // What to give the chatbot, with this computer's cast names in it, so it can name them exactly.
-export function filmInstructions(castNames = []) {
+export function filmInstructions(castNames = [], story = '') {
     const cast = castNames.length
         ? `My cast (characters with saved faces): ${castNames.join(', ')}. When one of them is in the film, add "card": "<their name exactly as written here>" to that character.`
         : 'My cast list is empty, so describe every character fully in "look".';
@@ -94,7 +94,7 @@ Rules:
 - ${cast}
 
 My story and outline:
-[write your story and outline here]`;
+${String(story || '').trim() || '[write your story and outline here]'}`;
 }
 
 // The JSON object in a pasted reply, which may sit inside a code block or come with a sentence around it.
@@ -207,7 +207,8 @@ function finishPicker(t) {
     return {row, value};
 }
 
-export async function openFilmPaste(t = (en) => en) {
+// story: words typed on Home with Film picked; they go into the chatbot instructions in place of the blank.
+export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
     ensureStyle();
     const dialog = el('dialog', null, 'fv-report-card fv-film');
     // The steps along the top: Script (paste) → Check → Storyboard → Shoot; each lights as it is reached.
@@ -223,8 +224,8 @@ export async function openFilmPaste(t = (en) => en) {
                         t('Press Make the film. Eclipse shoots every shot, keeps the best take of each and joins the cut.', '点“生成影片”。Eclipse 会拍摄每个镜头，保留最好的一条并剪辑成片。')]) steps.append(el('li', step));
     const copy = el('button', t('Copy instructions for the chatbot', '复制给聊天机器人的说明'));
     copy.onclick = async () => {
-        const text = filmInstructions(cards.map(card => card.name));
-        try { await navigator.clipboard.writeText(text); copy.textContent = t('Copied. Paste it into the chatbot', '已复制，粘贴到聊天机器人'); }
+        const text = filmInstructions(cards.map(card => card.name), story);
+        try { await navigator.clipboard.writeText(text); copy.textContent = story ? t('Copied with your story. Paste it into the chatbot', '已连同故事一起复制，粘贴到聊天机器人') : t('Copied. Paste it into the chatbot', '已复制，粘贴到聊天机器人'); }
         catch { pasted.value = text; pasted.select(); copy.textContent = t('Copy the text below (Ctrl+C)', '复制下面的文字（Ctrl+C）'); }
     };
     const pasted = el('textarea'); pasted.rows = 10; pasted.style.width = '100%'; pasted.style.marginTop = '10px';
@@ -496,13 +497,19 @@ export async function openFilmPaste(t = (en) => en) {
     const actions = el('div', null, 'fv-rc-actions'); actions.append(check, board, make, close);
     copy.className = 'fv-rc-primary';
     // One gold button at a time: Copy leads until a reply is pasted, then the way on (Storyboard first) does.
-    pasted.addEventListener('input', () => { copy.classList.toggle('fv-rc-primary', !pasted.value.trim()); pasted.rows = 10; });
+    pasted.addEventListener('input', () => { const has = !!pasted.value.trim(); copy.classList.toggle('fv-rc-primary', !has); if (!make.classList.contains('fv-rc-primary')) board.classList.toggle('fv-rc-primary', has); pasted.rows = 10; });
+    board.classList.remove('fv-rc-primary');   // gold once there is a reply to storyboard (Copy leads until then)
     pasted.addEventListener('input', () => reach(pasted.value.trim() ? 1 : 0, pasted.value.trim() ? 1 : 0), {passive: true});
     // A film started from this page earlier and not yet seen through: its progress leads the page.
     const earlier = el('div', null, 'fv-film-earlier');
     dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), earlier, stepBar, steps, copy, pasted, finish.row, say, result, actions);
 
     document.body.append(dialog); dialog.showModal();
+    // From Home: the story is already in the instructions; copying them is the one step before the chatbot.
+    if (story) {
+        say.textContent = t('Your story is in the instructions. Press Copy, paste them into Claude or ChatGPT, then paste its whole reply below.', '你的故事已写进说明。点“复制”，粘贴到 Claude 或 ChatGPT，再把它的完整回复粘贴到下面。');
+        say.className = 'fv-rc-note'; copy.focus();
+    }
     let followed = null; try { followed = localStorage.getItem(FOLLOW_KEY); } catch { /* none kept */ }
     if (followed) follow(followed, earlier);
 }
