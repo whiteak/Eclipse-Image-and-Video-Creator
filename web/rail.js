@@ -336,7 +336,8 @@ function makeRail({api, t, can = {}, actions = {}}) {
         await leaveSettings();
         if (item.id !== 'library' && item.id !== 'cast') await leaveLibrary();
         if (item.id === 'library' && current === 'library') return;
-        if (item.id === 'home') return showHome(!homeOpen || current !== 'home');
+        // Home stays put when pressed again (like every other place); Esc or another place leaves it.
+        if (item.id === 'home') return showHome(true);
         showHome(false);
         if (item.view) {
             if (item.id === 'video') return go('studio').then(() => actions.videoView?.());
