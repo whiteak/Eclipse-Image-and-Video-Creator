@@ -26,7 +26,7 @@ def caption_for(dataset, item):
         # Captions saved before crops named their own framing are put right on the way out.
         text = captions.fix_framing(text, next((label for label in captions.CROP_FRAMING if label in notes), None))
     return captions.with_trigger(text, dataset.get('trigger'), dataset.get('class_word'), dataset.get('kind'),
-                                 dataset.get('mode'))
+                                 dataset.get('mode'), dataset.get('lettering') or '')
 
 
 def reg_caption(dataset, item):

@@ -795,18 +795,26 @@ function datasetDialog(existing = null) {
     const shape = el('select', {disabled: Boolean(existing)}, ...[['product', 'A product or prop'], ['vehicle', 'A vehicle'], ['building', 'A building or place']]
         .filter(([value]) => offered.includes(value)).map(([value, text]) => el('option', {value, text, selected: (existing?.shape || 'product') === value})));
     const shapeRow = el('label', {class: 'f', style: 'margin-top:10px'}, 'What kind of object', shape);
-    const syncShape = () => { shapeRow.hidden = offered.length < 2 || (existing?.kind || dialog.querySelector('input[name=kind]:checked')?.value) !== 'object'; shapeRow.style.display = shapeRow.hidden ? 'none' : ''; };
+    // Words or numbers on an object (a shop sign, a race number): written into every caption and the test prompt, so the
+    // trigger word is never learned as the lettering.
+    const lettering = el('input', {type: 'text', value: existing?.lettering || '', maxlength: 80, placeholder: 'e.g. LUNA, or 7 (leave empty when there is none)', style: 'width:100%'});
+    const letteringRow = el('label', {class: 'f', style: 'margin-top:10px'}, 'Lettering on it (optional)', lettering);
+    const syncShape = () => {
+        const object = (existing?.kind || dialog.querySelector('input[name=kind]:checked')?.value) === 'object';
+        shapeRow.hidden = offered.length < 2 || !object; shapeRow.style.display = shapeRow.hidden ? 'none' : '';
+        letteringRow.hidden = !object; letteringRow.style.display = object ? '' : 'none';
+    };
     kinds.addEventListener('change', syncShape);
     const save = el('button', {class: 'btn primary', text: existing ? 'Save' : 'Create'});
     dialog.replaceChildren(el('h2', {style: 'margin-top:0', text: existing ? 'LoRA details' : 'New LoRA'}), kinds, shapeRow,
         el('label', {class: 'f', style: 'margin-top:12px'}, 'Name', name),
         el('div', {class: 'row'}, el('label', {class: 'f'}, 'Trigger word', trigger), el('label', {class: 'f'}, 'Class word', cls)),
-        el('label', {class: 'f', style: 'margin-top:10px'}, 'Description', description),
+        el('label', {class: 'f', style: 'margin-top:10px'}, 'Description', description), letteringRow,
         el('div', {class: 'row', style: 'justify-content:flex-end;margin-top:14px'}, el('button', {class: 'btn ghost', text: 'Cancel', onclick: () => dialog.close()}), save));
     save.addEventListener('click', async () => {
         save.disabled = true;
         try {
-            const body = {name: name.value.trim(), trigger: trigger.value.trim() || undefined, class_word: cls.value.trim() || undefined, description: description.value.trim()};
+            const body = {name: name.value.trim(), trigger: trigger.value.trim() || undefined, class_word: cls.value.trim() || undefined, description: description.value.trim(), ...(letteringRow.hidden ? {} : {lettering: lettering.value.trim()})};
             const kind = dialog.querySelector('input[name=kind]:checked').value;
             const result = existing ? await studio('update', {dataset: existing.id, ...body}) : await studio('create', {...body, kind, ...(kind === 'object' && !shapeRow.hidden ? {shape: shape.value} : {})});
             dialog.close(); await openDataset(result.id);

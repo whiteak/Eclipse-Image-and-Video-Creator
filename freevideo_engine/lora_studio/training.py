@@ -206,6 +206,13 @@ def dataset_count(images_dir):
 
 
 def default_test_prompt(dataset):
+    prompt = _test_prompt(dataset)
+    lettering = (dataset.get('lettering') or '').strip().strip('"')
+    # The test names the lettering as the captions did, so the sign reads its own words and never the trigger word.
+    return prompt + (' The lettering reads "%s".' % lettering if lettering and dataset.get('kind') == 'object' else '')
+
+
+def _test_prompt(dataset):
     trigger, cls = dataset.get('trigger', ''), dataset.get('class_word') or ''
     lead = ('%s %s' % (trigger, cls)).strip()
     if dataset.get('kind') == 'object' and dataset.get('shape') == 'vehicle':
