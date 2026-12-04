@@ -299,7 +299,7 @@ dialog.fv-set .st-hic.is-accent{background:var(--fv-accent-soft);color:var(--fv-
 @media (prefers-reduced-motion:no-preference){dialog.fv-set .st-hic.is-run .fv-i{animation:st-bob 1.4s var(--fv-ease-out) infinite}}
 @keyframes st-bob{50%{translate:0 2px}}
 dialog.fv-set .st-ht{min-width:0}
-dialog.fv-set .st-ht h2{margin:0;font-size:var(--fv-fs-3);line-height:var(--fv-lh-3);font-weight:var(--fv-fw-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog.fv-set .st-ht h2{margin:0;font-size:var(--fv-fs-3);line-height:var(--fv-lh-3);font-weight:var(--fv-fw-3);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;text-wrap:balance}
 dialog.fv-set .st-ht p{margin:var(--fv-sp-2) 0 0;font-size:var(--fv-fs-1);line-height:var(--fv-lh-1);color:var(--fv-fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 dialog.fv-set .st-ht p .st-path{color:var(--fv-fg3)}
 dialog.fv-set .st-ha{display:flex;align-items:center;gap:var(--fv-sp-8)}

@@ -101,7 +101,7 @@ dialog.fv-studio.fv-library::backdrop{background:var(--lib-page)}
 .fv-library-card>small{display:block;padding:0 var(--fv-sp-2,2px);font-size:var(--fv-fs-1,12px);color:var(--fv-fg3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fv-library-picture{position:relative;aspect-ratio:16/10;display:grid;place-items:center;overflow:hidden;border-radius:var(--fv-rad-pic,8px);background:var(--lib-card);
   box-shadow:inset 0 0 0 1px var(--fv-line);transition:box-shadow var(--fv-dur-1,160ms) var(--fv-ease-out)}
-.fv-library-picture img{width:100%;height:100%;object-fit:cover;transition:transform var(--fv-dur-2,200ms) var(--fv-ease-out)}
+.fv-library-picture img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;transition:transform var(--fv-dur-2,200ms) var(--fv-ease-out)}
 .fv-library-card:hover .fv-library-picture img{transform:scale(1.03)}
 .fv-library .fv-library-card[aria-pressed=true] .fv-library-picture,.fv-library .fv-library-card.fv-picked .fv-library-picture{box-shadow:0 0 0 2px var(--fv-accent-ink),0 0 0 4px var(--fv-accent-soft)}
 .fv-library[data-selecting=true] .fv-library-card:not(.fv-picked)[aria-pressed=true] .fv-library-picture{box-shadow:inset 0 0 0 1px var(--fv-line)}

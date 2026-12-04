@@ -93,7 +93,7 @@ export async function openSetup(options) {
         const node = event.target instanceof Element && dialog.contains(event.target) ? event.target.closest(CLIPPED) : null;
         if (!node || (node.dataset.fvTipName && !node.dataset.fvTipClip)) return;
         const text = node.textContent.trim();
-        if (text && node.scrollWidth > node.clientWidth + 1) {
+        if (text && (node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 1)) {
             const label = node.matches('dd') ? node.previousElementSibling?.textContent : node.matches('.st-gpu') ? t('Graphics card', '显卡')
                 : node.matches('.st-rt span') ? node.parentElement.querySelector('b')?.textContent : '';
             node.dataset.fvTipClip = ''; node.dataset.fvTipName = (label || '').trim() || text; node.dataset.fvTipUse = text;
