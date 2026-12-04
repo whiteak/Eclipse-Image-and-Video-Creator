@@ -103,9 +103,13 @@ export function readFilm(text) {
     const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(source);
     const body = fenced ? fenced[1] : source;
     const start = body.indexOf('{'), end = body.lastIndexOf('}');
-    if (start < 0 || end <= start) throw new Error('No film script found. Paste the whole reply, including the { … } part.');
+    if (start < 0 || end <= start) throw new Error('This reply has no film script in it (the part in { curly brackets }). Copy the instructions with the button above, paste them into the chatbot with your story, then paste its whole reply here.');
     try { return JSON.parse(body.slice(start, end + 1)); }
-    catch (error) { throw new Error('The film script is not complete JSON (' + error.message + '). Ask the chatbot to send the JSON again, complete.'); }
+    catch (error) {
+        // Where it went wrong, in words: the parser's own message is for programmers.
+        const line = /line (\d+)/.exec(error.message)?.[1];
+        throw new Error(`The film script is cut off or has a typing mistake${line ? ` near line ${line}` : ''}. Ask the chatbot: "Send the whole JSON again, complete, with nothing else." Then paste its new reply here.`);
+    }
 }
 
 // Characters' "card": a cast name (or an ID) becomes the card's ID; an unknown name is reported, not guessed.
