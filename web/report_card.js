@@ -138,6 +138,9 @@ dialog.fv-set .fv-brand-form .fv-rc-actions button.fv-rc-primary{background:var(
 .fv-ens .fv-ens-grid select,.fv-ens .fv-ens-grid input{width:100%;box-sizing:border-box}
 .fv-ens input[type=number]{min-height:36px;padding:6px 12px;border:1px solid var(--fv-line,#2a2a35);border-radius:12px;background:rgb(var(--fv-solid2,23 23 31));color:inherit;font:inherit}
 .fv-ens input[type=number]:focus-visible{outline:2px solid var(--fv-focus,#f2b544);outline-offset:0}
+.fv-rnotes input{min-height:36px;padding:6px 12px;border:1px solid var(--fv-line,#2a2a35);border-radius:12px;background:rgb(var(--fv-solid2,23 23 31));color:inherit;font:inherit;box-sizing:border-box}
+.fv-rnotes input:focus-visible{outline:2px solid var(--fv-focus,#f2b544);outline-offset:0}
+.fv-rnotes span.fv-rc-note{margin:0}
 @media (max-width:520px){.fv-ens .fv-ens-grid{grid-template-columns:1fr}}
 .fv-film .fv-film-file{position:relative;display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:999px;cursor:pointer;
   background:var(--fv-accent-fill,#f2b544);color:var(--fv-on-accent,#1a1204);font-weight:600;font-size:13px}
