@@ -163,7 +163,8 @@ class Context:
 
     # Actions ----------------------------------------------------------------------------------------------
     def info(self):
-        return dict(kinds=list(plans.KINDS), plans={kind: plans.page_plan(kind) for kind in plans.KINDS},
+        return dict(kinds=list(plans.KINDS), shapes=list(plans.SHAPES), trial_shapes=list(plans.TRIAL_SHAPES),
+                    plans={key: plans.page_plan(key) for key in plans.PLANS},
                     defaults=store_module.DEFAULT_SETTINGS, trainer=self.trainer(), training=self.runner.status(),
                     layouts=list(export.LAYOUTS), drift_limit=captions.DRIFT_LIMIT, page_folder=PAGE_FOLDER)
 
@@ -211,7 +212,7 @@ class Context:
 
     def slot_prompt(self, body):
         dataset = self.store.get(body.get('dataset'))
-        kind = dataset['kind']
+        kind = plans.plan_key(dataset)
         if body.get('slot') == 'anchor':
             prompt, aspect = plans.anchor_prompt(kind, dataset.get('description') or dataset['name'])
             return dict(prompt=prompt, width=plans.size(aspect)[0], height=plans.size(aspect)[1], references=False)
@@ -225,7 +226,7 @@ class Context:
         count = body.get('count', 8)
         if type(count) is not int or not 1 <= count <= 100:
             raise ValueError('invalid_request')
-        return dict(prompts=plans.regularisation_prompts(dataset['kind'], dataset.get('class_word'), count))
+        return dict(prompts=plans.regularisation_prompts(plans.plan_key(dataset), dataset.get('class_word'), count))
 
     def questions(self, body):
         dataset = self.store.get(body.get('dataset'))

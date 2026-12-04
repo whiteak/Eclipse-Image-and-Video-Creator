@@ -189,6 +189,12 @@ const comfy = {
 // ── State ──────────────────────────────────────────────────────────────────────────────────────────────────────
 const state = {info: null, datasets: [], ds: null, tab: 'pictures', jobs: new Map(), questions: null, bust: Date.now(), queue: [], running: false, abort: null, trainTimer: null};
 const KIND_WORDS = {character: 'Character', object: 'Object', style: 'Style'};
+const SHAPE_WORDS = {vehicle: 'Vehicle', building: 'Building'};
+// An object set of a vehicle or a building has its own picture plan; everything else plans by kind (plans.plan_key).
+const planKey = ds => ds?.kind === 'object' && SHAPE_WORDS[ds.shape] ? ds.shape : ds?.kind;
+const kindWord = ds => SHAPE_WORDS[planKey(ds)] || KIND_WORDS[ds?.kind] || ds?.kind;
+// Vehicle and building sets are on trial until a GPU test has passed: offered only with ?trial=1.
+const TRIAL = new URLSearchParams(location.search).has('trial');
 
 // A one-at-a-time work queue: the engine runs one picture job and one prompt-model job at a time anyway.
 function enqueue(label, work) {
@@ -220,7 +226,7 @@ async function refreshList() {
         list.append(el('div', {class: 'ds-row' + (state.ds?.id === row.id ? ' on' : ''), onclick: () => openDataset(row.id)},
             row.cover ? el('img', {src: view(row.cover), alt: '', loading: 'lazy'}) : el('div', {class: 'ph'}),
             el('div', {class: 'grow', style: 'min-width:0'}, el('div', {class: 't', text: row.name}),
-                el('div', {class: 's', text: `${KIND_WORDS[row.kind] || row.kind} · ${row.count} pictures${row.lora ? ' · trained' : ''}`}))));
+                el('div', {class: 's', text: `${kindWord(row)} · ${row.count} pictures${row.lora ? ' · trained' : ''}`}))));
     }
     if (!state.datasets.length) list.append(el('div', {class: 'muted', text: 'No LoRA sets yet.'}));
 }
@@ -239,7 +245,7 @@ function setDataset(value) {
 function renderHead() {
     const ds = state.ds; const kept = ds.items.filter(i => i.source !== 'reg' && !i.excluded);
     $('#ds-title').textContent = ds.name;
-    $('#ds-sub').textContent = `${KIND_WORDS[ds.kind]} · trigger "${ds.trigger}"${ds.class_word ? ` · class "${ds.class_word}"` : ''} · ${kept.length} pictures` + (ds.lora ? ` · LoRA: ${ds.lora.name}` : '');
+    $('#ds-sub').textContent = `${kindWord(ds)} · trigger "${ds.trigger}"${ds.class_word ? ` · class "${ds.class_word}"` : ''} · ${kept.length} pictures` + (ds.lora ? ` · LoRA: ${ds.lora.name}` : '');
 }
 function renderTab() {
     for (const button of document.querySelectorAll('#tabs button')) button.classList.toggle('on', button.dataset.tab === state.tab);
@@ -280,7 +286,7 @@ function renderPictures() {
     const input = el('input', {type: 'file', accept: 'image/*', multiple: true, hidden: true});
     const crop = el('input', {type: 'checkbox', checked: true}), dedupe = el('input', {type: 'checkbox', checked: true});
     const drop = el('div', {class: 'drop', onclick: () => input.click()}, el('div', {text: 'Drop photos here or click to choose'}),
-        el('div', {class: 'muted', style: 'font-size:12px', text: ds.kind === 'character' ? 'Clear, varied photos of one person: different angles, expressions, clothes, places. 15–40 is ideal.' : ds.kind === 'object' ? 'The object from different sides and in different places. Remove backgrounds below for a cleaner set.' : 'Pictures in the style you want, of many different subjects.'}));
+        el('div', {class: 'muted', style: 'font-size:12px', text: ds.kind === 'character' ? 'Clear, varied photos of one person: different angles, expressions, clothes, places. 15–40 is ideal.' : planKey(ds) === 'vehicle' ? 'The vehicle from every side, on roads and in different light. Keep the whole vehicle in frame in most pictures.' : planKey(ds) === 'building' ? 'The building from the street, the corners, above and by night. Keep the whole building in frame in most pictures.' : ds.kind === 'object' ? 'The object from different sides and in different places. Remove backgrounds below for a cleaner set.' : 'Pictures in the style you want, of many different subjects.'}));
     const status = el('div', {class: 'muted'});
     async function take(files) {
         let added = 0, repeated = 0, failed = 0, done = 0;
@@ -333,11 +339,11 @@ async function removeBackground(item) {
 
 // ── 2 · Coverage ───────────────────────────────────────────────────────────────────────────────────────────────
 function renderCoverage() {
-    const ds = state.ds, host = $('#tab-coverage'), plan = state.info.plans[ds.kind];
+    const ds = state.ds, host = $('#tab-coverage'), plan = state.info.plans[planKey(ds)];
     const ref = reference(), model = imageGen.editModel();
     const bySlot = new Map(ds.items.filter(i => i.slot && !i.excluded && i.source === 'generated').map(i => [i.slot, i]));
     const filled = plan.filter(slot => bySlot.has(slot.id)).length;
-    const description = el('textarea', {rows: 2, placeholder: ds.kind === 'character' ? 'e.g. a woman in her thirties with short curly red hair and freckles, green parka, jeans, white trainers' : ds.kind === 'object' ? 'e.g. a matte black ceramic coffee mug with a gold rim and a small fox logo' : 'e.g. loose watercolour with ink outlines, muted earth tones, visible paper texture'}, ds.description || '');
+    const description = el('textarea', {rows: 2, placeholder: ds.kind === 'character' ? 'e.g. a woman in her thirties with short curly red hair and freckles, green parka, jeans, white trainers' : planKey(ds) === 'vehicle' ? 'e.g. a dark green 1970s two-door sports coupe with chrome bumpers and round headlights' : planKey(ds) === 'building' ? 'e.g. a three-storey red brick corner bar with arched windows and a neon sign over the door' : ds.kind === 'object' ? 'e.g. a matte black ceramic coffee mug with a gold rim and a small fox logo' : 'e.g. loose watercolour with ink outlines, muted earth tones, visible paper texture'}, ds.description || '');
     const header = el('div', {class: 'card'}, el('h2', {text: 'Start point'}),
         ref ? el('div', {class: 'row'}, el('img', {src: view(ref.input), style: 'width:72px;height:96px;object-fit:cover;border-radius:6px'}),
             el('div', {class: 'grow'}, el('div', {text: 'Every slot is an edit of this reference picture, so the subject stays the same.'}),
@@ -402,7 +408,7 @@ async function generateSlot(slotId, datasetId = state.ds.id) {
             file = await imageGen.run({model, prompt: plan.prompt, width: plan.width, height: plan.height, images, seed}, progress => {
                 state.jobs.set(slotId, {...state.jobs.get(slotId), ...progress});
                 const cell = document.querySelector(`.slot[data-slot="${slotId}"]`);
-                if (cell && state.tab === 'coverage') cell.replaceWith(slotTile(state.info.plans[state.ds.kind].find(s => s.id === slotId), null, true));
+                if (cell && state.tab === 'coverage') cell.replaceWith(slotTile(state.info.plans[planKey(state.ds)].find(s => s.id === slotId), null, true));
             }, state.abort.signal);
             break;
         } catch (error) {
@@ -775,8 +781,13 @@ function datasetDialog(existing = null) {
     const description = el('textarea', {rows: 3, placeholder: 'What it looks like (optional when you have photos)'}, existing?.description || '');
     const kinds = el('div', {class: 'kind-pick'}, [['character', 'Character', 'A person or creature: angles, expressions, poses.'], ['object', 'Object', 'A product, prop or vehicle: sides, details, in use.'], ['style', 'Style', 'A look: medium, palette, rendering.']]
         .map(([value, title, text]) => el('label', {}, el('input', {type: 'radio', name: 'kind', value, checked: (existing?.kind || 'character') === value, disabled: Boolean(existing)}), el('b', {text: title}), text)));
+    const shape = el('select', {disabled: Boolean(existing)}, ...[['product', 'A product or prop'], ['vehicle', 'A vehicle'], ['building', 'A building or place']]
+        .map(([value, text]) => el('option', {value, text, selected: (existing?.shape || 'product') === value})));
+    const shapeRow = el('label', {class: 'f', style: 'margin-top:10px'}, 'What kind of object', shape);
+    const syncShape = () => { shapeRow.hidden = !(TRIAL || existing?.shape && existing.shape !== 'product') || (existing?.kind || dialog.querySelector('input[name=kind]:checked')?.value) !== 'object'; shapeRow.style.display = shapeRow.hidden ? 'none' : ''; };
+    kinds.addEventListener('change', syncShape);
     const save = el('button', {class: 'btn primary', text: existing ? 'Save' : 'Create'});
-    dialog.replaceChildren(el('h2', {style: 'margin-top:0', text: existing ? 'LoRA details' : 'New LoRA'}), kinds,
+    dialog.replaceChildren(el('h2', {style: 'margin-top:0', text: existing ? 'LoRA details' : 'New LoRA'}), kinds, shapeRow,
         el('label', {class: 'f', style: 'margin-top:12px'}, 'Name', name),
         el('div', {class: 'row'}, el('label', {class: 'f'}, 'Trigger word', trigger), el('label', {class: 'f'}, 'Class word', cls)),
         el('label', {class: 'f', style: 'margin-top:10px'}, 'Description', description),
@@ -785,11 +796,12 @@ function datasetDialog(existing = null) {
         save.disabled = true;
         try {
             const body = {name: name.value.trim(), trigger: trigger.value.trim() || undefined, class_word: cls.value.trim() || undefined, description: description.value.trim()};
-            const result = existing ? await studio('update', {dataset: existing.id, ...body}) : await studio('create', {...body, kind: dialog.querySelector('input[name=kind]:checked').value});
+            const kind = dialog.querySelector('input[name=kind]:checked').value;
+            const result = existing ? await studio('update', {dataset: existing.id, ...body}) : await studio('create', {...body, kind, ...(kind === 'object' && !shapeRow.hidden ? {shape: shape.value} : {})});
             dialog.close(); await openDataset(result.id);
         } catch (error) { toast(message(error), true); save.disabled = false; }
     });
-    dialog.showModal(); name.focus();
+    dialog.showModal(); syncShape(); name.focus();
 }
 
 // ── Start ──────────────────────────────────────────────────────────────────────────────────────────────────────

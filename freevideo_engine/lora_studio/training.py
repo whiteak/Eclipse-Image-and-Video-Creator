@@ -208,6 +208,10 @@ def dataset_count(images_dir):
 def default_test_prompt(dataset):
     trigger, cls = dataset.get('trigger', ''), dataset.get('class_word') or ''
     lead = ('%s %s' % (trigger, cls)).strip()
+    if dataset.get('kind') == 'object' and dataset.get('shape') == 'vehicle':
+        return 'A tracking shot of %s driving along a coastal road in daylight, the camera keeps pace beside it.' % lead
+    if dataset.get('kind') == 'object' and dataset.get('shape') == 'building':
+        return 'A wide shot of %s from across the street at dusk, windows lit, the camera slowly pushes in.' % lead
     if dataset.get('kind') == 'object':
         return 'A close-up shot of %s on a wooden table, the camera slowly circles it, warm window light.' % lead
     if dataset.get('kind') == 'style':

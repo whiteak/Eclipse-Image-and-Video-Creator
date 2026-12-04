@@ -93,7 +93,7 @@ class ImageTests(unittest.TestCase):
 
 class PlanAndCaptionTests(unittest.TestCase):
     def test_plans(self):
-        for kind in plans.KINDS:
+        for kind in plans.PLANS:
             rows = plans.page_plan(kind)
             self.assertGreaterEqual(len(rows), 15)
             self.assertEqual(len({r['id'] for r in rows}), len(rows))
@@ -275,6 +275,29 @@ class StoreTests(unittest.TestCase):
         self.store.delete(ds['id'])
         self.assertEqual(self.store.list(), [])
         self.assertNotIn('c123', self.store.links())
+
+    def test_vehicle_and_building_sets(self):
+        car = self.store.create(dict(name='Coupe', kind='object', shape='vehicle'))
+        self.assertEqual((car['shape'], car['class_word']), ('vehicle', 'car'))
+        self.assertEqual(plans.plan_key(car), 'vehicle')
+        side = self.context.slot_prompt(dict(dataset=car['id'], slot='side'))['prompt']
+        self.assertIn('vehicle in <Picture 1>', side)
+        self.assertIn('paint colour', side)
+        self.assertNotIn('hand', side)
+        self.assertIn('car', self.context.reg_prompts(dict(dataset=car['id'], count=2))['prompts'][0])
+        self.assertIn('driving', training.default_test_prompt(car))
+        bar = self.store.create(dict(name='Corner bar', kind='object', shape='building', class_word='bar'))
+        self.assertIn('building in <Picture 1>', self.context.slot_prompt(dict(dataset=bar['id'], slot='dusk'))['prompt'])
+        self.assertIn('bar', self.context.reg_prompts(dict(dataset=bar['id'], count=1))['prompts'][0])
+        self.assertEqual(self.store.list()[0]['shape'] in ('vehicle', 'building'), True)
+        mug = self.store.create(dict(name='Mug', kind='object'))
+        self.assertEqual((mug['shape'], plans.plan_key(mug)), ('product', 'object'))
+        info = self.context.info()
+        self.assertTrue({'vehicle', 'building', 'object'} <= set(info['plans']))
+        self.assertEqual(info['trial_shapes'], ['vehicle', 'building'])
+        for bad in (dict(kind='character', shape='vehicle'), dict(kind='object', shape='boat')):
+            with self.assertRaises(ValueError):
+                self.store.create(dict(name='x', **bad))
 
     def test_adopt_and_stage(self):
         ds = self.store.create(dict(name='Mug', kind='object'))

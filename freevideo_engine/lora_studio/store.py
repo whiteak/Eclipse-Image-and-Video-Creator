@@ -132,7 +132,7 @@ class Store:
                 continue
             kept = [row for row in value.get('items', []) if row.get('source') != 'reg' and not row.get('excluded')]
             cover = next((row for row in kept if row['id'] == value.get('reference')), kept[0] if kept else None)
-            rows.append(dict(id=value['id'], name=value.get('name', ''), kind=value.get('kind'),
+            rows.append(dict(id=value['id'], name=value.get('name', ''), kind=value.get('kind'), shape=value.get('shape'),
                              trigger=value.get('trigger', ''), count=len(kept), updated_at=value.get('updated_at'),
                              cover=self.input_name(value['id'], cover) if cover else None,
                              lora=value.get('lora')))
@@ -170,11 +170,16 @@ class Store:
         trigger = _text(body.get('trigger'), 40, 'trigger') or captions.suggest_trigger(name)
         if not _TRIGGER.match(trigger):
             raise ValueError('invalid_trigger')
+        shape = body.get('shape') or 'product'
+        if kind != 'object' and shape != 'product' or shape not in plans.SHAPES:
+            raise ValueError('invalid_shape')
         class_word = _text(body.get('class_word'), 40, 'class_word') or ('person' if kind == 'character' else
-                                                                        '' if kind == 'style' else 'object')
+                                                                        '' if kind == 'style' else
+                                                                        plans.SHAPE_WORDS.get(shape, (None, 'object'))[1])
         identity = new_id('d')
         stamp = now()
-        value = dict(id=identity, name=name, kind=kind, trigger=trigger, class_word=class_word,
+        value = dict(id=identity, name=name, kind=kind, **({'shape': shape} if kind == 'object' else {}),
+                     trigger=trigger, class_word=class_word,
                      description=_text(body.get('description'), 1000, 'description'),
                      mode='style' if kind == 'style' else 'subject', reference=None, items=[],
                      settings=dict(DEFAULT_SETTINGS), lora=None, runs=[], tests=[], created_at=stamp, updated_at=stamp)
