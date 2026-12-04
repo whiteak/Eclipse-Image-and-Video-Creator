@@ -85,7 +85,6 @@ function makeRail({api, t, can = {}, actions = {}}) {
     const hello = el('p', 'fv-home-hello');
     words.append(hello, el('h1', null, t('What would you like to make?', '想做点什么？')));
     const status = el('button', 'fv-home-status'); status.type = 'button'; status.hidden = true; status.setAttribute('role', 'status');
-    status.onclick = () => { showHome(false); go('studio'); };
     head.append(words, status);
 
     // The box: say what to make, pick a video or a picture, and Make it starts it in that view.
@@ -210,6 +209,19 @@ function makeRail({api, t, can = {}, actions = {}}) {
         const running = queue?.queue_running?.length || 0, waiting = queue?.queue_pending?.length || 0;
         status.hidden = !running && !waiting;
         status.textContent = waiting ? t('Making a video · {n} waiting', '正在生成 · {n} 个排队', {n: waiting}) : t('Making a video · see progress', '正在生成 · 查看进度');
+        status.onclick = () => { showHome(false); go('studio'); };
+        // A film started from the film page and not yet seen through (film_paste.js remembers it): how it is going,
+        // and a press opens the film page, where its progress or Open the film is.
+        let film = null; try { film = localStorage.getItem('eclipse.film.following'); } catch { /* none kept */ }
+        if (!film) return;
+        const view = await agentGet(api, `/freevideo/agent/v1/drama/${encodeURIComponent(film)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+        if (!view || !homeOpen) return;
+        const fraction = Math.round(Math.max(0, Math.min(1, view.progress?.fraction || 0)) * 100);
+        status.textContent = view.status === 'finished' ? t('Your film is ready · open it', '影片完成了 · 打开')
+            : ['failed', 'cancelled'].includes(view.status) || view.error_en || view.stalled ? t('Your film stopped · see why', '影片停下了 · 查看原因')
+            : t(`Making your film · ${fraction}%`, `正在拍摄影片 · ${fraction}%`);
+        status.hidden = false;
+        status.onclick = () => run('film');
     }
 
     // ---------- placing ----------
