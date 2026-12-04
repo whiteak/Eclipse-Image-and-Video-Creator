@@ -267,6 +267,8 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
         if (!request) await check.onclick();
         if (!request) return;
         board.disabled = make.disabled = true;
+        // The storyboard is drawing below: no gold on a button that cannot be pressed until filming can start.
+        board.classList.remove('fv-rc-primary');
         make.textContent = t('Make the film from these', '用这些画面生成影片');
         reach(2, 2);
         await storyboard(result, request.screenplay, planRows, ends, t, {sets, onReady: film => { request = {...request, screenplay: film}; make.disabled = false;
@@ -319,7 +321,7 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
         result.append(list);
     };
     check.onclick = async () => {
-        result.replaceChildren(); make.disabled = board.disabled = true; request = null; make.textContent = t('Make the film now', '直接生成影片'); make.classList.remove('fv-rc-primary'); board.classList.add('fv-rc-primary');
+        result.replaceChildren(); make.disabled = board.disabled = true; request = null; make.textContent = t('Make the film now', '直接生成影片'); make.classList.remove('fv-rc-primary'); board.classList.remove('fv-rc-primary');   // gold again once the script checks out
         let play;
         try { play = readFilm(pasted.value); } catch (error) { say.textContent = error.message; say.className = 'fv-rc-fail'; return; }
         play = play.screenplay || play;      // the full request shape is accepted too
@@ -431,7 +433,7 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
             result.append(advice);
         }
         if (unknown.length) result.append(el('p', t('Not in your cast (described from the script instead): ', '不在角色库中（按剧本描述生成）：') + unknown.join(', '), 'fv-rc-note'));
-        request = {screenplay: film, director: 'builtin'}; planRows = shots; make.disabled = false; board.disabled = false;
+        request = {screenplay: film, director: 'builtin'}; planRows = shots; make.disabled = false; board.disabled = false; board.classList.add('fv-rc-primary');
         reach(2, 2);
     };
     make.onclick = async () => {
