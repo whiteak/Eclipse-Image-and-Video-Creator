@@ -38,9 +38,15 @@ export function openTrackedGraphic(id, t = (en) => en) {
     // The graphic: a brand logo already in Eclipse, or a file from this computer (picture or screen recording).
     const pick = el('select');
     const own = el('input'); own.type = 'file'; own.accept = 'image/*,video/*'; own.hidden = true;
-    const brandLogo = el('option', t('7 Sins Entertainment logo', '7 Sins Entertainment 标志')); brandLogo.value = 'eclipse-brands/7-sins-entertainment/f00.png';
+    // Each brand made in Eclipse offers its logo; with none, the choice is a file from this computer.
     const upload = el('option', t('A picture or screen recording from this computer…', '从电脑选图片或录屏…')); upload.value = '';
-    pick.append(brandLogo, upload);
+    const hint = el('option', t('Choose the graphic…', '选择图形…')); hint.value = '__none'; hint.disabled = true;
+    pick.append(hint, upload); pick.value = '__none';
+    api.fetchApi('/freevideo/brands').then(r => r.json()).then(list => {
+        const logos = (Array.isArray(list) ? list : []).filter(brand => brand.logo).map(brand => { const o = el('option', `${brand.name} ${t('logo', '标志')}`); o.value = brand.logo; return o; });
+        if (!logos.length) return;
+        hint.after(...logos); if (pick.value === '__none') pick.value = logos[0].value; prompt();
+    }).catch(() => {});
     pick.onchange = () => { if (!pick.value) own.click(); };
     own.onchange = async () => {
         if (!own.files[0]) return;
@@ -53,6 +59,7 @@ export function openTrackedGraphic(id, t = (en) => en) {
     const go = el('button', t('Pin it', '固定上去'));
     go.onclick = async () => {
         if (corners.length < 4) { prompt(); return; }
+        if (!pick.value || pick.value === '__none') { say.textContent = t('Choose the graphic to pin first.', '请先选择要固定的图形。'); pick.focus(); return; }
         go.disabled = true; say.textContent = t('Following the surface through the take…', '正在跟踪平面…');
         setTimeout(() => globalThis.dispatchEvent(new Event('freevideo-activity')), 600);
         const response = await api.fetchApi('/freevideo/tracked-graphic', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'},
