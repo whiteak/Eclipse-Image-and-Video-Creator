@@ -9,28 +9,55 @@ const post = (path, body) => api.fetchApi(path, {method: 'POST', headers: {'Cont
 // preset {cards, prompt, opening}: from Create, the characters its prompt names, the prompt, and its first frame (an input name).
 export async function openEnsemble(t = (en) => en, preset = {}) {
     ensureStyle();
-    const dialog = el('dialog', null, 'fv-report-card');   // the Report Card dialog's look
+    const dialog = el('dialog', null, 'fv-report-card fv-ens');   // the Report Card dialog's look
     const body = el('div');
-    const make = el('button', t('Make the shot', '生成'));
+    const make = el('button', t('Make the shot', '生成'), 'fv-rc-primary');
     const close = el('button', t('Close', '关闭'));
     close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove());
     dialog.append(el('h2', t('Ensemble shot', '多人镜头')),
-        el('p', t('Two or more cast characters in one shot. Their face photos, second photo and outfit still are used as references, and the opening picture is the first frame. No LoRAs.', '多人同框：使用角色卡照片作参考，开场图作首帧。'), 'fv-rc-note'),
+        el('p', t('Two or more of your characters in one shot, starting on your opening picture. Their cast card photos keep their faces.', '多人同框：从开场图开始，用角色卡照片保持面孔。'), 'fv-rc-note'),
         body, el('div', null, 'fv-rc-actions'));
     dialog.lastElementChild.append(make, close);
     document.body.append(dialog);
     dialog.showModal();
 
     const cards = await agentGet(api, '/freevideo/agent/cast?kind=character&limit=200').then(r => r.json()).then(d => d.cards || []).catch(() => []);
-    const picks = el('div');
-    const boxes = cards.map(card => { const label = el('label'); const box = el('input'); box.type = 'checkbox'; box.value = card.id; box.checked = (preset.cards || []).includes(card.id); label.append(box, ' ' + card.name); picks.append(el('div')); picks.lastChild.append(label); return box; });
-    if (!cards.length) picks.append(el('p', t('Make character cards in the Cast tab first.', '请先在角色页创建角色卡。'), 'fv-rc-fail'));
+    // Characters as toggle chips; with fewer than two cards, a way to the Cast shelf instead.
+    const picks = el('div', null, 'fv-ens-picks');
+    const boxes = cards.map(card => {
+        const label = el('label', null, 'fv-ens-pick'); const box = el('input'); box.type = 'checkbox'; box.value = card.id; box.checked = (preset.cards || []).includes(card.id);
+        label.append(box, el('span', card.name || t('Character', '角色'))); picks.append(label); return box;
+    });
+    if (cards.length < 2) {
+        const need = el('p', cards.length ? t('An ensemble shot needs at least two character cards. Add another in Cast.', '多人镜头至少需要两张角色卡，请在角色页再添加一个。')
+            : t('Make at least two character cards in Cast first.', '请先在角色页创建至少两张角色卡。'), 'fv-rc-note');
+        const go = el('button', t('Open Cast', '打开角色'));
+        go.type = 'button'; go.onclick = async () => { dialog.close(); (await import('./library.js')).openLibrary(t, {tab: 'cast'}); };
+        picks.append(need, go);
+    }
+    // The opening picture: a Choose button and a small preview of the picture chosen (or dropped on the box).
     const file = el('input'); file.type = 'file'; file.accept = 'image/*';
-    // Create's first frame is used as the opening picture unless another is chosen here.
-    const opening = el('div'); opening.append(file);
-    if (preset.opening) opening.prepend(el('div', t('Using the first frame from Create. Choose a file to use another.', '使用创作面板的首帧；也可另选文件。'), 'fv-rc-note'));
-    const prompt = el('textarea'); prompt.rows = 7; prompt.style.width = '100%';
+    const chooseFile = el('label', t('Choose a picture', '选择图片'), 'fv-ens-file'); chooseFile.prepend(file);
+    const thumb = el('img', null, 'fv-ens-thumb'); thumb.alt = ''; thumb.hidden = true;
+    const fileName = el('span', preset.opening ? t('Using the first frame from Create. Choose a picture to use another.', '使用创作面板的首帧；也可另选图片。')
+        : t('The first frame of the shot, with everyone in place. Or drop a picture here.', '镜头的第一帧，人物已就位。也可以把图片拖到这里。'), 'fv-rc-note');
+    const opening = el('div', null, 'fv-ens-opening'); opening.append(thumb, chooseFile, fileName);
+    const showFile = () => {
+        const chosen = file.files[0]; if (!chosen) return;
+        if (thumb.src) URL.revokeObjectURL(thumb.src);
+        thumb.src = URL.createObjectURL(chosen); thumb.hidden = false; fileName.textContent = chosen.name;
+    };
+    file.addEventListener('change', showFile);
+    opening.addEventListener('dragover', event => { if (event.dataTransfer?.types?.includes('Files')) { event.preventDefault(); opening.dataset.over = ''; } });
+    opening.addEventListener('dragleave', () => { delete opening.dataset.over; });
+    opening.addEventListener('drop', event => {
+        delete opening.dataset.over;
+        const dropped = [...(event.dataTransfer?.files || [])].find(f => f.type.startsWith('image/')); if (!dropped) return;
+        event.preventDefault(); const list = new DataTransfer(); list.items.add(dropped); file.files = list.files; showFile();
+    });
+    dialog.addEventListener('close', () => { if (thumb.src) URL.revokeObjectURL(thumb.src); });
+    const prompt = el('textarea'); prompt.rows = 5; prompt.style.width = '100%';
     if (preset.prompt) prompt.value = String(preset.prompt).replace(/@(\S+)/g, '$1');   // names, not @ mentions
     prompt.placeholder = t('What happens: the setting, who stands where, the action second by second, and any spoken line.', '描述场景、站位、动作和台词。');
     const seconds = el('input'); seconds.type = 'number'; seconds.min = '5'; seconds.max = '15'; seconds.value = '10';
@@ -52,17 +79,20 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
     for (const n of [1, 2, 3, 4]) { const o = el('option', n === 1 ? t('1 take', '1 个版本') : t('{n} takes, keep the best', '{n} 个版本，保留最佳', { n })); o.value = String(n); takes.append(o); }
     takes.value = '2';
     const status = el('p', null, 'fv-rc-note');
-    for (const [label, input] of [[t('Characters', '角色'), picks], [t('Opening picture (frame one)', '开场图'), opening], [t('Prompt', '提示词'), prompt],
-                                  [t('Seconds', '秒数'), seconds], [t('Camera move', '运镜'), camera], [t('Interaction', '互动'), interaction], [t('Quality', '质量'), quality], [t('Takes', '版本'), takes]]) {
-        body.append(el('div', label, 'fv-rc-verdict'), input);
-    }
+    const field = (label, input, cls = '') => { const box = el('label', null, 'fv-ens-field' + (cls ? ' ' + cls : '')); box.append(el('span', label, 'fv-ens-label'), input); return box; };
+    const section = (label, input) => { const box = el('div', null, 'fv-ens-field'); box.append(el('span', label, 'fv-ens-label'), input); return box; };
+    const settings = el('div', null, 'fv-ens-grid');
+    settings.append(field(t('Seconds', '秒数'), seconds), field(t('Takes', '版本'), takes), field(t('Camera move', '运镜'), camera),
+                    field(t('Interaction', '互动'), interaction), field(t('Quality', '质量'), quality, 'fv-ens-wide'));
+    body.append(section(t('Characters', '角色'), picks), section(t('Opening picture', '开场图'), opening), field(t('What happens', '画面内容'), prompt), settings);
     body.append(status);
 
     make.onclick = async () => {
         const chosen = boxes.filter(b => b.checked).map(b => b.value);
-        if (chosen.length < 2) { status.textContent = t('Pick at least two characters.', '至少选择两个角色。'); return; }
-        if (!file.files[0] && !preset.opening) { status.textContent = t('Choose an opening picture.', '请选择开场图。'); return; }
-        if (!prompt.value.trim()) { status.textContent = t('Write what happens in the shot.', '请填写提示词。'); return; }
+        if (chosen.length < 2) { status.className = 'fv-rc-fail'; status.textContent = t('Pick at least two characters.', '至少选择两个角色。'); picks.querySelector('input')?.focus(); return; }
+        if (!file.files[0] && !preset.opening) { status.className = 'fv-rc-fail'; status.textContent = t('Choose an opening picture.', '请选择开场图。'); return; }
+        if (!prompt.value.trim()) { status.className = 'fv-rc-fail'; status.textContent = t('Write what happens in the shot.', '请填写提示词。'); prompt.focus(); return; }
+        status.className = 'fv-rc-note';
         make.disabled = true;
         try {
             let opening = preset.opening;
