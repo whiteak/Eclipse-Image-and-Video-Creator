@@ -7,6 +7,12 @@ the look of the reference.
 """
 
 KINDS = ('character', 'object', 'style')
+# An object set is planned for its shape: a hand-sized product, a vehicle or a building. The kind stays 'object' (the
+# captions, likeness questions and training are the same); only the practice pictures, the first picture made from
+# words, the generic class pictures and the test video change. Vehicle and building are on trial until a GPU test
+# (pictures, a short training, a test shot) has passed; until then the page offers them only with ?trial=1.
+SHAPES = ('product', 'vehicle', 'building')
+TRIAL_SHAPES = ('vehicle', 'building')
 ASPECTS = {'3:4': (1536, 2048), '1:1': (2048, 2048), '4:3': (2048, 1536), '16:9': (2368, 1344), '9:16': (1344, 2368)}
 
 _C = 'the same person as in <Picture 1>'
@@ -135,8 +141,70 @@ STYLE = [
     _slot('calm', 'moods', 'Calm', f'A lone boat on a still lake at dawn, {_S}.', '16:9'),
 ]
 
-PLANS = {'character': CHARACTER, 'object': OBJECT, 'style': STYLE}
-KEEP = {'character': _KEEP_C, 'object': _KEEP_O, 'style': _KEEP_S}
+_V = 'the same vehicle as in <Picture 1>'
+_KEEP_V = ('Keep exactly the same make and model look, body shape, proportions, paint colour and finish, wheels, lights, '
+           'badges and markings as the vehicle in <Picture 1>. One photograph, sharp focus, no text, no collage.')
+_B = 'the same building as in <Picture 1>'
+_KEEP_B = ('Keep exactly the same architecture as the building in <Picture 1>: the same shape, number of floors, roof, '
+           'windows, doors, materials, colours and signs. One photograph, sharp focus, no text, no collage.')
+
+# Vehicles are photographed the way cars are: around the car at its own height, on roads and in car parks, never
+# held or put on a shelf. Every slot shows the whole vehicle except the two detail shots and the interior.
+VEHICLE = [
+    _slot('front', 'angles', 'Front', f'A photograph of {_V} from straight in front at headlight height, the whole vehicle in frame, parked in an empty car park, overcast daylight.', '4:3'),
+    _slot('front_three_quarter', 'angles', 'Front three-quarter', f'A photograph of {_V} from the front three-quarter angle, the whole vehicle in frame, on a quiet street, daylight.', '4:3'),
+    _slot('side', 'angles', 'Side', f'A photograph of {_V} from exactly side-on, the whole length of the vehicle in frame, parked by a plain wall, daylight.', '16:9'),
+    _slot('rear_three_quarter', 'angles', 'Rear three-quarter', f'A photograph of {_V} from the rear three-quarter angle, the whole vehicle in frame, on a quiet street, daylight.', '4:3'),
+    _slot('rear', 'angles', 'Rear', f'A photograph of {_V} from straight behind at tail-light height, the whole vehicle in frame, daylight.', '4:3'),
+    _slot('high', 'angles', 'From above', f'A photograph of {_V} seen from high above at an angle, the roof and bonnet visible, parked on a city street.', '4:3'),
+    _slot('low', 'angles', 'Low angle', f'A low-angle hero photograph of {_V}, the camera near the ground at the front corner looking up, dramatic sky.', '16:9'),
+    _slot('detail_front', 'details', 'Lights and grille', f'A close-up photograph of the headlights, grille and badge of {_V}.', '4:3'),
+    _slot('detail_wheel', 'details', 'Wheel', f'A close-up photograph of a front wheel and the bodywork around it on {_V}.', '1:1'),
+    _slot('interior', 'details', 'Interior', f'A photograph of the interior of {_V} from the back seat, showing the dashboard, steering wheel and front seats.', '4:3'),
+    _slot('road', 'places', 'Driving on a road', f'A photograph of {_V} driving along a coastal road, side view, slight motion blur in the background, daylight.', '16:9'),
+    _slot('city', 'places', 'City street', f'A photograph of {_V} parked on a city street with shops behind it, daytime.', '16:9'),
+    _slot('driveway', 'places', 'Driveway', f'A photograph of {_V} parked in the driveway of a modern house, late afternoon.', '16:9'),
+    _slot('country', 'places', 'Country road', f'A photograph of {_V} on a gravel country road between fields, front three-quarter view.', '16:9'),
+    _slot('night', 'light', 'Night, headlights on', f'A photograph of {_V} at night on a wet city street, headlights on, reflections on the road.', '16:9'),
+    _slot('golden', 'light', 'Golden hour', f'A photograph of {_V} at golden hour, low warm sun on the paintwork, side three-quarter view.', '16:9'),
+    _slot('rain', 'light', 'Rain', f'A photograph of {_V} in the rain, water beading on the paint, grey sky.', '4:3'),
+    _slot('studio', 'light', 'Studio', f'A studio photograph of {_V} on a seamless grey floor with soft overhead light, front three-quarter view.', '16:9'),
+    _slot('with_person', 'in use', 'With a person', f'A photograph of a person opening the driver\'s door of {_V}, the whole vehicle in frame.', '16:9'),
+]
+
+# Buildings are photographed the way places are filmed: from the street, from across the road, from above and at the
+# door, by day and by night. The building is never moved somewhere else; only the camera and the light change.
+BUILDING = [
+    _slot('front', 'angles', 'Front', f'A photograph of the front of {_B} from across the street, the whole building in frame, daylight.', '4:3'),
+    _slot('corner_left', 'angles', 'Corner, left', f'A photograph of {_B} from the street corner on its left, two sides visible, the whole building in frame.', '4:3'),
+    _slot('corner_right', 'angles', 'Corner, right', f'A photograph of {_B} from the street corner on its right, two sides visible, the whole building in frame.', '4:3'),
+    _slot('street_level', 'angles', 'Street level', f'A photograph of {_B} from the pavement close by, looking up at the facade.', '3:4'),
+    _slot('aerial', 'angles', 'From above', f'An aerial drone photograph of {_B} and the streets around it, seen from above at an angle.', '16:9'),
+    _slot('far', 'angles', 'From down the street', f'A photograph of {_B} from far down the street, the building among its neighbours.', '16:9'),
+    _slot('entrance', 'details', 'Entrance', f'A photograph of the main entrance of {_B}, the doors, steps and sign.', '3:4'),
+    _slot('window', 'details', 'Windows', f'A close-up photograph of the windows and wall material of {_B}.', '1:1'),
+    _slot('roofline', 'details', 'Roofline', f'A photograph of the roofline and top floors of {_B} against the sky.', '16:9'),
+    _slot('morning', 'light', 'Morning', f'A photograph of {_B} in soft early morning light, few people around.', '16:9'),
+    _slot('noon', 'light', 'Bright day', f'A photograph of {_B} on a bright sunny day with a blue sky, hard shadows.', '16:9'),
+    _slot('golden', 'light', 'Golden hour', f'A photograph of {_B} at golden hour, warm low sun on the facade.', '16:9'),
+    _slot('dusk', 'light', 'Dusk, lights on', f'A photograph of {_B} at dusk, the windows and sign lit from inside, deep blue sky.', '16:9'),
+    _slot('night', 'light', 'Night', f'A photograph of {_B} at night, lit windows and street lights, a few people walking past.', '16:9'),
+    _slot('rain', 'light', 'Rain', f'A photograph of {_B} on a rainy day, wet pavement reflecting the building, grey sky.', '16:9'),
+    _slot('busy', 'in use', 'Busy street', f'A photograph of {_B} with people walking past on the pavement and cars on the road, daytime.', '16:9'),
+    _slot('arrival', 'in use', 'Someone arriving', f'A photograph of a person walking up to the entrance of {_B}, seen from behind, the building filling the frame.', '3:4'),
+    _slot('vertical', 'in use', 'Tall frame', f'A tall vertical photograph of {_B} from across the street, the whole building in frame.', '9:16'),
+]
+
+PLANS = {'character': CHARACTER, 'object': OBJECT, 'style': STYLE, 'vehicle': VEHICLE, 'building': BUILDING}
+KEEP = {'character': _KEEP_C, 'object': _KEEP_O, 'style': _KEEP_S, 'vehicle': _KEEP_V, 'building': _KEEP_B}
+SHAPE_WORDS = {'vehicle': ('vehicle', 'car'), 'building': ('building', 'building')}   # (what the prompts call it, default class word)
+
+
+def plan_key(dataset):
+    """The plan a dataset uses: its kind, or for an object its shape when that is a vehicle or a building."""
+    kind = (dataset or {}).get('kind')
+    shape = (dataset or {}).get('shape')
+    return shape if kind == 'object' and shape in SHAPE_WORDS else kind
 
 # A first picture made from words alone, when the user has no photo: every other slot edits it.
 ANCHOR = {
@@ -145,6 +213,10 @@ ANCHOR = {
     'object': ('A product photograph of {description}. The single object alone, centred, plain light grey backdrop, '
                'soft even studio light, sharp focus, no people, no text.', '1:1'),
     'style': ('{description}. A lighthouse on a rocky coast.', '4:3'),
+    'vehicle': ('A photograph of {description}, the whole vehicle in frame from the front three-quarter angle, parked in an '
+                'empty car park, soft overcast daylight, sharp focus, no people, no text.', '4:3'),
+    'building': ('A photograph of {description}, the whole building in frame from across the street, clear daylight, '
+                 'sharp focus, no text.', '4:3'),
 }
 
 # Generic pictures of the class, without the subject: they stop the LoRA from turning every person into this person.
@@ -158,6 +230,12 @@ REGULARISATION = {
                'A photograph of a hand holding a {cls}.', 'A photograph of a {cls} on a shelf.'],
     'style': ['A photograph of a lighthouse.', 'A photograph of a city street.', 'A photograph of a cat.',
               'A photograph of a forest.', 'A photograph of a person reading.', 'A photograph of a bowl of fruit.'],
+    'vehicle': ['A photograph of a {cls} parked on a street.', 'A photograph of a {cls} driving on a highway.',
+                'A front three-quarter photograph of a {cls} in a car park.', 'A side photograph of a {cls} by a wall.',
+                'A photograph of a {cls} at night with headlights on.', 'A photograph of a {cls} on a country road.'],
+    'building': ['A photograph of a {cls} on a city street.', 'A photograph of a {cls} at night with lit windows.',
+                 'An aerial photograph of a {cls}.', 'A photograph of the entrance of a {cls}.',
+                 'A photograph of a {cls} on a sunny day.', 'A photograph of a {cls} in the rain.'],
 }
 
 
@@ -168,9 +246,10 @@ def size(aspect):
 def slot_prompt(kind, slot, description='', keep_clothes=True):
     """The full edit prompt of a slot: the change it asks for plus the words that hold the subject still."""
     text = slot['prompt']
-    if kind == 'object' and slot['id'] != 'front':
-        text = 'Make a new photograph of the object in <Picture 1>. ' + text + (
-            ' Do not copy the camera angle, background or lighting of <Picture 1>; only the object stays the same.')
+    if kind in ('object', 'vehicle', 'building') and slot['id'] != 'front':
+        thing = SHAPE_WORDS.get(kind, ('object',))[0]
+        text = 'Make a new photograph of the %s in <Picture 1>. ' % thing + text + (
+            ' Do not copy the camera angle, background or lighting of <Picture 1>; only the %s stays the same.' % thing)
     keep = KEEP[kind]
     if kind == 'character' and slot.get('keep_clothes', True) and keep_clothes:
         keep += _KEEP_CLOTHES
@@ -185,7 +264,7 @@ def anchor_prompt(kind, description):
 
 
 def regularisation_prompts(kind, class_word, count):
-    words = (class_word or ('person' if kind == 'character' else 'object')).strip()
+    words = (class_word or ('person' if kind == 'character' else SHAPE_WORDS.get(kind, (None, 'object'))[1])).strip()
     rows = REGULARISATION[kind]
     return [rows[i % len(rows)].format(cls=words) for i in range(max(0, count))]
 
