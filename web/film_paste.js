@@ -102,6 +102,7 @@ export function readFilm(text) {
     const source = String(text || '');
     const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(source);
     const body = fenced ? fenced[1] : source;
+    if (!source.trim()) throw new Error('Paste the chatbot\'s reply in the box first. No reply yet? Press Copy instructions for the chatbot and give them to it with your story.');
     const start = body.indexOf('{'), end = body.lastIndexOf('}');
     if (start < 0 || end <= start) throw new Error('This reply has no film script in it (the part in { curly brackets }). Copy the instructions with the button above, paste them into the chatbot with your story, then paste its whole reply here.');
     try { return JSON.parse(body.slice(start, end + 1)); }
