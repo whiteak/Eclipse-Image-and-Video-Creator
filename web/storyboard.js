@@ -93,17 +93,27 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
         if (shot.continue && !apart(i)) return;      // a continuing shot starts from the shot before it
         const people = (rows[i]?.cast || []).map(p => p.character).filter(Boolean);
         const cell = el('div'); cell.className = 'fv-film-shot'; cell.style.cssText = 'border:1px solid var(--border-color,#444);border-radius:8px;padding:6px;font-size:12px';
-        cell.append(el('div', `${i + 1}. ${String(shot.action || shot.idea || '').slice(0, 70)}`));
+        // Filmed shots numbered as the plan above numbers them; a cutaway says which shot it is laid over.
+        const filmedNumber = j => (play.shots || []).slice(0, j + 1).filter(s => s.over == null).length;
+        const host = shot.over != null ? (play.shots || []).findIndex(s => s.id === shot.over) : -1;
+        const title = el('div', null, 'fv-film-shot-title');
+        title.append(el('span', shot.over != null ? (host >= 0 ? t(`Cutaway over ${filmedNumber(host)}`, `插入到镜头 ${filmedNumber(host)}`) : t('Cutaway', '插入镜头')) : String(filmedNumber(i)), shot.over != null ? 'fv-film-shot-cut' : 'fv-film-num'),
+            el('span', String(shot.action || shot.idea || '').replace(/^A close detail of the place, nobody in it: (.)/, (_, c) => c.toUpperCase()).slice(0, 80)));
+        cell.append(title);
         const make = (kind) => {
-            const box = el('div'); const img = el('img'); img.style.cssText = 'width:100%;border-radius:6px;display:block;margin-top:4px;background:#111;min-height:60px';
-            const say = el('div', t('Waiting…', '等待中…')); const redo = el('button', kind === 'start' ? t('Redo start', '重画开始') : t('Redo end', '重画结尾'));
+            // The frame keeps the film's shape while it waits, so the board does not jump as pictures arrive.
+            const box = el('div'); const img = el('img'); img.style.cssText = `width:100%;border-radius:6px;display:block;margin-top:4px;background:#111;aspect-ratio:${size[0]}/${size[1]};object-fit:cover`;
+            img.alt = ''; img.onerror = () => img.removeAttribute('src');
+            const say = el('div', t('Waiting…', '等待中…'), 'fv-film-shot-say'); const redo = el('button', kind === 'start' ? t('Redo start', '重画开始') : t('Redo end', '重画结尾'));
             // What this picture must show, in words the user can correct before a redo ("she is outside; the door is closed").
             const words = el('textarea'); words.rows = 3; words.style.cssText = 'width:100%;font-size:11px;margin-top:4px';
             const setText = (sets[i] || {})[kind] || '';
             words.value = setText || (kind === 'start' ? firstSentence(shot.action || shot.idea || shot.prompt) : ends[i]);
             words.title = t('What this picture shows. Change it, then press Redo.', '这张画面要表现的内容。修改后点重画。');
             const look = el('div'); look.style.cssText = 'font-size:11px';
-            redo.disabled = true; box.append(el('b', kind === 'start' ? t('Start', '开始') : t('End', '结尾')), img, words, say, look, redo);
+            // Says what the words are: the place drawn empty (the cast is placed into it), or what the picture shows.
+            const wordsLabel = el('label', setText ? t('The place, with nobody in it', '场景（无人）') : t('What this picture shows', '画面内容'), 'fv-film-shot-label');
+            redo.disabled = true; box.append(el('b', kind === 'start' ? t('Start', '开始') : t('End', '结尾')), img, wordsLabel, words, say, look, redo);
             let seed = 1000 + i * 10 + (kind === 'end' ? 5 : 0);
             // Each kept picture is face-checked before any film is shot from it: a film cannot look more like someone
             // than its first frame, and an extra figure in the picture is an extra figure in the take.

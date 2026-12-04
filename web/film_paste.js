@@ -240,7 +240,9 @@ export async function openFilmPaste(t = (en) => en) {
         board.disabled = make.disabled = true;
         make.textContent = t('Make the film from these', '用这些画面生成影片');
         reach(2, 2);
-        await storyboard(result, request.screenplay, planRows, ends, t, {sets, onReady: film => { request = {...request, screenplay: film}; make.disabled = false; }});
+        await storyboard(result, request.screenplay, planRows, ends, t, {sets, onReady: film => { request = {...request, screenplay: film}; make.disabled = false;
+            // The way on is now filming: the gold moves from Storyboard first to Make the film from these.
+            board.classList.remove('fv-rc-primary'); make.classList.add('fv-rc-primary'); }});
     };
     // The user's own screen recordings, by the name the script gives them: uploaded once per dialog.
     const screenFiles = new Map();
@@ -288,7 +290,7 @@ export async function openFilmPaste(t = (en) => en) {
         result.append(list);
     };
     check.onclick = async () => {
-        result.replaceChildren(); make.disabled = board.disabled = true; request = null; make.textContent = t('Make the film now', '直接生成影片');
+        result.replaceChildren(); make.disabled = board.disabled = true; request = null; make.textContent = t('Make the film now', '直接生成影片'); make.classList.remove('fv-rc-primary'); board.classList.add('fv-rc-primary');
         let play;
         try { play = readFilm(pasted.value); } catch (error) { say.textContent = error.message; say.className = 'fv-rc-fail'; return; }
         play = play.screenplay || play;      // the full request shape is accepted too
