@@ -50,7 +50,7 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
 
     // Places
     const side = el('nav', null, 'fv-library-side'); side.setAttribute('aria-label', t('Characters', '角色'));
-    const places = el('div', null, 'fv-library-side-group'); places.append(el('div', t('Characters', '角色'), 'fv-library-side-label'));
+    const places = el('div', null, 'fv-library-side-group'); places.append(el('div', t('Show', '显示'), 'fv-library-side-label'));
     const placeButton = (key, name, glyph, use) => {
         const item = button('', () => { place = key; render(); }, 'fv-library-place'); item.dataset.place = key;
         item.append(line(glyph), el('span', name, 'fv-library-place-name'), el('span', '', 'fv-library-count'));
@@ -110,7 +110,8 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
     const hint = el('p', null, 'fv-cast-hint');
     const voiceBox = el('div', null, 'fv-cast-voice');
     const notice = el('p', null, 'fv-library-message fv-library-notice'); notice.setAttribute('role', 'status');
-    const empty = el('div', null, 'fv-library-detail-empty'); empty.append(line('person'), el('span', t('Choose one to see it here', '选一个角色，在这里查看')));
+    const emptyWords = el('span');
+    const empty = el('div', null, 'fv-library-detail-empty'); empty.append(line('person'), emptyWords);
     detail.append(back, frame, viewsRow, title, actions, hint, voiceBox, notice, empty);
     element.append(side, collection, detail);
 
@@ -138,6 +139,8 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
         }
         message.replaceChildren();
         collection.dataset.empty = String(!ordered.length);
+        // With nothing on the shelf at all there is nothing to choose, so the side says where a new one appears.
+        emptyWords.textContent = rows.length ? t('Choose one to see it here', '选一个角色，在这里查看') : t('Add one and it opens here', '添加后会在这里打开');
         if (state === 'off') message.textContent = t('The assistant features are turned off on this computer, so the character library is unavailable. Turn that setting back on and restart Eclipse to use it.', '这台电脑关闭了助手功能，角色库因此不可用。重新打开该设置并重启 Eclipse 后可以使用。');
         else if (state === 'error') { message.textContent = t('The character library could not be read. Try Refresh.', '角色库暂时无法读取，请点击刷新。'); message.append(issueButton(t, () => ({where: ['Character library', '角色库'], message: message.firstChild?.textContent || ''}))); }
         else if (state === 'loading' && !rows.length) message.textContent = t('Loading…', '正在读取…');
