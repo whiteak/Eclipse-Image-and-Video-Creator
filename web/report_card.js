@@ -104,6 +104,28 @@ const css = `
 .fv-film .fv-film-screen-pick[data-over=true]{border-color:var(--fv-accent-line,#8a6a2a);background:color-mix(in srgb,var(--fv-accent-fill,#f2b544) 8%,transparent)}
 .fv-film .fv-film-screen-pick[data-state=done]{border-style:solid;border-color:#3d7a52}
 .fv-film .fv-film-screen-pick[data-state=done] .fv-rc-note{color:#8fe0a9}
+.fv-ens .fv-ens-field{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}
+.fv-ens .fv-ens-label{font-weight:600;font-size:13px;color:var(--fv-fg,#f4f1ea)}
+.fv-ens .fv-ens-picks{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fv-ens .fv-ens-picks .fv-rc-note{margin:0;flex-basis:100%}
+.fv-ens .fv-ens-pick{position:relative;display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--fv-line,#2a2a35);background:rgb(var(--fv-solid2,23 23 31));font-size:13px}
+.fv-ens .fv-ens-pick input{position:absolute;opacity:0;pointer-events:none}
+.fv-ens .fv-ens-pick:has(input:checked){background:var(--fv-accent-soft,rgba(242,181,68,.16));border-color:var(--fv-accent-line,#8a6a2a);color:var(--fv-accent-ink,#f2b544);font-weight:600}
+.fv-ens .fv-ens-pick:has(input:focus-visible){outline:2px solid var(--fv-focus,#f2b544);outline-offset:2px}
+.fv-ens .fv-ens-opening{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px;border:1px dashed var(--fv-line,#2a2a35);border-radius:12px}
+.fv-ens .fv-ens-opening[data-over]{border-color:var(--fv-accent-line,#8a6a2a);background:var(--fv-accent-soft,rgba(242,181,68,.08))}
+.fv-ens .fv-ens-opening .fv-rc-note{margin:0;flex:1 1 180px;overflow-wrap:anywhere}
+.fv-ens .fv-ens-thumb{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.fv-ens .fv-ens-file{position:relative;display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--fv-line,#2a2a35);background:rgb(var(--fv-solid2,23 23 31));font-size:13px;font-weight:600}
+.fv-ens .fv-ens-file:hover{border-color:var(--fv-accent-line,#8a6a2a)}
+.fv-ens .fv-ens-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.fv-ens .fv-ens-file:focus-within{outline:2px solid var(--fv-focus,#f2b544);outline-offset:2px}
+.fv-ens .fv-ens-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.fv-ens .fv-ens-grid .fv-ens-wide{grid-column:1/-1}
+.fv-ens .fv-ens-grid select,.fv-ens .fv-ens-grid input{width:100%;box-sizing:border-box}
+.fv-ens input[type=number]{min-height:36px;padding:6px 12px;border:1px solid var(--fv-line,#2a2a35);border-radius:12px;background:rgb(var(--fv-solid2,23 23 31));color:inherit;font:inherit}
+.fv-ens input[type=number]:focus-visible{outline:2px solid var(--fv-focus,#f2b544);outline-offset:0}
+@media (max-width:520px){.fv-ens .fv-ens-grid{grid-template-columns:1fr}}
 .fv-film .fv-film-file{position:relative;display:inline-flex;align-items:center;min-height:32px;padding:0 14px;border-radius:999px;cursor:pointer;
   background:var(--fv-accent-fill,#f2b544);color:var(--fv-on-accent,#1a1204);font-weight:600;font-size:13px}
 .fv-film .fv-film-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}

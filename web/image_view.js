@@ -1439,7 +1439,8 @@ export function openImageView(node, {studio = null, client: given = null, poll =
             say(length > 2000
                 ? t('With the image references counted, the prompt is over 2,000 characters. Shorten it by {count} and try again.',
                     '加上图片引用后，提示词超过 2000 字。请缩短 {count} 字后重试。', { count: length - 2000 })
-                : t('The prompt has only image references and no words. Describe the image you want, then try again.', '提示词里只有图片引用，没有文字。请写上要生成的画面后重试。'));
+                : references.length ? t('The prompt has only image references and no words. Describe the image you want, then try again.', '提示词里只有图片引用，没有文字。请写上要生成的画面后重试。')
+                : t('Write what the picture should show first, or press one of the Start from ideas.', '请先写下画面内容，或点一个“从这里开始”的点子。'));
             return false;
         };
         if (!fits()) { prompt.focus(); return; }
