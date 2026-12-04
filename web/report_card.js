@@ -89,6 +89,9 @@ const css = `
 .fv-film .fv-film-live[data-state=failed],.fv-film .fv-film-live[data-state=cancelled]{border-color:#7a3d3d}
 .fv-film .fv-film-live[data-state=failed] .fv-film-live-bar i,.fv-film .fv-film-live[data-state=cancelled] .fv-film-live-bar i{background:#c0605a}
 .fv-film .fv-film-live[data-state=finished] .fv-film-live-bar i{background:#5fcf86}
+/* The instructions, when the browser would not copy them: their own read-only box, apart from the reply. */
+.fv-film .fv-film-manual{display:block;width:100%;margin:10px 0 0;font:12px/1.45 ui-monospace,monospace;border:1px dashed var(--fv-accent-line,#8a6a2a);border-radius:10px;padding:8px 10px}
+.fv-film .fv-film-manual[hidden]{display:none}
 /* The story-flow offer: one tick box and what it would change. */
 .fv-film .fv-film-flow{margin:10px 0;padding:12px 14px;border:1px solid var(--fv-accent-line,#8a6a2a);border-radius:12px;background:color-mix(in srgb,var(--fv-accent-fill,#f2b544) 6%,transparent)}
 .fv-film .fv-film-flow[data-on=false]{border-color:var(--fv-line,#2a2a35);background:transparent}
