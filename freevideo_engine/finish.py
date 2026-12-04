@@ -501,7 +501,9 @@ def brands(input_root):
     found = []
     for path in sorted(root.glob('*/brand.json')) if root.is_dir() else ():
         try:
-            found.append(dict(id=path.parent.name, name=json.loads(path.read_text(encoding='utf-8')).get('name') or path.parent.name))
+            # The picture that stands for the brand on a surface (Pin a graphic): its logo frame, else its end card.
+            logo = next((f'eclipse-brands/{path.parent.name}/{n}' for n in ('f00.png', 'logo.png', 'card.png') if (path.parent / n).is_file()), None)
+            found.append(dict(id=path.parent.name, name=json.loads(path.read_text(encoding='utf-8')).get('name') or path.parent.name, logo=logo))
         except (OSError, ValueError):
             continue
     return found
