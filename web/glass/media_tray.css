@@ -29,7 +29,7 @@
 .fvs-tray .fv-mt .fv-card{position:relative;container:fv-mt-card/inline-size;box-sizing:border-box;aspect-ratio:1;min-width:0;margin:0!important;padding:0!important;border:0;border-radius:var(--fv-r-sm);background:var(--fv-ctl-bg);box-shadow:none;overflow:hidden}
 .fvs-tray .fv-mt .fv-card[data-enabled=false] :is(.fv-preview-wrap,video.fv-preview){opacity:.45}
 .fvs-tray .fv-mt .fv-card .fv-preview-wrap{position:absolute;inset:0;display:block;margin:0!important;padding:0;border-radius:0;overflow:hidden;background:var(--fv-shell-bg)}
-.fvs-tray .fv-mt .fv-card :is(img,video).fv-preview{position:absolute;inset:0;display:block;width:100%!important;height:100%!important;max-height:none;margin:0!important;aspect-ratio:auto;object-fit:cover!important;object-position:50% 50%;border-radius:0;background:var(--fv-shell-bg)}
+.fvs-tray .fv-mt .fv-card :is(img,video).fv-preview{position:absolute;inset:0;display:block;width:100%!important;height:100%!important;max-height:none;margin:0!important;aspect-ratio:auto;object-fit:cover!important;object-position:50% 20%;border-radius:0;background:var(--fv-shell-bg)}
 .fvs-tray .fv-mt .fv-card[data-kind=image]:not(.fv-mt-broken) .fv-preview{cursor:pointer}
 .fvs-tray .fv-mt .fv-card .fv-file{display:none}
 /* A square: the box that turns it on or off in its top-left corner; its use along its foot, across the whole width. */
