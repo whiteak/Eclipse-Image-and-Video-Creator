@@ -162,7 +162,8 @@ export function openReportCard(id, t = (en) => en) {
 
     const show = (card) => {
         body.replaceChildren();
-        if (!card) { body.append(el('p', t('Not checked yet.', '还没有检查。'))); return; }
+        again.textContent = card ? t('Check again', '重新检查') : t('Check now', '立即检查');
+        if (!card) { body.append(el('p', t('Not checked yet. Check now looks at the faces, jumps, cuts and speech; it takes a few seconds.', '还没有检查。“立即检查”会查看人脸、跳帧、剪切和台词，只需几秒。'))); return; }
         body.append(el('p', card.passed ? t('Passed every check.', '全部通过。') : t('Needs another look.', '有问题需要处理。'),
             'fv-rc-verdict ' + (card.passed ? 'fv-rc-pass' : 'fv-rc-fail')));
         const list = el('ul');
