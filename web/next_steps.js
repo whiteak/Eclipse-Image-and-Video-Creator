@@ -19,6 +19,8 @@ const css = `
 .fv-next button.fv-next-finish{border-color:var(--fv-accent-line,#8a6a2a);color:var(--fv-accent-ink,#f2b544);font-weight:600}
 .fv-next .fv-next-verdict[data-state=pass]{border-color:#3d7a52;color:#8fe0a9}
 .fv-next .fv-next-verdict[data-state=look]{border-color:#8a6a2a;color:#f0c76a}
+:root[data-theme=light] .fv-next .fv-next-verdict[data-state=pass]{border-color:#7cc49a;color:#1f7a44}
+:root[data-theme=light] .fv-next .fv-next-verdict[data-state=look]{border-color:#d9b46a;color:#8a5a00}
 .fv-next .fv-next-say{flex-basis:100%;text-align:center;font-size:12px;color:var(--fv-fg2,#cdc8be);min-height:0}
 .fv-next .fv-next-say:empty{display:none}
 .fv-next .fv-next-checks{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0;padding:0;list-style:none}

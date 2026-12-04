@@ -11,6 +11,10 @@ const css = `
 .fv-report-card h2{margin:0 0 6px;font-size:20px;font-weight:650}
 .fv-report-card .fv-rc-verdict{font-weight:600;margin:0 0 12px}
 .fv-report-card .fv-rc-pass{color:#5fcf86}.fv-report-card .fv-rc-fail{color:#f0b04b}
+/* Light theme: the same states in darker inks, readable on a pale card. */
+:root[data-theme=light] .fv-report-card .fv-rc-pass{color:#1f7a44}:root[data-theme=light] .fv-report-card .fv-rc-fail{color:#a0620a}
+:root[data-theme=light] .fv-film .fv-film-tag-cutaway,:root[data-theme=light] .fv-film .fv-film-shot-cut{color:#245a8c;border-color:#8fb3d9}
+:root[data-theme=light] .fv-film .fv-film-screen-pick[data-state=done] .fv-rc-note{color:#1f7a44}
 .fv-report-card ul{margin:0 0 12px;padding-left:20px}.fv-report-card li{margin:4px 0}
 .fv-report-card .fv-rc-note{color:var(--fv-fg2,#cdc8be);font-size:13px}
 .fv-report-card .fv-rc-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
