@@ -5,6 +5,15 @@
 //   /freevideo/agent/cast*         cast cards, so a finished LoRA loads when @Name is written
 //   /prompt, /history              ComfyUI's queue, for the strength test grid
 const $ = (selector, root = document) => root.querySelector(selector);
+// This page builds rows as `cond ? el(...) : null`; append and replaceChildren would write those as the text "null",
+// so on this page (its own tab, nothing else shares it) both skip null, undefined and false the way el() does.
+for (const proto of [Element.prototype, DocumentFragment.prototype]) {
+    for (const name of ['append', 'replaceChildren']) {
+        const original = proto[name];
+        proto[name] = function (...nodes) { return original.apply(this, nodes.filter(node => node !== null && node !== undefined && node !== false)); };
+    }
+}
+
 function el(tag, attrs = {}, ...children) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs || {})) {
@@ -779,12 +788,14 @@ function datasetDialog(existing = null) {
     const trigger = el('input', {type: 'text', value: existing?.trigger || '', placeholder: '(made from the name)'});
     const cls = el('input', {type: 'text', value: existing?.class_word || '', placeholder: 'woman, man, cat, mug…'});
     const description = el('textarea', {rows: 3, placeholder: 'What it looks like (optional when you have photos)'}, existing?.description || '');
-    const kinds = el('div', {class: 'kind-pick'}, [['character', 'Character', 'A person or creature: angles, expressions, poses.'], ['object', 'Object', TRIAL ? 'A product, prop, vehicle or building: sides, details, in use.' : 'A product or prop: sides, details, in use.'], ['style', 'Style', 'A look: medium, palette, rendering.']]
+    // Shapes still on trial (server's trial_shapes) are offered only with ?trial=1, or when this set already uses one.
+    const offered = ['product', 'vehicle', 'building'].filter(v => v === 'product' || TRIAL || existing?.shape === v || !(state.info?.trial_shapes || []).includes(v));
+    const kinds = el('div', {class: 'kind-pick'}, [['character', 'Character', 'A person or creature: angles, expressions, poses.'], ['object', 'Object', `A product, prop${offered.includes('vehicle') ? (offered.includes('building') ? ', vehicle or building' : ' or vehicle') : offered.includes('building') ? ' or building' : ''}: sides, details, in use.`], ['style', 'Style', 'A look: medium, palette, rendering.']]
         .map(([value, title, text]) => el('label', {}, el('input', {type: 'radio', name: 'kind', value, checked: (existing?.kind || 'character') === value, disabled: Boolean(existing)}), el('b', {text: title}), text)));
     const shape = el('select', {disabled: Boolean(existing)}, ...[['product', 'A product or prop'], ['vehicle', 'A vehicle'], ['building', 'A building or place']]
-        .map(([value, text]) => el('option', {value, text, selected: (existing?.shape || 'product') === value})));
+        .filter(([value]) => offered.includes(value)).map(([value, text]) => el('option', {value, text, selected: (existing?.shape || 'product') === value})));
     const shapeRow = el('label', {class: 'f', style: 'margin-top:10px'}, 'What kind of object', shape);
-    const syncShape = () => { shapeRow.hidden = !(TRIAL || existing?.shape && existing.shape !== 'product') || (existing?.kind || dialog.querySelector('input[name=kind]:checked')?.value) !== 'object'; shapeRow.style.display = shapeRow.hidden ? 'none' : ''; };
+    const syncShape = () => { shapeRow.hidden = offered.length < 2 || (existing?.kind || dialog.querySelector('input[name=kind]:checked')?.value) !== 'object'; shapeRow.style.display = shapeRow.hidden ? 'none' : ''; };
     kinds.addEventListener('change', syncShape);
     const save = el('button', {class: 'btn primary', text: existing ? 'Save' : 'Create'});
     dialog.replaceChildren(el('h2', {style: 'margin-top:0', text: existing ? 'LoRA details' : 'New LoRA'}), kinds, shapeRow,
