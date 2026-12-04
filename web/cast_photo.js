@@ -160,8 +160,8 @@ export function mountCastPhoto({container, api, text, viewURL, onState = () => {
     const modes = ai ? [['text', tr('As described', '按描述'), tr('Dress the character as the prompt says', '按提示词里的服装生成')],
         ['image', tr('Image', '上传服装图'), tr('Dress the character in the clothes of an image', '换上服装图里的衣服')]]
         : [['keep', tr('Keep clothes', '保持服装'), words.keep],
-            ['text', tr('Describe', '按描述更换'), tr('Dress the views as described', '各视角按描述更换服装')],
-            ['image', tr('Image', '上传服装图'), tr('Dress the views in the clothes of an image', '各视角换上服装图里的衣服')]];
+            ['text', tr('Describe new', '按描述更换'), tr('Dress the views as described', '各视角按描述更换服装')],
+            ['image', tr('Clothes image', '上传服装图'), tr('Dress the views in the clothes of an image', '各视角换上服装图里的衣服')]];
     wear.dataset.count = String(modes.length);
     const modeButtons = modes.map(([value, name, use]) => { const b = el('button', null, name); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.value = value; tip(b, name, use); b.onclick = () => setWear(value); wear.append(b); return b; });
     const outfitSlot = slot({label: tr('Clothes image', '服装图'), empty: [tr('Add a clothes image', '添加服装图'), tr('Drop it here, or choose one', '拖到这里，或点击选择')],
@@ -367,6 +367,8 @@ export function mountCastPhoto({container, api, text, viewURL, onState = () => {
             c.edited.hidden = !edits[view]; c.restore.hidden = !edits[view]; c.again.hidden = !!own[view] || (!r.file && !(state.error && !running));
             c.again.disabled = running || (index > 0 && !state.pictures[0].file);
             if (c.usePhoto) c.usePhoto.hidden = !photoSlot.get() || !!r.original || running;
+            // Without own images, an empty view is made by Generate; only a made one opens in the image editor.
+            if (!c.mine && c.tipped !== !!r.file) { c.tipped = !!r.file; tip(c.cell, c.title, r.file ? tr('Click to edit it in the image editor', '点击在图像编辑器中修改') : tr('Generate makes this view', '点“生成”会做出这个视角')); }
             if (c.mine) {
                 tip(c.cell, c.title, r.file ? tr('Click to edit it in the image editor, or drop an image to replace it', '点击在图像编辑器中修改，或拖入图片替换') : tr('Click or drop an image', '点击或拖入图片'));
                 const name = r.file ? tr('Replace', '更换') : tr('Add image', '添加图片');
