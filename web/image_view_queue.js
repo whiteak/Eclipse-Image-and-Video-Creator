@@ -44,7 +44,7 @@ export function queuePanel({jobs, confirmStop, pictureURL, onOpen}) {
         const active = rows.filter(r => ACTIVE.has(r.status)), done = rows.filter(r => !ACTIVE.has(r.status)).slice(0, 8);
         const sections = [];
         const head = text => el('div', 'fv-iv-day', text);
-        sections.push(head(t('Queue', '队列')));
+        sections.push(head(t('Generating now', '正在生成')));
         if (active.length) sections.push(...active.map(line));
         else { const e = el('div', 'fv-iv-empty fv-iv-empty-small'); e.append(icon('clock'), el('span', '', t('Nothing is generating', '没有正在生成的任务'))); sections.push(e); }
         if (done.length) { sections.push(head(t('Recent', '最近完成'))); sections.push(...done.map(line)); }
