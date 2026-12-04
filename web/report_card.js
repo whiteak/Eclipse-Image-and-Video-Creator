@@ -50,6 +50,11 @@ const css = `
 .fv-film .fv-film-shot{border:1px solid var(--fv-line,#2a2a35)!important;border-radius:16px!important;padding:10px!important;background:rgb(var(--fv-solid2,23 23 31));font-size:13px!important}
 .fv-film .fv-film-shot img{border-radius:10px!important;background:rgb(var(--fv-solid3,30 30 40))!important}
 .fv-film .fv-film-shot textarea{border-radius:8px;padding:6px 8px}
+.fv-film .fv-film-shot-title{display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;font-size:13px;line-height:1.4;color:var(--fv-fg2,#d8d3c8)}
+.fv-film .fv-film-shot-title:has(.fv-film-shot-cut){flex-direction:column;gap:4px}
+.fv-film .fv-film-shot-cut{flex:none;padding:1px 8px;border-radius:999px;border:1px solid #3d5a7a;color:#9cc4ee;font-size:11.5px;font-weight:600;white-space:nowrap}
+.fv-film .fv-film-shot-label{display:block;margin:8px 0 2px;font-size:11.5px;font-weight:600;color:var(--fv-fg3,#a8a398)}
+.fv-film .fv-film-shot-say{margin:4px 0;font-size:12px;color:var(--fv-fg3,#a8a398);min-height:1.3em}
 /* Check's answer: the film in order, cutaways and the user's screens under the shot they cover. */
 .fv-film .fv-film-shots{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:300px;overflow:auto}
 .fv-film .fv-film-row{margin:0;padding:10px 12px;border:1px solid var(--fv-line,#2a2a35);border-radius:12px;background:rgb(var(--fv-solid2,23 23 31))}
