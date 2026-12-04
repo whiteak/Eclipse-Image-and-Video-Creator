@@ -75,9 +75,9 @@ function makeRail({api, t, can = {}, actions = {}}) {
         b.onclick = () => pick(item);
         buttons.set(item.id, b); nav.append(b);
     }
-    mark.onclick = () => showHome(true);
+    mark.onclick = () => { autoShown = true; showHome(true); };
     // The command palette (palette.js) asks for Home, Films or Cast by name; the rail does it as its own buttons do.
-    addEventListener('eclipse-rail', event => { const id = event.detail?.id; if (id === 'home') showHome(true); else if (id) void run(id); });
+    addEventListener('eclipse-rail', event => { autoShown = true; const id = event.detail?.id; if (id === 'home') showHome(true); else if (id) void run(id); });
 
     // ---------- Home ----------
     const home = el('section', 'fv-home'); home.hidden = true; home.setAttribute('aria-label', t('Home', '首页')); home.tabIndex = -1;
@@ -321,6 +321,8 @@ function makeRail({api, t, can = {}, actions = {}}) {
         await actions[id]?.();
     }
     async function pick(item) {
+        // The user has gone somewhere: the welcome Home must not open over it when Eclipse finishes starting.
+        autoShown = true;
         if (item.id === 'settings' && settingsRoom()) return;
         await leaveSettings();
         if (item.id !== 'library' && item.id !== 'cast') await leaveLibrary();
