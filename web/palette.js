@@ -296,6 +296,8 @@ export function builtinCommands() {
             keywords: ['guide', 'help', 'learn', 'jiaocheng', 'jc'], run: async () => (await import('./tutorial_book.js')).openTutorialBook({chapter: 'quick-start'})},
         {id: 'feedback.open', group: G.help, icon: 'message', title: ['Feedback', '反馈'], use: ['Tell us what to improve', '告诉我们哪里需要改进'],
             keywords: ['report', 'bug', 'issue', 'fankui', 'fk'], run: async () => (await import('./feedback.js')).openFeedback(t)},
+        {id: 'brand.open', scope: 'settings', group: G.works, icon: 'image', title: ['Brand: end card, music and look', '品牌：片尾卡、配乐和调色'], use: ['Make or see the brands that finish your videos', '创建或查看给成片收尾的品牌'],
+            keywords: ['brand', 'end card', 'logo', 'outro', 'finish', 'pinpai', 'piantou', 'pp'], run: async () => (await import('./setup.js')).openSetup({section: 'brand'})},
         {id: 'settings.open', scope: 'settings', group: G.help, icon: 'gear', title: ['Settings', '设置'], use: ['Models, storage, network and more', '模型、存储、网络等设置'],
             keywords: ['preferences', 'options', 'shezhi', 'sz'], run: async () => (await import('./setup.js')).openSetup()},
     ];
