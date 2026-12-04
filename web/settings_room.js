@@ -650,6 +650,28 @@ export async function openSetup(options) {
         agentConfirm.ready?.then(() => { navItems.get('assistant').hidden = source.hidden; if (!source.hidden && sectionOf(section) === 'assistant' && dialog.open) show('assistant', {focus: true}); });
     }
 
+    // ════════════ Brand ════════════
+    // The brand presets Finish with brand and the film page use (end card, music, look), and a form to make one.
+    const brandPane = pane('brand', t('Brand', '品牌'));
+    const brandList = card();
+    const brandNew = button(t('New brand', '新建品牌'), {kind: 'fill', iconName: 'plus'});
+    const brandSlot = el('div');
+    tip(brandNew, t('New brand', '新建品牌'), t('Your end card, music and a small line under the card', '片尾卡、配乐和片尾卡下方的一行小字'));
+    const fillBrands = async () => {
+        const list = await api.fetchApi('/freevideo/brands').then(r => r.ok ? r.json() : []).catch(() => []);
+        brandList.replaceChildren(...(Array.isArray(list) && list.length
+            ? list.map(item => row({iconName: 'img', title: item.name, sub: t('Folder: input/eclipse-brands/{id}', '文件夹：input/eclipse-brands/{id}').replace('{id}', item.id)}).element)
+            : [row({iconName: 'info', title: t('No brand yet', '还没有品牌'), sub: t('Make one to add your end card, music and look to finished videos and films.', '创建一个，就能给成片和影片加上片尾卡、配乐和调色。')}).element]));
+    };
+    brandNew.onclick = async () => {
+        const {brandForm, ensureStyle} = await import('./report_card.js');
+        ensureStyle(); brandNew.hidden = true;
+        brandSlot.replaceChildren(brandForm(t, () => { brandNew.hidden = false; void fillBrands(); }, () => { brandNew.hidden = false; }));
+    };
+    brandPane.append(groupHead(t('Your brands', '你的品牌'), brandNew), brandList, brandSlot,
+        groupNote(t('Finish and share, under a finished take, puts a brand on it. The film page can finish a whole film with one.', '成片下方的“成片与分享”可以加品牌；影片页面也能给整部影片加品牌。')));
+    void fillBrands();
+
     // ════════════ Storage ════════════
     const storage = pane('storage', t('Storage', '存储'));
     const storageSize = el('span', 'st-sz'); storageSize.setAttribute('role', 'status');

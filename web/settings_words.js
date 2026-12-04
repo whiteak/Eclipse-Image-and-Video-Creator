@@ -99,6 +99,7 @@ export const SECTIONS = [
         {id: 'generation', icon: 'film', name: ['Generation', '生成']},
         {id: 'appearance', icon: 'palette', name: ['Appearance', '外观']},
         {id: 'assistant', icon: 'auto', name: ['Assistant', '助手']},
+        {id: 'brand', icon: 'img', name: ['Brand', '品牌']},
         {id: 'storage', icon: 'disk', name: ['Storage', '存储']}]},
     {group: ['Maintenance', '维护'], items: [
         {id: 'health', icon: 'shield', name: ['Page check', '页面检查']},
