@@ -180,6 +180,13 @@ function makeRail({api, t, can = {}, actions = {}}) {
         for (const card of cards.slice(0, 8)) {
             const b = el('button'); b.type = 'button';
             const face = el('i', null, (card.name || '?').trim().charAt(0).toUpperCase());
+            // The card's face (or front) picture when it has one; the first letter stays if it cannot be shown.
+            const file = card.thumbnail?.file;
+            if (typeof file === 'string' && file) {
+                const at = file.lastIndexOf('/'), img = el('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+                img.onload = () => { face.replaceChildren(img); };
+                img.src = api.apiURL('/view?' + new URLSearchParams({filename: file.slice(at + 1), subfolder: at < 0 ? '' : file.slice(0, at), type: 'input'}));
+            }
             b.append(face, el('span', null, card.name || t('Character', '角色')));
             b.onclick = () => run('cast');
             castRow.append(b);
