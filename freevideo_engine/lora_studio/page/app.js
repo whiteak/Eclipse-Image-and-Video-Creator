@@ -779,7 +779,7 @@ function datasetDialog(existing = null) {
     const trigger = el('input', {type: 'text', value: existing?.trigger || '', placeholder: '(made from the name)'});
     const cls = el('input', {type: 'text', value: existing?.class_word || '', placeholder: 'woman, man, cat, mug…'});
     const description = el('textarea', {rows: 3, placeholder: 'What it looks like (optional when you have photos)'}, existing?.description || '');
-    const kinds = el('div', {class: 'kind-pick'}, [['character', 'Character', 'A person or creature: angles, expressions, poses.'], ['object', 'Object', 'A product, prop or vehicle: sides, details, in use.'], ['style', 'Style', 'A look: medium, palette, rendering.']]
+    const kinds = el('div', {class: 'kind-pick'}, [['character', 'Character', 'A person or creature: angles, expressions, poses.'], ['object', 'Object', TRIAL ? 'A product, prop, vehicle or building: sides, details, in use.' : 'A product or prop: sides, details, in use.'], ['style', 'Style', 'A look: medium, palette, rendering.']]
         .map(([value, title, text]) => el('label', {}, el('input', {type: 'radio', name: 'kind', value, checked: (existing?.kind || 'character') === value, disabled: Boolean(existing)}), el('b', {text: title}), text)));
     const shape = el('select', {disabled: Boolean(existing)}, ...[['product', 'A product or prop'], ['vehicle', 'A vehicle'], ['building', 'A building or place']]
         .map(([value, text]) => el('option', {value, text, selected: (existing?.shape || 'product') === value})));

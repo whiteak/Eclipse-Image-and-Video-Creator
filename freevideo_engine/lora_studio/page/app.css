@@ -100,3 +100,4 @@ dialog.viewer img { max-width: 88vw; max-height: 86vh; display: block; }
   .cap-row { grid-template-columns: 70px minmax(0,1fr); }
   .cap-row img { width: 70px; height: 94px; }
 }
+input[type=radio],input[type=checkbox]{accent-color:var(--accent,#f2b544)}
