@@ -79,10 +79,20 @@ export function nextSteps(record, t = (en) => en) {
         svg.innerHTML = ICONS[name]; b.prepend(svg); return b;
     };
     const say = document.createElement('div'); say.className = 'fv-next-say';
-    const verdict = button(t('Checking…', '检查中…'), t('Faces, jumps, cuts and speech, checked on every take', '每条视频都会检查人脸、跳帧、剪切和台词'), () => openReportCard(id, t));
+    const verdict = button(t('Checking…', '检查中…'), t('Faces, jumps, cuts and speech, checked on every take', '每条视频都会检查人脸、跳帧、剪切和台词'), () => {
+        openReportCard(id, t);
+        // A check run from the report card shows here too once it is closed.
+        document.querySelector('dialog.fv-report-card[open]:last-of-type')?.addEventListener('close', () => { tries = 11; void read(); }, {once: true});
+    });
     verdict.className = 'fv-next-verdict';
     // The check runs on its own after each take; it is read a few times until it is there.
     let tries = 0;
+    const oldTake = () => {
+        const made = Date.parse(record.created_at || '');
+        if (Number.isFinite(made)) return Date.now() - made > 10 * 60 * 1000;
+        const day = /^(\d{4}-\d{2}-\d{2})\//.exec(id)?.[1], now = new Date();
+        return !!day && day !== `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    };
     const read = async () => {
         if (!bar.isConnected && tries > 0) return;
         try {
@@ -93,6 +103,9 @@ export function nextSteps(record, t = (en) => en) {
                 return;
             }
         } catch { /* Read again below. */ }
+        // A take made earlier (another day, or over ten minutes ago) that has no card was never checked: say so at once
+        // rather than "Checking…" for a minute. A take just made is read again while its check runs.
+        if (tries === 0 && oldTake()) { tries = 12; verdict.textContent = t('Check this take', '检查这条'); return; }
         if (++tries < 12) setTimeout(read, 5000); else verdict.textContent = t('Report card', '成绩单');
     };
     // A failed check: its main problem in one line, and one Fix that does the usual cure (cut an opening jump; move a
