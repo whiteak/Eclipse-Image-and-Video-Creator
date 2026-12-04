@@ -146,7 +146,7 @@ const agent = {
     async headers() {
         if (!this.csrf) {
             const response = await fetch('/freevideo/agent/session', {cache: 'no-store', credentials: 'same-origin'});
-            if (!response.ok) throw new Failure('agent_off', {message: 'Cast cards need FreeVideo\'s assistant features. Turn them on in Eclipse settings, or link the LoRA by hand from the creation panel.'});
+            if (!response.ok) throw new Failure('agent_off', {message: 'Cast cards need Eclipse\'s assistant features. Turn them on in Eclipse settings, or link the LoRA by hand from the creation panel.'});
             this.csrf = (await response.json()).csrf;
         }
         return {'X-FreeVideo-CSRF': this.csrf};
@@ -397,7 +397,7 @@ async function generateSlot(slotId, datasetId = state.ds.id) {
     const plan = await studio('slot-prompt', {dataset: datasetId, slot: slotId});
     const ref = reference();
     const model = plan.references ? imageGen.editModel() : (imageGen.editModel() || imageGen.textModel());
-    if (!model) throw new Failure('no_model', {message: 'No picture model is installed. Install H3 Image in FreeVideo\'s Images view.'});
+    if (!model) throw new Failure('no_model', {message: 'No picture model is installed. Install H3 Image in Eclipse (Settings, Models).'});
     const seed = randomSeed();
     state.abort = new AbortController();
     let file;
@@ -473,7 +473,7 @@ function renderCaptions() {
             act('Caption missing', () => captionItems(list.filter(i => !i.caption), status)),
             act('Re-caption all (keeps your edits)', () => captionItems(list, status)),
             act('Check likeness', () => checkDrift(list.filter(i => i.id !== ds.reference), status), 'primary')),
-            el('p', {class: 'muted', text: 'Captions and the likeness check use FreeVideo\'s prompt model. The check compares each picture with the reference and flags drifted ones (below ' + state.info.drift_limit + '/10); regenerate those on the Coverage tab or exclude them.'}),
+            el('p', {class: 'muted', text: 'Captions and the likeness check use Eclipse\'s prompt model. The check compares each picture with the reference and flags drifted ones (below ' + state.info.drift_limit + '/10); regenerate those on the Coverage tab or exclude them.'}),
             status, rows.length ? rows : el('div', {class: 'muted', text: 'No pictures yet.'})));
 }
 async function captionItems(list, status) {
