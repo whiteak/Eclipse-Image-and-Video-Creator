@@ -660,7 +660,18 @@ export async function openSetup(options) {
     const fillBrands = async () => {
         const list = await api.fetchApi('/freevideo/brands').then(r => r.ok ? r.json() : []).catch(() => []);
         brandList.replaceChildren(...(Array.isArray(list) && list.length
-            ? list.map(item => row({iconName: 'img', title: item.name, sub: t('Folder: input/eclipse-brands/{id}', '文件夹：input/eclipse-brands/{id}').replace('{id}', item.id)}).element)
+            ? list.map(item => {
+                // Remove asks once more on the button itself; the folder is kept aside in input/eclipse-brands-removed.
+                const remove = button(t('Remove', '移除'));
+                tip(remove, t('Remove', '移除'), t('Takes it off the list; its folder is kept in input/eclipse-brands-removed', '从列表移除；文件夹会保留在 input/eclipse-brands-removed'));
+                remove.onclick = async () => {
+                    if (remove.dataset.sure !== 'true') { remove.dataset.sure = 'true'; remove.textContent = t('Remove it?', '确定移除？'); setTimeout(() => { if (remove.isConnected) { delete remove.dataset.sure; remove.textContent = t('Remove', '移除'); } }, 4000); return; }
+                    remove.disabled = true;
+                    await api.fetchApi('/freevideo/brands/remove', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id: item.id})}).catch(() => null);
+                    void fillBrands();
+                };
+                return row({iconName: 'img', title: item.name, sub: t('Folder: input/eclipse-brands/{id}', '文件夹：input/eclipse-brands/{id}').replace('{id}', item.id), end: [remove]}).element;
+            })
             : [row({iconName: 'info', title: t('No brand yet', '还没有品牌'), sub: t('Make one to add your end card, music and look to finished videos and films.', '创建一个，就能给成片和影片加上片尾卡、配乐和调色。')}).element]));
     };
     brandNew.onclick = async () => {
