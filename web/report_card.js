@@ -104,6 +104,10 @@ const css = `
 .fv-film .fv-film-screen-pick[data-over=true]{border-color:var(--fv-accent-line,#8a6a2a);background:color-mix(in srgb,var(--fv-accent-fill,#f2b544) 8%,transparent)}
 .fv-film .fv-film-screen-pick[data-state=done]{border-style:solid;border-color:#3d7a52}
 .fv-film .fv-film-screen-pick[data-state=done] .fv-rc-note{color:#8fe0a9}
+.fv-brand-form{margin-top:12px;padding-top:12px;border-top:1px solid var(--fv-line,#2a2a35)}
+.fv-brand-form .fv-brand-title{margin:0 0 10px;font-size:15px;font-weight:650}
+.fv-ens input[type=text]{min-height:36px;padding:6px 12px;border:1px solid var(--fv-line,#2a2a35);border-radius:12px;background:var(--fv-shell-bg,#08080b);color:inherit;font:inherit}
+.fv-ens input[type=text]:focus-visible{outline:2px solid var(--fv-focus,#f2b544);outline-offset:0}
 .fv-ens .fv-ens-field{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}
 .fv-ens .fv-ens-label{font-weight:600;font-size:13px;color:var(--fv-fg,#f4f1ea)}
 .fv-ens .fv-ens-picks{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -221,7 +225,7 @@ export function finishControls(id, t, body, actions) {
             announce();   // the top bar's Tasks shows it while it runs
             const response = await api.fetchApi('/freevideo/finish', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id, brand: pick.value})});
             const result = await response.json().catch(() => null);
-            note.textContent = response.ok ? t('Finished: ', '已完成：') + result.video : (result?.error || 'Could not finish it.');
+            note.textContent = response.ok ? t('Finished. Saved as {file} in the output folder\'s “finished” folder.', '完成了，已保存到输出文件夹的 finished 里：{file}').replace('{file}', String(result.video).split(/[\\/]/).pop()) : (result?.error || t('Could not finish it.', '没能完成。'));
             note.className = response.ok ? 'fv-rc-pass' : 'fv-rc-fail';
             go.disabled = false;
         };
@@ -233,12 +237,74 @@ export function finishControls(id, t, body, actions) {
             announce();   // the top bar's Tasks shows it while it runs
             const response = await api.fetchApi('/freevideo/export-pack', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify({id, brand: list.length ? pick.value : null})});
             const result = await response.json().catch(() => null);
-            note.textContent = response.ok ? t('Exported: ', '已导出：') + result.videos.join(', ') : (result?.error || 'Could not export it.');
+            note.textContent = response.ok ? t('Exported {count} sizes into the output folder: {files}', '已导出 {count} 种尺寸到输出文件夹：{files}').replace('{count}', String(result.videos.length)).replace('{files}', result.videos.map(v => String(v).split(/[\\/]/).pop()).join(', ')) : (result?.error || t('Could not export it.', '没能导出。'));
             note.className = response.ok ? 'fv-rc-pass' : 'fv-rc-fail';
             pack.disabled = false;
         };
-        actions.prepend(...(list.length ? [pick, go] : []), pack);
+        // A brand is made right here: with none yet, a line says what one is and New brand opens the form.
+        const make = el('button', list.length ? t('New brand', '新建品牌') : t('Make a brand', '创建品牌'));
+        make.title = t('Your end card, music and a small line, used by Finish with brand', '片尾卡、配乐和一行小字，供“加品牌片尾”使用');
+        const intro = list.length ? null : el('p', t('No brand yet. Make one to add your end card, music and look to finished videos.', '还没有品牌。创建一个，就能给成片加上片尾卡、配乐和调色。'), 'fv-rc-note');
+        if (intro) body.append(intro);
+        make.onclick = () => {
+            make.hidden = true; intro?.remove();
+            body.append(brandForm(t, made => {
+                actions.querySelectorAll('select, button').forEach(node => { if (!node.matches('.fv-rc-close')) node.remove(); });
+                finishControls(id, t, body, actions).then(() => { const choice = actions.querySelector('select'); if (choice) choice.value = made.id; });
+            }, () => { make.hidden = false; if (intro) body.append(intro); }));
+        };
+        actions.prepend(...(list.length ? [pick, go] : []), pack, make);
+        (list.length ? go : make).classList.add('fv-rc-primary');
     }).catch(() => {});
+}
+
+// The New brand form: a name, the end card (and one for the other shape), music and a small line under the card.
+function brandForm(t, onMade, onCancel = () => {}) {
+    const form = el('div', null, 'fv-ens fv-brand-form');
+    const field = (label, input, note) => { const box = el('label', null, 'fv-ens-field'); box.append(el('span', label, 'fv-ens-label'), input); if (note) box.append(el('span', note, 'fv-rc-note')); return box; };
+    const chooser = (label, accept, hint) => {
+        const input = el('input'); input.type = 'file'; input.accept = accept;
+        const button = el('label', label, 'fv-ens-file'); button.prepend(input);
+        const thumb = el('img', null, 'fv-ens-thumb'); thumb.alt = ''; thumb.hidden = true;
+        const name = el('span', hint, 'fv-rc-note');
+        const box = el('div', null, 'fv-ens-opening'); box.append(thumb, button, name);
+        input.addEventListener('change', () => {
+            const file = input.files[0]; if (!file) return;
+            name.textContent = file.name;
+            if (file.type.startsWith('image/')) { if (thumb.src) URL.revokeObjectURL(thumb.src); thumb.src = URL.createObjectURL(file); thumb.hidden = false; }
+        });
+        return {box, input};
+    };
+    const name = el('input'); name.type = 'text'; name.maxLength = 60; name.placeholder = t('e.g. My shop', '例如：我的店');
+    const card = chooser(t('Choose a picture', '选择图片'), 'image/*', t('A full-screen picture: your logo, name and call to action. Tall (9:16) suits phone videos.', '整屏图片：标志、名称和行动号召。竖版（9:16）适合手机视频。'));
+    const wide = chooser(t('Choose a picture', '选择图片'), 'image/*', t('Optional: the same card drawn for the other shape (16:9 for wide videos).', '可选：同一张片尾卡的另一种比例（宽屏视频用 16:9）。'));
+    const music = chooser(t('Choose music', '选择音乐'), 'audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg', t('Optional: plays under the voice and fades out at the end.', '可选：在人声下方播放，结尾淡出。'));
+    const line = el('input'); line.type = 'text'; line.maxLength = 120; line.placeholder = t('Optional, e.g. 18+ only. Made with AI.', '可选，例如：仅限 18 岁以上。AI 制作。');
+    const say = el('p', null, 'fv-rc-note');
+    const save = el('button', t('Save brand', '保存品牌'), 'fv-rc-primary'); save.type = 'button';
+    const cancel = el('button', t('Cancel', '取消')); cancel.type = 'button';
+    const buttons = el('div', null, 'fv-rc-actions'); buttons.append(cancel, save);
+    form.append(el('h3', t('New brand', '新建品牌'), 'fv-brand-title'), field(t('Name', '名称'), name), field(t('End card', '片尾卡'), card.box),
+        field(t('End card for the other shape', '另一比例的片尾卡'), wide.box), field(t('Music', '音乐'), music.box), field(t('Small line under the card', '片尾卡下方的小字'), line), say, buttons);
+    cancel.onclick = () => { form.remove(); onCancel(); };
+    save.onclick = async () => {
+        if (!name.value.trim()) { say.className = 'fv-rc-fail'; say.textContent = t('Give the brand a name.', '请给品牌起个名字。'); name.focus(); return; }
+        if (!card.input.files[0]) { say.className = 'fv-rc-fail'; say.textContent = t('Choose the end card picture.', '请选择片尾卡图片。'); return; }
+        const data = new FormData();
+        data.append('name', name.value.trim()); data.append('line', line.value.trim()); data.append('card', card.input.files[0]);
+        if (wide.input.files[0]) data.append('wide', wide.input.files[0]);
+        if (music.input.files[0]) data.append('music', music.input.files[0]);
+        save.disabled = true; say.className = 'fv-rc-note'; say.textContent = t('Saving…', '正在保存…');
+        try {
+            const response = await api.fetchApi('/freevideo/brands', {method: 'POST', headers: {'X-FreeVideo-Library': '1'}, body: data});
+            const result = await response.json().catch(() => null);
+            if (!response.ok) throw new Error(result?.error || t('Could not save the brand.', '没能保存品牌。'));
+            form.replaceWith(el('p', t('Saved “{name}”. Pick it and press Finish with brand.', '已保存“{name}”。选中它，再点“加品牌片尾”。').replace('{name}', result.name), 'fv-rc-pass'));
+            onMade(result);
+        } catch (error) { say.className = 'fv-rc-fail'; say.textContent = error.message; save.disabled = false; }
+    };
+    requestAnimationFrame(() => name.focus());
+    return form;
 }
 
 // Finish and share on its own (the result's next steps): the brand finish and the social sizes for one take.
@@ -249,7 +315,7 @@ export function openFinish(id, t = (en) => en) {
     body.append(el('p', t('Finish adds your brand: the end card after the last spoken word, the logo, the look and music under the voice. '
         + 'Export sizes makes 9:16, 4:5, 1:1 and 16:9 versions framed on the faces, ready for social posts.',
         '加品牌：在最后一句台词后加片尾、标志、调色和配乐。导出尺寸：按人脸取景，生成 9:16、4:5、1:1 和 16:9 版本，可直接发布。'), 'fv-rc-note'));
-    const close = el('button', t('Close', '关闭')); close.onclick = () => dialog.close();
+    const close = el('button', t('Close', '关闭'), 'fv-rc-close'); close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove());
     const actions = el('div', null, 'fv-rc-actions'); actions.append(close);
     dialog.append(el('h2', t('Finish and share', '成片与分享')), body, actions);
