@@ -544,7 +544,13 @@ export function topbarActions(t = t0) {
     const works = el('button', 'fv-tb-link fv-tb-works'); works.type = 'button'; withIcon(works, 'works'); tip(works, ...w.works);
     works.append(el('span', 'fv-tb-lbl', w.works[0])); works.setAttribute('aria-label', w.works[0]);
     works.onclick = () => openCreations();
-    const worksOpen = event => { if (event.detail?.open) works.setAttribute('aria-current', 'page'); else works.removeAttribute('aria-current'); };
+    // Lit while the library room shows its Creations shelf (not Cast): the tab comes with the event, or is read once the room has opened.
+    const worksOpen = event => {
+        const paint = tab => { if (event.detail?.open && (tab || 'works') === 'works') works.setAttribute('aria-current', 'page'); else works.removeAttribute('aria-current'); };
+        if (!event.detail?.open || event.detail.tab) return paint(event.detail?.tab);
+        paint(document.querySelector('dialog.fv-library[open]')?.dataset.tab);
+        requestAnimationFrame(() => paint(document.querySelector('dialog.fv-library[open]')?.dataset.tab));
+    };
     globalThis.addEventListener?.('freevideo-library', worksOpen);
     const links = el('div', 'fv-tb-links'); links.setAttribute('role', 'group'); links.setAttribute('aria-label', t('App', '应用'));
     const lan = createLanAccess(t, api), version = createVersionInfo(CN);
