@@ -490,6 +490,7 @@ export function openLibrary(t, options = {}) {
         tabWorks.setAttribute('aria-selected', String(next === 'works')); tabCast.setAttribute('aria-selected', String(next === 'cast'));
         tabWorks.tabIndex = next === 'works' ? 0 : -1; tabCast.tabIndex = next === 'cast' ? 0 : -1;
         dialog.dataset.tab = next;
+        if (dialog.open) window.dispatchEvent(new CustomEvent('freevideo-library', {detail: {open: true, tab: next}}));   // the top bar's Creations lights only on this shelf
         if (next === 'works') { closeMenus(); body.hidden = false; if (castRoom) castRoom.element.hidden = true; choose.hidden = false; return; }
         setSelecting(false); choose.hidden = true; player?.pause();
         if (!castRoom) {
