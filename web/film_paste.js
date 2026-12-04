@@ -230,8 +230,15 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
     copy.onclick = async () => {
         const text = filmInstructions(cards.map(card => card.name), story);
         try { await navigator.clipboard.writeText(text); copy.textContent = story ? t('Copied with your story. Paste it into the chatbot', '已连同故事一起复制，粘贴到聊天机器人') : t('Copied. Paste it into the chatbot', '已复制，粘贴到聊天机器人'); }
-        catch { pasted.value = text; pasted.select(); copy.textContent = t('Copy the text below (Ctrl+C)', '复制下面的文字（Ctrl+C）'); }
+        catch {
+            // The browser would not copy: the instructions show in a box of their own, selected for Ctrl+C, so they are
+            // never mistaken for the chatbot's reply (they used to fill the reply box).
+            manual.value = text; manual.hidden = false; manual.focus(); manual.select();
+            copy.textContent = t('Press Ctrl+C to copy the selected text', '按 Ctrl+C 复制选中的文字');
+        }
     };
+    const manual = el('textarea', null, 'fv-film-manual'); manual.readOnly = true; manual.rows = 6; manual.hidden = true;
+    manual.setAttribute('aria-label', t('Instructions for the chatbot', '给聊天机器人的说明'));
     const pasted = el('textarea'); pasted.rows = 10; pasted.style.width = '100%'; pasted.style.marginTop = '10px';
     pasted.placeholder = t("Paste the chatbot's reply here", '把聊天机器人的回复粘贴到这里');
     const result = el('div'), say = el('p', null, 'fv-rc-note');
@@ -506,7 +513,7 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
     pasted.addEventListener('input', () => reach(pasted.value.trim() ? 1 : 0, pasted.value.trim() ? 1 : 0), {passive: true});
     // A film started from this page earlier and not yet seen through: its progress leads the page.
     const earlier = el('div', null, 'fv-film-earlier');
-    dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), earlier, stepBar, steps, copy, pasted, finish.row, say, result, actions);
+    dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), earlier, stepBar, steps, copy, manual, pasted, finish.row, say, result, actions);
 
     document.body.append(dialog); dialog.showModal();
     // From Home: the story is already in the instructions; copying them is the one step before the chatbot.
