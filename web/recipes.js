@@ -97,8 +97,8 @@ export function recipeCards(t, onPick) {
     const box = document.createElement('div'); box.className = 'fvs-starts'; box.hidden = true;
     const title = document.createElement('p'); title.className = 'fvs-starts-title'; title.textContent = t('Start from an idea', '从一个想法开始');
     const sub = document.createElement('p'); sub.className = 'fvs-starts-sub';
-    sub.textContent = t('Pick one to fill in the prompt and settings, then change the [bracketed] words. Or just describe your own scene on the left.',
-        '选一个，自动填好提示词和设置，再改掉[方括号]里的词。也可以直接在左边描述你自己的画面。');
+    sub.textContent = t('Pick one to fill in the prompt and settings, then change the [bracketed] words (Tab goes to the next one). Or just describe your own scene on the left.',
+        '选一个，自动填好提示词和设置，再改掉[方括号]里的词（按 Tab 跳到下一个）。也可以直接在左边描述你自己的画面。');
     const grid = document.createElement('div'); grid.className = 'fvs-starts-grid';
     for (const recipe of RECIPES) {
         const card = document.createElement('button'); card.type = 'button'; card.className = 'fvs-start'; card.dataset.recipe = recipe.id;
