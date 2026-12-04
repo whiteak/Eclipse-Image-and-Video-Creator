@@ -50,7 +50,7 @@ const css = `
 .fv-film .fv-film-steps li[data-state=done]::before{background:var(--fv-accent-fill,#f2b544)}
 .fv-film .fv-film-steps li[data-state=now]{color:var(--fv-accent-ink,#f2b544)}
 .fv-film .fv-film-steps li[data-state=now]::before{background:color-mix(in srgb,var(--fv-accent-fill,#f2b544) 50%,transparent)}
-.fv-film .fv-film-board{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))!important;gap:16px!important;max-height:56vh!important}
+.fv-film .fv-film-board{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))!important;gap:16px!important;max-height:none!important;overflow:visible!important}
 .fv-film .fv-film-shot{border:1px solid var(--fv-line,#2a2a35)!important;border-radius:16px!important;padding:10px!important;background:rgb(var(--fv-solid2,23 23 31));font-size:13px!important}
 .fv-film .fv-film-shot img{border-radius:10px!important;background:rgb(var(--fv-solid3,30 30 40))!important}
 .fv-film .fv-film-shot textarea{border-radius:8px;padding:6px 8px}
