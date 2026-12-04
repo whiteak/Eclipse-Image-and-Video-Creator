@@ -70,6 +70,16 @@ const css = `
 .fv-film .fv-film-overs{list-style:none;margin:8px 0 0 32px;padding:0;display:flex;flex-direction:column;gap:4px}
 .fv-film .fv-film-over{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:0;font-size:12.5px;padding-left:10px;border-left:2px solid var(--fv-line,#2a2a35)}
 .fv-film .fv-film-over[data-kind=screen]{border-left-color:var(--fv-accent-line,#8a6a2a)}
+/* A started film followed on its page. */
+.fv-film .fv-film-live{margin:12px 0;padding:16px 18px;border:1px solid var(--fv-line,#2a2a35);border-radius:14px;background:rgb(var(--fv-solid2,23 23 31))}
+.fv-film .fv-film-live-head{margin:0 0 10px;font-size:16px;font-weight:700;color:var(--fv-fg,#f4f1ea)}
+.fv-film .fv-film-live-bar{height:6px;border-radius:3px;background:rgb(var(--fv-solid3,30 30 40));overflow:hidden}
+.fv-film .fv-film-live-bar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--fv-accent-fill,#f2b544);transition:width .6s ease}
+.fv-film .fv-film-live-detail{margin:10px 0 0;font-size:13px;color:var(--fv-fg2,#d8d3c8)}
+.fv-film .fv-film-live[data-state=finished]{border-color:#3d7a52}
+.fv-film .fv-film-live[data-state=failed],.fv-film .fv-film-live[data-state=cancelled]{border-color:#7a3d3d}
+.fv-film .fv-film-live[data-state=failed] .fv-film-live-bar i,.fv-film .fv-film-live[data-state=cancelled] .fv-film-live-bar i{background:#c0605a}
+.fv-film .fv-film-live[data-state=finished] .fv-film-live-bar i{background:#5fcf86}
 /* The story-flow offer: one tick box and what it would change. */
 .fv-film .fv-film-flow{margin:10px 0;padding:12px 14px;border:1px solid var(--fv-accent-line,#8a6a2a);border-radius:12px;background:color-mix(in srgb,var(--fv-accent-fill,#f2b544) 6%,transparent)}
 .fv-film .fv-film-flow[data-on=false]{border-color:var(--fv-line,#2a2a35);background:transparent}
