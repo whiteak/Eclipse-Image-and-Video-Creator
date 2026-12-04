@@ -345,6 +345,24 @@ function makeRail({api, t, can = {}, actions = {}}) {
         return run(item.id);
     }
 
+    // A film started from the film page finishing (or stopping) while the user is elsewhere: one notice with a way back
+    // to it. Checked every 30 s while a film is followed and its page is closed; each outcome is told once.
+    const filmWatch = setInterval(async () => {
+        if (disposed || document.hidden || document.querySelector('dialog.fv-film[open]')) return;
+        let film = null, told = null;
+        try { film = localStorage.getItem('eclipse.film.following'); told = localStorage.getItem('eclipse.film.told'); } catch { return; }
+        if (!film) return;
+        const view = await agentGet(api, `/freevideo/agent/v1/drama/${encodeURIComponent(film)}`).then(r => r.ok ? r.json() : null).catch(() => null);
+        if (!view) return;
+        const ready = view.status === 'finished' && !view.outputs?.at?.(-1)?.finishing;
+        const stopped = ['failed', 'cancelled'].includes(view.status) || !!view.error_en || !!view.stalled;
+        const outcome = ready ? 'ready' : stopped ? 'stopped' : '';
+        if (!outcome || told === `${film}:${outcome}`) return;
+        try { localStorage.setItem('eclipse.film.told', `${film}:${outcome}`); } catch { /* told this time only */ }
+        const {toast} = await import('./notifications.js');
+        toast(ready ? ['Your film is ready', '影片完成了'] : ['Your film has stopped and needs a look', '影片停下了，需要看一下'],
+            {tone: ready ? 'ok' : 'fail', action: {label: ready ? ['Open', '打开'] : ['See why', '查看原因'], use: ['Open the film page', '打开影片页面'], run: () => run('film')}});
+    }, 30000);
     const offView = shell()?.onView?.(() => sync()) || (() => {});
     // A view or room opening or closing, and the library room changing shelf (Cast lights while its shelf shows).
     const observer = new MutationObserver(records => { if (records.some(r => r.target.tagName === 'DIALOG')) sync(); });
@@ -358,6 +376,6 @@ function makeRail({api, t, can = {}, actions = {}}) {
         // Home by itself, once per page load: true when it opened now.
         autoHome() { if (autoShown) return false; autoShown = true; return showHome(true); },
         setActions(next) { actions = next; },
-        dispose() { installed = null; disposed = true; offView(); observer.disconnect(); narrow.removeEventListener('change', sync); nav.remove(); home.remove(); delete root.dataset.fvRail; },
+        dispose() { installed = null; disposed = true; clearInterval(filmWatch); offView(); observer.disconnect(); narrow.removeEventListener('change', sync); nav.remove(); home.remove(); delete root.dataset.fvRail; },
     };
 }
