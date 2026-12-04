@@ -74,3 +74,7 @@
 /* A character's sheet (four views in a row) takes a whole row of the small slots, at about its own shape, whole. */
 .fv-cast-dialog[data-kind=character] .fv-cast-views .fv-cast-slot[data-label=sheet]{grid-column:1 / -1;aspect-ratio:auto;min-height:96px}
 .fv-cast-library[data-kind=character] .fv-cast-avatar img[data-shape=face]{object-position:50% 40%;object-view-box:none}
+
+/* A new card's one-line purpose, under its title. */
+.fv-cast-dialog .fv-cast-intro{margin:-4px 0 12px;font-size:13px;line-height:1.5;color:var(--fv-muted,#a8a398)}
+.fv-cast-dialog .fv-cast-intro[hidden]{display:none}
