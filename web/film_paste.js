@@ -199,14 +199,28 @@ function finishPicker(t) {
     const brand = el('select'); const none = el('option', t('None', '无')); none.value = ''; brand.append(none);
     brandWrap.title = t('Finishes the joined film with this brand: its end card after the last word, its look and its sound level.', '用该品牌完成成片：最后一句话后加片尾卡，并应用其画面风格和音量。');
     brandWrap.append(el('span', t('End card', '片尾卡')), brand); row.append(brandWrap);
+    // The last choice makes a new brand right here (report_card.js brandForm); it is picked once saved.
+    const makeNew = el('option', t('Make a brand…', '创建品牌…')); makeNew.value = '__new';
+    brand.addEventListener('change', async event => {
+        if (brand.value !== '__new') return;
+        event.stopImmediatePropagation(); brand.value = '';
+        if (row.parentElement?.querySelector('.fv-brand-form')) return;
+        const {brandForm, ensureStyle} = await import('./report_card.js');
+        ensureStyle();
+        const form = brandForm(t, made => {
+            const o = el('option', made.name); o.value = made.id; brand.insertBefore(o, makeNew); brand.value = made.id;
+            row.dispatchEvent(new Event('change', {bubbles: true}));
+        });
+        row.after(form);
+    });
     api.fetchApi('/freevideo/brands').then(r => r.json()).then(list => {
-        if (!Array.isArray(list) || !list.length) return;
-        for (const b of list) { const o = el('option', b.name); o.value = b.id; brand.append(o); }
-        if (list.some(b => b.id === saved.brand)) brand.value = saved.brand;
+        for (const b of Array.isArray(list) ? list : []) { const o = el('option', b.name); o.value = b.id; brand.append(o); }
+        brand.append(makeNew);
+        if ((list || []).some(b => b.id === saved.brand)) brand.value = saved.brand;
         brandWrap.style.display = 'flex';
-    }).catch(() => { /* No presets: the picker stays hidden. */ });
+    }).catch(() => { /* The brand list could not be read: the picker stays hidden. */ });
     const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked,
-        ...(brandWrap.style.display === 'none' ? {} : {brand: brand.value})});
+        ...(brandWrap.style.display === 'none' || brand.value === '__new' ? {} : {brand: brand.value})});
     row.addEventListener('change', () => { try { localStorage.setItem(FINISH_KEY, JSON.stringify(value())); } catch { /* Not remembered. */ } });
     return {row, value};
 }
