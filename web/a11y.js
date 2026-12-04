@@ -125,10 +125,23 @@ function skipUnseen(event) {
     if (next && next !== target) next.focus();
 }
 
+// In a box marked data-fv-blanks (a starting point's prompt), Tab selects the next [bracketed] part still left, Shift+Tab
+// the one before; it says whether there was one to go to.
+function stepBlank(box, back) {
+    const text = box.value || '';
+    let start = back ? text.lastIndexOf('[', Math.max(0, box.selectionStart - 1)) : text.indexOf('[', box.selectionEnd);
+    if (back && start >= box.selectionStart) start = -1;
+    const end = start < 0 ? -1 : text.indexOf(']', start);
+    if (start < 0 || end < 0 || text.slice(start, end).includes('\n')) return false;
+    box.setSelectionRange(start, end + 1);
+    return true;
+}
+
 function onTab(event) {
     if (event.key === 'Tab') lastTab = {at: Date.now(), back: event.shiftKey};
     if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
     const active = doc.activeElement;
+    if (active?.dataset && 'fvBlanks' in active.dataset && !event.isComposing && stepBlank(active, event.shiftKey)) { event.preventDefault(); return; }
     const layer = frontLayer(active);
     if (!layer) return;
     // A container that moves focus on Tab by itself says so with data-fv-own-tab. Its handler runs after this

@@ -89,7 +89,7 @@ import { attachPromptCheck } from './prompt_check.js';
 import { nextSteps } from './next_steps.js';
 import { readablePrompt } from './prompt_text.js';
 import { learnCastNames } from './cast_names.js';
-import { recipeRow, recipeCards, selectFirstBlank } from './recipes.js';
+import { recipeRow, recipeCards, selectFirstBlank, blankTab } from './recipes.js';
 
 const cn = isChinese();
 const t = translator(cn);
@@ -827,6 +827,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
     const shown = text => starter && text === starter ? '' : String(text || '');
     const prompt = el('textarea'); prompt.value = shown(value(node, 'text')); prompt.setAttribute('aria-label', t('Prompt', '提示词'));
     prompt.dataset.fvGuide = 'describe'; prompt.dataset.tourId = 'prompt-box';
+    cleanup.push(blankTab(prompt));   // Tab steps through the [bracketed] parts a starting point left
     const placeholder = () => { prompt.placeholder = extension.source ? extendText(t, 'prompt') : untouched() ? starterShown : t('Describe the scene… Type @ to reference media', '描述画面… 输入 @ 引用素材'); };
     placeholder();
     prompt.disabled = linked(node, 'text'); prompt.oninput = () => { set(node, 'text', prompt.value); placeholder(); };

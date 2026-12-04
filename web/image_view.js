@@ -38,7 +38,7 @@ import { createWorkColumn } from './work_column.js';
 import { pictureURL } from './picture_url.js';
 import { videoModelState } from './video_model.js';
 import { startVideoFrom } from './picture_to_video.js';
-import { PICTURE_RECIPES, selectFirstBlank } from './recipes.js';
+import { PICTURE_RECIPES, selectFirstBlank, blankTab } from './recipes.js';
 import { isHeld, worksClient, saveToWorks } from './image_works.js';
 import { createWarmer } from './image_view_warm.js';
 import { preloadMode } from './preload_setting.js';
@@ -343,10 +343,11 @@ export function openImageView(node, {studio = null, client: given = null, poll =
     pictureRecipes.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0;font-size:12px';
     pictureRecipes.append(el('span', '', t('Start from:', '从这里开始：')));
     pictureRecipes.firstChild.style.opacity = '.75';
+    blankTab(prompt);   // Tab steps through the [bracketed] parts a starting point left
     for (const recipe of PICTURE_RECIPES) {
         const chip = el('button', 'fv-iv-recipe', t(...recipe.name)); chip.type = 'button';
         chip.style.cssText = 'padding:4px 12px;border-radius:999px;border:1px solid var(--fv-line,#555);background:rgb(var(--fv-solid2,30 30 36));color:var(--fv-fg2,inherit);cursor:pointer';
-        tip(chip, t(...recipe.name), t('Fill the prompt; replace the [bracketed] parts', '填入提示词，替换[方括号]里的部分'));
+        tip(chip, t(...recipe.name), t('Fill the prompt; replace the [bracketed] parts (Tab goes to the next one)', '填入提示词，替换[方括号]里的部分（Tab 跳到下一个）'));
         chip.addEventListener('click', () => {
             prompt.value = t(...recipe.prompt); changeSize({ratio: recipe.ratio});
             prompt.dispatchEvent(new Event('input', {bubbles: true})); selectFirstBlank(prompt);

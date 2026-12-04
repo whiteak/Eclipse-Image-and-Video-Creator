@@ -63,6 +63,14 @@ export function selectFirstBlank(textarea) {
     if (start >= 0 && end > start) { textarea.focus(); textarea.setSelectionRange(start, end + 1); }
 }
 
+// Tab moves to the next [bracketed] part still left in the box (Shift+Tab to the one before), selected so typing
+// replaces it; with none left, Tab moves focus as usual. The key itself is handled by the window's Tab rules (a11y.js),
+// which run first; this marks the box. Returns a function that unmarks it.
+export function blankTab(textarea) {
+    textarea.dataset.fvBlanks = '';
+    return () => { delete textarea.dataset.fvBlanks; };
+}
+
 export function recipeRow(t, onPick) {
     const row = document.createElement('div'); row.className = 'fv-recipes';
     row.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 0;font-size:12px';
