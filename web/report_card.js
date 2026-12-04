@@ -104,6 +104,15 @@ const css = `
 .fv-film .fv-film-screen-pick[data-over=true]{border-color:var(--fv-accent-line,#8a6a2a);background:color-mix(in srgb,var(--fv-accent-fill,#f2b544) 8%,transparent)}
 .fv-film .fv-film-screen-pick[data-state=done]{border-style:solid;border-color:#3d7a52}
 .fv-film .fv-film-screen-pick[data-state=done] .fv-rc-note{color:#8fe0a9}
+.fv-brand-form button{min-height:36px;padding:6px 16px;border-radius:12px;border:1px solid var(--fv-line,#2a2a35);background:rgb(var(--fv-solid2,23 23 31));color:inherit;font:inherit;cursor:pointer}
+.fv-brand-form button.fv-rc-primary{background:var(--fv-accent-fill,#f2b544);border-color:transparent;color:var(--fv-on-accent,#1a1204);font-weight:600}
+.fv-brand-form button:disabled{opacity:.5;cursor:default}
+.fv-brand-form .fv-rc-note{color:var(--fv-fg2,#cdc8be);font-size:13px}
+.fv-brand-form .fv-rc-fail{color:#f0b04b}
+.fv-brand-form .fv-rc-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}
+dialog.fv-set .fv-brand-form .fv-rc-actions button{min-height:36px;padding:6px 16px;border-radius:12px;border:1px solid var(--fv-line,#2a2a35);background:rgb(var(--fv-solid2,23 23 31))}
+dialog.fv-set .fv-brand-form .fv-rc-actions button.fv-rc-primary{background:var(--fv-accent-fill,#f2b544);border-color:transparent;color:var(--fv-on-accent,#1a1204)}
+.st-pane .fv-brand-form{margin-top:12px;padding:16px;border:1px solid var(--fv-line,#2a2a35);border-radius:16px}
 .fv-brand-form{margin-top:12px;padding-top:12px;border-top:1px solid var(--fv-line,#2a2a35)}
 .fv-brand-form .fv-brand-title{margin:0 0 10px;font-size:15px;font-weight:650}
 .fv-ens input[type=text]{min-height:36px;padding:6px 12px;border:1px solid var(--fv-line,#2a2a35);border-radius:12px;background:var(--fv-shell-bg,#08080b);color:inherit;font:inherit}
@@ -259,7 +268,7 @@ export function finishControls(id, t, body, actions) {
 }
 
 // The New brand form: a name, the end card (and one for the other shape), music and a small line under the card.
-function brandForm(t, onMade, onCancel = () => {}) {
+export function brandForm(t, onMade, onCancel = () => {}) {
     const form = el('div', null, 'fv-ens fv-brand-form');
     const field = (label, input, note) => { const box = el('label', null, 'fv-ens-field'); box.append(el('span', label, 'fv-ens-label'), input); if (note) box.append(el('span', note, 'fv-rc-note')); return box; };
     const chooser = (label, accept, hint) => {
@@ -299,7 +308,7 @@ function brandForm(t, onMade, onCancel = () => {}) {
             const response = await api.fetchApi('/freevideo/brands', {method: 'POST', headers: {'X-FreeVideo-Library': '1'}, body: data});
             const result = await response.json().catch(() => null);
             if (!response.ok) throw new Error(result?.error || t('Could not save the brand.', '没能保存品牌。'));
-            form.replaceWith(el('p', t('Saved “{name}”. Pick it and press Finish with brand.', '已保存“{name}”。选中它，再点“加品牌片尾”。').replace('{name}', result.name), 'fv-rc-pass'));
+            form.replaceWith(el('p', t('Saved “{name}”. Finish with brand and the film page can use it now.', '已保存“{name}”。“加品牌片尾”和影片页面现在都能用它。').replace('{name}', result.name), 'fv-rc-pass'));
             onMade(result);
         } catch (error) { say.className = 'fv-rc-fail'; say.textContent = error.message; save.disabled = false; }
     };
