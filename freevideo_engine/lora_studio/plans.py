@@ -9,10 +9,11 @@ the look of the reference.
 KINDS = ('character', 'object', 'style')
 # An object set is planned for its shape: a hand-sized product, a vehicle or a building. The kind stays 'object' (the
 # captions, likeness questions and training are the same); only the practice pictures, the first picture made from
-# words, the generic class pictures and the test video change. Vehicle and building are on trial until a GPU test
-# (pictures, a short training, a test shot) has passed; until then the page offers them only with ?trial=1.
+# words, the generic class pictures and the test video change. A shape stays on trial until a GPU test (pictures, a
+# short training, a test shot) has passed; until then the page offers it only with ?trial=1. Vehicle passed on
+# 4 Dec 2026; building passed except that its sign read the trigger word, so it waits for a retest of the lettering fix.
 SHAPES = ('product', 'vehicle', 'building')
-TRIAL_SHAPES = ('vehicle', 'building')
+TRIAL_SHAPES = ('building',)
 ASPECTS = {'3:4': (1536, 2048), '1:1': (2048, 2048), '4:3': (2048, 1536), '16:9': (2368, 1344), '9:16': (1344, 2368)}
 
 _C = 'the same person as in <Picture 1>'
@@ -143,24 +144,28 @@ STYLE = [
 
 _V = 'the same vehicle as in <Picture 1>'
 _KEEP_V = ('Keep exactly the same make and model look, body shape, proportions, paint colour and finish, wheels, lights, '
-           'badges and markings as the vehicle in <Picture 1>. One photograph, sharp focus, no text, no collage.')
+           'badges and markings as the vehicle in <Picture 1>, and exactly the same wheel design (spoke pattern, hub, rim and tyres). '
+           'The camera may stand anywhere around the vehicle, not where it stood for <Picture 1>. One photograph, sharp focus, no added text, no collage.')
 _B = 'the same building as in <Picture 1>'
 _KEEP_B = ('Keep exactly the same architecture as the building in <Picture 1>: the same shape, number of floors, roof, '
-           'windows, doors, materials, colours and signs. One photograph, sharp focus, no text, no collage.')
+           'windows, doors, materials, colours and signs, with the same lettering. The camera may stand anywhere, not where it stood '
+           'for <Picture 1>. One photograph, sharp focus, no added text, no collage.')
 
 # Vehicles are photographed the way cars are: around the car at its own height, on roads and in car parks, never
-# held or put on a shelf. Every slot shows the whole vehicle except the two detail shots and the interior.
+# held or put on a shelf. Every slot shows the whole vehicle except the three detail shots.
 VEHICLE = [
     _slot('front', 'angles', 'Front', f'A photograph of {_V} from straight in front at headlight height, the whole vehicle in frame, parked in an empty car park, overcast daylight.', '4:3'),
     _slot('front_three_quarter', 'angles', 'Front three-quarter', f'A photograph of {_V} from the front three-quarter angle, the whole vehicle in frame, on a quiet street, daylight.', '4:3'),
     _slot('side', 'angles', 'Side', f'A photograph of {_V} from exactly side-on, the whole length of the vehicle in frame, parked by a plain wall, daylight.', '16:9'),
-    _slot('rear_three_quarter', 'angles', 'Rear three-quarter', f'A photograph of {_V} from the rear three-quarter angle, the whole vehicle in frame, on a quiet street, daylight.', '4:3'),
-    _slot('rear', 'angles', 'Rear', f'A photograph of {_V} from straight behind at tail-light height, the whole vehicle in frame, daylight.', '4:3'),
+    _slot('rear_three_quarter', 'angles', 'Rear three-quarter', f'A photograph of {_V} seen from behind and to one side: the camera stands at a rear corner, so the back of the vehicle with its tail lights and one full side are visible and the front is turned away. The whole vehicle in frame, on a quiet street, daylight.', '4:3'),
+    _slot('rear', 'angles', 'Rear', f'A photograph of the back of {_V}, the camera directly behind it at tail-light height: only the rear is visible, the tail lights, rear window, bumper and number-plate area square to the camera; no headlights and no side of the vehicle can be seen. Daylight.', '4:3'),
     _slot('high', 'angles', 'From above', f'A photograph of {_V} seen from high above at an angle, the roof and bonnet visible, parked on a city street.', '4:3'),
     _slot('low', 'angles', 'Low angle', f'A low-angle hero photograph of {_V}, the camera near the ground at the front corner looking up, dramatic sky.', '16:9'),
     _slot('detail_front', 'details', 'Lights and grille', f'A close-up photograph of the headlights, grille and badge of {_V}.', '4:3'),
     _slot('detail_wheel', 'details', 'Wheel', f'A close-up photograph of a front wheel and the bodywork around it on {_V}.', '1:1'),
-    _slot('interior', 'details', 'Interior', f'A photograph of the interior of {_V} from the back seat, showing the dashboard, steering wheel and front seats.', '4:3'),
+    # No interior slot: the reference shows the outside only, so an inside view is invented and the likeness check (which
+    # compares outsides) cannot judge it; the PC test drew the whole car framed by a cabin instead.
+    _slot('detail_rear', 'details', 'Tail lights', f'A close-up photograph of the tail lights, rear badge and bumper of {_V}, seen from behind.', '4:3'),
     _slot('road', 'places', 'Driving on a road', f'A photograph of {_V} driving along a coastal road, side view, slight motion blur in the background, daylight.', '16:9'),
     _slot('city', 'places', 'City street', f'A photograph of {_V} parked on a city street with shops behind it, daytime.', '16:9'),
     _slot('driveway', 'places', 'Driveway', f'A photograph of {_V} parked in the driveway of a modern house, late afternoon.', '16:9'),
@@ -175,10 +180,10 @@ VEHICLE = [
 # Buildings are photographed the way places are filmed: from the street, from across the road, from above and at the
 # door, by day and by night. The building is never moved somewhere else; only the camera and the light change.
 BUILDING = [
-    _slot('front', 'angles', 'Front', f'A photograph of the front of {_B} from across the street, the whole building in frame, daylight.', '4:3'),
-    _slot('corner_left', 'angles', 'Corner, left', f'A photograph of {_B} from the street corner on its left, two sides visible, the whole building in frame.', '4:3'),
-    _slot('corner_right', 'angles', 'Corner, right', f'A photograph of {_B} from the street corner on its right, two sides visible, the whole building in frame.', '4:3'),
-    _slot('street_level', 'angles', 'Street level', f'A photograph of {_B} from the pavement close by, looking up at the facade.', '3:4'),
+    _slot('front', 'angles', 'Front', f'A photograph of {_B} taken square-on to its main facade from directly across the street, the facade flat to the camera with no side wall visible, the whole building in frame, daylight.', '4:3'),
+    _slot('corner_left', 'angles', 'Corner, left', f'A photograph of {_B} with the camera moved well to its left, standing at the far end of the side street: the left side wall fills most of the frame in steep perspective and the main facade is seen edge-on at the right. The whole building in frame.', '4:3'),
+    _slot('corner_right', 'angles', 'Corner, right', f'A photograph of {_B} with the camera moved well to its right, standing far along the street: the main facade runs away from the camera in steep perspective towards the left of the frame. The whole building in frame.', '4:3'),
+    _slot('street_level', 'angles', 'Street level', f'A photograph of {_B} from the pavement right beside its wall, the camera low and tilted steeply up so the facade towers overhead and converges towards the sky; only the lower floors and the shopfront are fully seen.', '3:4'),
     _slot('aerial', 'angles', 'From above', f'An aerial drone photograph of {_B} and the streets around it, seen from above at an angle.', '16:9'),
     _slot('far', 'angles', 'From down the street', f'A photograph of {_B} from far down the street, the building among its neighbours.', '16:9'),
     _slot('entrance', 'details', 'Entrance', f'A photograph of the main entrance of {_B}, the doors, steps and sign.', '3:4'),
@@ -246,7 +251,8 @@ def size(aspect):
 def slot_prompt(kind, slot, description='', keep_clothes=True):
     """The full edit prompt of a slot: the change it asks for plus the words that hold the subject still."""
     text = slot['prompt']
-    if kind in ('object', 'vehicle', 'building') and slot['id'] != 'front':
+    # A product's front slot may match its reference; a vehicle's or building's front is a real new camera place.
+    if kind in ('object', 'vehicle', 'building') and (slot['id'] != 'front' or kind != 'object'):
         thing = SHAPE_WORDS.get(kind, ('object',))[0]
         text = 'Make a new photograph of the %s in <Picture 1>. ' % thing + text + (
             ' Do not copy the camera angle, background or lighting of <Picture 1>; only the %s stays the same.' % thing)

@@ -1,6 +1,7 @@
 """Training captions and likeness checks, written as questions for the installed prompt model (Qwen3-VL).
 
-A subject LoRA learns what the captions leave out: the trigger word comes to mean everything that is in every picture
+A subject LoRA learns what the captions leave out (so lettering on an object is always written out, or the trigger
+word becomes the text on its sign): the trigger word comes to mean everything that is in every picture
 but never named. So a character caption names the pose, framing, expression, clothes, place and light, and never the
 face, hair or body; an object caption names the setting and never the object's own look. A style caption is the
 opposite: it names the content and never the style.
@@ -22,7 +23,10 @@ _RULES = {
     'subject_object': (
         'Describe this photo for a training caption in 12 to 35 words. Name the camera angle and framing, what the '
         'object is resting on or who is holding or using it, the background and place, and the lighting. Do NOT '
-        'describe the object\'s own colour, shape, material, markings, logo or brand: refer to it only as "the {cls}".'),
+        'describe the object\'s own colour, shape, material, markings, logo or brand: refer to it only as "the {cls}". '
+        'The one exception is readable lettering: when the object shows words or numbers (a sign, a name, a number on '
+        'its side), write them out exactly, for example: the sign reading LUNA, the number 7 on the door. Otherwise the '
+        'trigger word is learned as the lettering and gets written on signs.'),
     'style': (
         'Describe the content of this picture for a training caption in 15 to 40 words: the subject, what is '
         'happening, the setting, the composition and the time of day. Do NOT mention the art style, medium, '

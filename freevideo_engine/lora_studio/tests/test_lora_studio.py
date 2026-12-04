@@ -294,7 +294,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual((mug['shape'], plans.plan_key(mug)), ('product', 'object'))
         info = self.context.info()
         self.assertTrue({'vehicle', 'building', 'object'} <= set(info['plans']))
-        self.assertEqual(info['trial_shapes'], ['vehicle', 'building'])
+        self.assertEqual(info['trial_shapes'], ['building'])
         for bad in (dict(kind='character', shape='vehicle'), dict(kind='object', shape='boat')):
             with self.assertRaises(ValueError):
                 self.store.create(dict(name='x', **bad))
