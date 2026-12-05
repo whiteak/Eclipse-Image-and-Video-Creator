@@ -303,6 +303,17 @@ class StoreTests(unittest.TestCase):
         self.assertIn('the lettering reading "LUNA"', line)
         self.assertEqual(captions.with_trigger('the sign reading LUNA, dusk', 't', 'building', 'object', 'subject', 'LUNA').count('LUNA'), 1)
         self.assertIn('reads "LUNA"', training.default_test_prompt(sign))
+        # Only a caption that writes the lettering out as the sign's words counts: a bare or partial word does not.
+        for caption, written in (('the sign reading LUNA, dusk', True), ('a sign that says "luna" over the door', True),
+                                 ('signage with the words Luna above the door', True), ('lettering: LUNA', True),
+                                 ('Luna Park rides in the background', False), ('a lunar eclipse above the roof', False),
+                                 ('', False)):
+            self.assertEqual(captions.names_lettering(caption, 'LUNA'), written, caption)
+        for caption, written in (('a bar with stools by the window', False), ('a sign above a bar with stools', False), ('a steel barrier at the kerb', False),
+                                 ('the sign reading BAR 14', True), ('neon sign reading "BAR" in red', True)):
+            self.assertEqual(captions.names_lettering(caption, 'BAR'), written, caption)
+        self.assertIn('the lettering reading "BAR"', captions.with_trigger('a bar with stools, night', 't', 'building', 'object', 'subject', 'BAR'))
+        self.assertTrue(captions.names_lettering('the sign reading Table  14', 'TABLE 14'))
         self.assertEqual(self.store.update(sign['id'], dict(lettering=''))['lettering'], '')
         self.assertNotIn('lettering', self.store.create(dict(name='Ann', kind='character', lettering='X')))
         for bad in (dict(kind='character', shape='vehicle'), dict(kind='object', shape='boat')):

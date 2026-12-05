@@ -105,6 +105,23 @@ def fix_framing(caption, crop):
     return ', '.join([lead] + phrases)
 
 
+# Words that introduce what a sign says ("the sign reading LUNA", "a plate that says BAR 14").
+_READS = r'(?:reading|reads|read|says|saying|spelling|spells|lettering|letters|words?)'
+
+
+def names_lettering(caption, lettering):
+    """True when the caption already writes out the lettering as what the sign says: the whole words, in quotes or
+    within a few words after "reading", "says", "the words" and the like. A bare match is not enough: "a bar with stools"
+    does not write out a sign reading BAR, and "barrier" or "Luna Park" must not stand in for BAR or LUNA."""
+    words = r'\s+'.join(re.escape(w) for w in (lettering or '').split())
+    if not words:
+        return True
+    whole = r'(?<![\w])%s(?![\w])' % words
+    quoted = r'["\'\u201c\u2018]\s*%s\s*["\'\u201d\u2019]' % words
+    after = r'\b%s\b(?:\W+\w+){0,3}?\W+%s' % (_READS, whole)
+    return bool(re.search(quoted, caption, re.IGNORECASE) or re.search(after, caption, re.IGNORECASE))
+
+
 def with_trigger(caption, trigger, class_word='', kind='character', mode='subject', lettering=''):
     """The caption as written to the .txt file: the trigger word first, then the class word for a subject set.
 
@@ -113,7 +130,7 @@ def with_trigger(caption, trigger, class_word='', kind='character', mode='subjec
     write it out (PC test, 4 Dec 2026), and the trigger word then appeared on the building's sign."""
     caption = clean(caption)
     lettering = (lettering or '').strip().strip('"')
-    if lettering and lettering.lower() not in caption.lower():
+    if lettering and not names_lettering(caption, lettering):
         caption = '%s, the lettering reading "%s"' % (caption, lettering) if caption else 'the lettering reading "%s"' % lettering
     trigger = (trigger or '').strip()
     if not trigger:
