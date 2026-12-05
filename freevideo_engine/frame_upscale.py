@@ -71,12 +71,13 @@ def _grid(value):
     return int(math.floor(value / 8 + .5)) * 8
 
 
-def size(width, height):
-    """The 4K size for a width x height picture, or None when that would not make it larger."""
+def size(width, height, long_side=LONG_SIDE):
+    """The 4K size for a width x height picture (or the size whose long side is long_side, such as 1920 for a film's
+    1080p master), or None when that would not make it larger."""
     if any(type(n) is not int or n <= 0 for n in (width, height)):
         return None
     longest = max(width, height)
-    for side in range(LONG_SIDE, 7, -8):
+    for side in range(int(long_side), 7, -8):
         target = _grid(width * side / longest), _grid(height * side / longest)
         if min(target) >= 8 and math.ceil(target[0] / 16) * math.ceil(target[1] / 16) <= MAX_MACROBLOCKS:
             break
@@ -129,7 +130,7 @@ def work_request(output_directory, relative):
     return video, state
 
 
-def inspect(path):
+def inspect(path, long_side=LONG_SIDE):
     """One 24 fps picture stream (and any sound, copied as is): its size and frame count."""
     import av
     try:
@@ -147,9 +148,9 @@ def inspect(path):
         raise NotUpscalable('missing')
     if rate is None or Fraction(rate) != 24:
         raise NotUpscalable('fps')
-    if size(width, height) is None:
+    if size(width, height, long_side) is None:
         raise NotUpscalable('size_4k')
-    return dict(width=width, height=height, frames=frames, sound=sound)
+    return dict(width=width, height=height, frames=frames, sound=sound, size=size(width, height, long_side))
 
 
 def needed_bytes(frames):
@@ -297,7 +298,7 @@ def write(source, target, video, frame, emit, check):
     unchanged and interleaved. Memory: one source and one output frame."""
     import av
     import numpy as np
-    width, height = size(video['width'], video['height'])
+    width, height = video.get('size') or size(video['width'], video['height'])
     with av.open(str(source)) as reader, av.open(str(source)) as sound_reader:
         stream = reader.streams.video[0]
         sound = sound_reader.streams.audio[0] if sound_reader.streams.audio else None
@@ -375,7 +376,7 @@ def _convert(request, emit, check):
     from .disk_space import free_bytes
     source, root, work, target = Path(request['source']), Path(request['root']), Path(request['work']), Path(request['target'])
     device = request.get('device', 'cuda')
-    video = inspect(source)
+    video = inspect(source, request.get('long_side') or LONG_SIDE)
     if free_bytes(target.parent) < needed_bytes(video['frames']):
         raise UpscaleError('upscale_disk', 'Not enough disk space to save the 4K video (about %d MB is needed). Free some '
                            'space on the drive that holds the output folder, then try again'
@@ -400,7 +401,7 @@ def _convert(request, emit, check):
     if device == 'cuda':
         torch.cuda.reset_peak_memory_stats()
     frames = write(source, target, video, frame, emit, check)
-    return dict(frames=frames, width=size(video['width'], video['height'])[0], height=size(video['width'], video['height'])[1],
+    return dict(frames=frames, width=video['size'][0], height=video['size'][1],
                 seconds=round(time.monotonic() - started, 2), device=device, model='realesr-general-x4v3',
                 weights_sha256=catalog()['files'][0]['sha256'], tile=TILE, sound=video['sound'],
                 torch_peak_reserved_bytes=torch.cuda.max_memory_reserved() if device == 'cuda' else None,
@@ -408,7 +409,7 @@ def _convert(request, emit, check):
 
 
 def upscale(source, target, *, root, device='cuda', python=None, environ=None, progress=None, interrupted=None,
-            release_models=None):
+            release_models=None, long_side=LONG_SIDE):
     """Upscale in a supervised child, writing target; returns the child's summary.
 
     progress receives {stage, label, done, total, unit}: bytes while the model downloads, then frames. Cancelling
@@ -422,7 +423,8 @@ def upscale(source, target, *, root, device='cuda', python=None, environ=None, p
     check()
     with tempfile.TemporaryDirectory(prefix='.frame-upscale-', dir=target.parent) as directory:
         work = Path(directory)
-        request = dict(source=str(Path(source).resolve()), root=str(root), work=str(work), target=str(target), device=device)
+        request = dict(source=str(Path(source).resolve()), root=str(root), work=str(work), target=str(target), device=device,
+                       long_side=int(long_side))
         (work / 'request.json').write_text(json.dumps(request), encoding='utf-8')
         command = processes.module_command('freevideo_engine.frame_upscale', '--request', work / 'request.json')
         if python is not None:

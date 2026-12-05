@@ -128,6 +128,8 @@ def check(play, single_seconds=BLOCK_SECONDS):
     # The brand preset whose end card, look and sound finish the joined film (finish.py); a folder name, never a path.
     if 'cast_pictures' in play and play['cast_pictures'] not in CAST_PICTURES:
         problem('/cast_pictures', 'must be one of: %s' % ', '.join(CAST_PICTURES))
+    if 'master' in play and play['master'] not in ('1080p', '4k', 'off'):
+        problem('/master', 'must be one of: 1080p, 4k, off')
     if 'brand' in play and (not isinstance(play['brand'], str) or not BRAND.fullmatch(play['brand'])):
         problem('/brand', 'must be the name of a brand preset')
     if 'transition_seconds' in play and (type(play['transition_seconds']) not in (int, float)

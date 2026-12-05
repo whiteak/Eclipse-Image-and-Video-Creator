@@ -1380,6 +1380,25 @@ def upscale_frames(upscale_from, output_directory, *, source=None, environ=None,
         write_debug(output, bridge=state)
 
 
+def upscale_file(video, output, *, long_side=1920, source=None, environ=None, interrupted=None):
+    """A joined or finished film made larger frame by frame (frame_upscale, Real-ESRGAN general x4v3, BSD-3-Clause)
+    into output, long side long_side (1920: a 1080p master), its sound copied as is. Returns the worker's summary.
+    Used by films after the join; a graphics card is needed, and the caller waits until no render is running."""
+    from . import frame_upscale
+    source = Path(source or source_root()).resolve()
+    root, machine = installation(source, environ)
+    backend = machine.get('device_backend', 'cuda')
+    if backend not in ('cuda', 'mps'):
+        raise ValueError('Upscaling needs a graphics card')
+    environment = engine_environment(root, source, environ)
+    environment.update(FREEVIDEO_HOME=str(root), PYTHONPATH=str(source), PYTHONUNBUFFERED='1',
+                       PYTHONUTF8='1', PYTHONIOENCODING='utf-8', NO_COLOR='1')
+    for key in ('FREEVIDEO_RUNTIME_LOCK_FD', 'FREEVIDEO_RUNTIME_LOCK_HANDLE'):
+        environment.pop(key, None)
+    return frame_upscale.upscale(video, output, root=root, device=backend, python=machine['python'], environ=environment,
+                                 interrupted=interrupted, long_side=long_side)
+
+
 def engine_environment(root, source, environ=None):
     if sys.platform == 'darwin':
         from .macos_bootstrap import environment

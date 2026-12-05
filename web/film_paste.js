@@ -490,15 +490,18 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
                 live.dataset.state = view.status;
                 if (host === result && (view.status === 'finished' || ['failed', 'cancelled'].includes(view.status) || view.error_en || view.stalled)) say.textContent = '';
                 if (view.status === 'finished' && output) {
-                    head.textContent = output.finishing ? t('Adding the end card…', '正在加片尾…') : t('Your film is ready', '影片完成了');
-                    detail.textContent = output.report?.summary || t(`${shots.total || ''} shots, ${Math.round(output.seconds || 0)} seconds.`, `${shots.total || ''} 个镜头，${Math.round(output.seconds || 0)} 秒。`);
+                    head.textContent = output.finishing ? t('Adding the end card…', '正在加片尾…')
+                        : output.mastering ? t('Your film is ready. Making the larger master copy…', '影片完成了，正在制作高清母版…') : t('Your film is ready', '影片完成了');
+                    if (output.master) detail.dataset.master = output.master;
+                    detail.textContent = [output.report?.summary || t(`${shots.total || ''} shots, ${Math.round(output.seconds || 0)} seconds.`, `${shots.total || ''} 个镜头，${Math.round(output.seconds || 0)} 秒。`),
+                        output.master ? t('Master copy saved in the output folder under finished.', '高清母版已保存在输出文件夹的 finished 中。') : ''].filter(Boolean).join(' ');
                     fill.style.width = '100%';
                     if (!output.finishing && output.library_id) {
+                        const first = open.hidden;
                         open.hidden = false;
                         open.onclick = async () => { forget(); dialog.close(); (await import('./library.js')).openLibrary(t, {selectedWork: output.library_id}); };
-                        dialog.addEventListener('close', forget, {once: true});
-                        if (host === result) open.focus();
-                        return;
+                        if (first) { dialog.addEventListener('close', forget, {once: true}); if (host === result) open.focus(); }
+                        if (!output.mastering) return;   // the master copy is still being made: keep reading
                     }
                 } else if (['failed', 'cancelled'].includes(view.status)) {
                     head.textContent = view.status === 'cancelled' ? t('The film was stopped', '影片已停止') : t('The film could not finish', '影片没能完成');

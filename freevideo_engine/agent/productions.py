@@ -33,6 +33,11 @@ MAX_GENERATION = 4  # Generations are zero-based: original 0, reshoots 1 through
 MAX_CHILDREN = 60   # Includes assembly, rejected submissions and resumed attempts.
 MAX_WAITERS = 32    # Long GET waits served at once; more callers receive the current state.
 MAX_WAIT = 25
+# A joined film's master copy, made larger frame by frame once the film is joined (and its end card added): the long
+# side in pixels. screenplay.master picks one; '1080p' unless it says otherwise (6 Dec 2026: films render 1344x768).
+MASTERS = {'1080p': 1920, '4k': 3840, 'off': None}
+DEFAULT_MASTER = '1080p'
+MASTER_WAIT = 6 * 3600   # seconds a master waits for the graphics card to be free of renders before it gives up
 READY_SECONDS = 20.  # A long shot that needs the first table after a start waits this long more, then is asked to retry.
 REQUEST_ID = re.compile(r'r-[0-9a-f]{32}')
 _NAME = re.compile(r'[A-Za-z0-9_-]{1,64}')
@@ -282,6 +287,7 @@ class Productions:
         self.transcribe = take_qa.recognise
         self._inspecting = set()
         self._branding = set()
+        self._mastering = set()
         self._looking = set()
         # note(session, event) writes what the built-in director did into the film's conversation.
         self.note = None
@@ -878,6 +884,9 @@ class Productions:
             output['finished'] = ((record.get('branded') or {}).get(output['job']) or {}).get('video')
             # True while the end card is being added (a minute or more for a long film): finished is null until then.
             output['finishing'] = (record['state'].get('id'), output['job']) in self._branding
+            # The larger master copy (1080p unless the screenplay says otherwise), and True while it is being made.
+            output['master'] = ((record.get('mastered') or {}).get(output['job']) or {}).get('video')
+            output['mastering'] = (record['state'].get('id'), output['job']) in self._mastering
             report = (record.get('reports') or {}).get(output['job']) or {}
             output['report'] = dict(path=report.get('path'), state=report.get('state'), summary=report.get('summary'))
         value['stalled'] = errors.with_reason(deepcopy(record.get('stalled')))
@@ -1230,6 +1239,7 @@ class Productions:
             self._save(draft)
         self._projects(identity)
         self._brand(identity)
+        self._master(identity)
         self._film_report(identity)
         self._inspect_takes(identity)
 
@@ -1267,6 +1277,72 @@ class Productions:
                 return
             draft = deepcopy(self._record(identity))
             draft.setdefault('branded', {})[join] = saved
+            self._bump(draft)
+            self._save(draft)
+        self._noted(identity, dict(action='finish', shot=None, reason=words[:400]))
+
+    def _master(self, identity):
+        """Make every joined film's master copy, larger frame by frame (MASTERS), off the lock: from the copy with the end
+        card when the film has a brand (once that copy exists), else from the join. One try per joined film; the
+        smaller film stays either way."""
+        record = self._record(identity)
+        play = record['state']['screenplay']
+        long_side = MASTERS.get(play.get('master', DEFAULT_MASTER))
+        if not long_side:
+            return
+        branded, brand = record.get('branded') or {}, play.get('brand')
+        for output in record['state']['outputs']:
+            join = output['job']
+            if join in (record.get('mastered') or {}) or (identity, join) in self._mastering or not output.get('library_id'):
+                continue
+            if isinstance(brand, str) and brand and join not in branded:
+                continue   # the end card first, so the master carries it
+            source = (branded.get(join) or {}).get('video')
+            self._mastering.add((identity, join))
+            threading.Thread(target=self._master_run, daemon=True, name='master-' + identity,
+                             args=(identity, join, output['library_id'], source, long_side)).start()
+
+    def _gpu_busy(self):
+        port = self.jobs.port
+        return any(getattr(thing, name, lambda: False)() for thing, name in (
+            (self.jobs, 'runner_busy'), (port, 'queue_busy'), (port, 'image_busy'), (port, 'vlm_busy')))
+
+    def _master_run(self, identity, join, library, source, long_side):
+        from ..report_card import take_folder
+        label = '4k' if long_side >= 3840 else '%dp' % round(long_side * 9 / 16)
+        try:
+            video = Path(source) if source else take_folder(self.jobs.port.output_root, library) / 'video.mp4'
+            out = Path(self.jobs.port.output_root) / 'finished' / ('%s-%s.mp4' % (
+                video.stem if source else str(library).replace('/', '-'), label))
+            out.parent.mkdir(parents=True, exist_ok=True)
+            waited = 0.
+            while self._gpu_busy() and waited < MASTER_WAIT and not self._closed.is_set():
+                time.sleep(15)
+                waited += 15
+            if self._gpu_busy():
+                raise RuntimeError('the graphics card stayed busy')
+            from ..comfy_bridge import upscale_file
+
+            def closing():
+                if self._closed.is_set():
+                    raise InterruptedError('Eclipse is closing')
+            made = upscale_file(video, out, long_side=long_side, interrupted=closing)
+            saved = dict(done=True, video=str(out), size='%dx%d' % (made['width'], made['height']), seconds=made.get('seconds'))
+            words = 'Master copy made at %s: %s' % (saved['size'], out)
+        except Exception as error:  # noqa: BLE001 - the film is there either way
+            if type(error).__name__ == 'NotUpscalable':
+                saved = dict(done=True, video=None, skipped='already this size or larger')
+                words = 'No master copy was needed: the film is already %s or larger.' % label
+            else:
+                logging.getLogger(__name__).warning('A film master was not made (%s)', type(error).__name__)
+                saved = dict(done=True, video=None, error=str(error)[:200] or type(error).__name__)
+                words = 'The %s master could not be made (%s). The film itself is ready.' % (label, saved['error'])
+        with self.changed:
+            self._mastering.discard((identity, join))
+            if identity not in self.records:
+                return
+            draft = deepcopy(self._record(identity))
+            draft.setdefault('mastered', {})[join] = saved
             self._bump(draft)
             self._save(draft)
         self._noted(identity, dict(action='finish', shot=None, reason=words[:400]))
