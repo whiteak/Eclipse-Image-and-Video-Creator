@@ -218,7 +218,7 @@ try {
     Write-Host 'Existing files are retained. Retry the same command after resolving the reported issue.'
     $freevideoReportLog = ''
     if ($bootstrapLog -and (Test-Path -LiteralPath $bootstrapLog)) { $freevideoReportLog = " and attach $bootstrapLog" }
-    Write-Host ("To report it: open a new issue at https://github.com/FlashML-org/FreeVideo/issues/new with this message" + $freevideoReportLog + '.')
+    Write-Host ("To report it: open a new issue at https://github.com/whiteak/Eclipse-Image-and-Video-Creator/issues/new with this message" + $freevideoReportLog + '.')
 } finally {
     [Console]::OutputEncoding = $freevideoConsoleEncoding
     foreach ($name in $freevideoSavedEnvironment.Keys) {

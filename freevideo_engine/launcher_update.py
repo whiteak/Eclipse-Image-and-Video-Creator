@@ -34,7 +34,7 @@ ed25519, keys = load('freevideo_ed25519'), load('freevideo_update_keys')
 
 # Personal fork: update checks look at this fork's releases only, so an upstream release can't
 # replace local changes. The fork publishes no releases, so no update is ever offered.
-REPOSITORY = 'whiteak/FreeVideo-AI-'
+REPOSITORY = 'whiteak/Eclipse-Image-and-Video-Creator'
 # Mirror repository on the ModelScope domestic site; the release script uploads each release there.
 MIRROR_BASE = 'https://modelscope.cn/models/BowenXue/FreeVideo-releases/resolve/master'
 # ModelScope redirects large files to its regional CDN: cdn-lfs-cn-<n>.modelscope.cn.

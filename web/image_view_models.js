@@ -8,7 +8,8 @@ import { localized } from './i18n_tables.js';
 
 export const IMAGE_MODELS = Object.freeze([
     {id: 'minimax-h3-image', name: 'MiniMax H3 Image', short: 'H3 Image'},
-    {id: 'qwen-image-2.1-turbo', name: 'Qwen-Image 2.1', short: 'Qwen-Image 2.1'},
+    // Qwen-Image 2.1 is published under the Qwen Research License (non-commercial): said wherever it is picked.
+    {id: 'qwen-image-2.1-turbo', name: 'Qwen-Image 2.1', short: 'Qwen-Image 2.1', research: true},
     {id: 'moss-image-sft', name: 'MOSS-Image', short: 'MOSS-Image'},
 ]);
 
@@ -118,6 +119,7 @@ export function modelPicker({host, onPick, onInstall, onPause}) {
             const row = el('div', 'fv-iv-mopt'); row.setAttribute('role', 'option'); row.tabIndex = -1; row.dataset.model = model.id; row.dataset.state = state.state;
             row.setAttribute('aria-selected', String(model.id === last.chosen)); row.setAttribute('aria-disabled', String(state.state === 'unavailable'));
             const text = el('span', 'fv-iv-mopt-tx'); text.append(el('b', '', model.name), el('small', '', statusLine(state)));
+            if (model.research) text.append(el('small', 'fv-iv-mopt-licence', t('Research licence: not for work you sell', '研究许可：不可用于商业作品')));
             row.append(icon('check', 'fv-iv-mopt-mark'), text);
             const act = actionOf(state);
             if (act) {

@@ -5,111 +5,92 @@
   </picture>
 </div>
 
-<p align="center"><b>Eclipse Image and Video Creator</b> is a personal fork of <a href="https://github.com/FlashML-org/FreeVideo">FreeVideo</a> by FlashML (Apache-2.0). The original licence and credits are kept in this repository.</p>
+<p align="center"><b>Eclipse Image and Video Creator</b> makes pictures, videos and whole films on your own computer: write or paste a story, and Eclipse storyboards it, films every shot, checks each take, reshoots weak ones, joins them and adds your end card.</p>
 
-<p align="center">
-| <a href="https://github.com/FlashML-org/FreeVideo/releases/latest/download/FreeVideo.exe"><b>Windows</b></a> | <a href="https://github.com/FlashML-org/FreeVideo/releases/latest/download/FreeVideo-Mac-arm64.dmg"><b>macOS</b></a> | <a href="https://github.com/FlashML-org/FreeVideo/releases/latest/download/FreeVideo-Linux-x86_64.AppImage"><b>Linux</b></a> | <a href="docs/community-results.md"><b>Community Results</b></a> | <a href="https://freevideo-community.pages.dev/#gallery"><b>Gallery</b></a> | <a href="https://discord.gg/MsA277cJzZ"><b>Discord</b></a> | <a href="https://freevideo-community.pages.dev/qq"><b>QQ Group</b></a> | <a href="https://freevideo-community.pages.dev/wechat"><b>WeChat Group</b></a> |
-</p>
+<p align="center">Eclipse is built on <a href="https://github.com/FlashML-org/FreeVideo">FreeVideo</a> by FlashML (Apache-2.0). The original licence, notices and credits are kept below and in <a href="NOTICE">NOTICE</a>.</p>
 
-<p align="center">English · <a href="README.zh-CN.md">中文</a></p>
+## What it does
 
-Make videos on the computer you already own. Powered by [Video DeltaNet (VDN)](https://openvdn.github.io/), Eclipse runs MiniMax H3 in as little as 8 GB of VRAM and 16 GB of RAM on NVIDIA graphics cards with compute capability 8.0 or higher (such as the RTX 30 series or newer, professional cards included), with acceleration adapted to your&nbsp;hardware. Apple silicon Macs run a preview.
+- **Films from a story.** A chatbot writes the script, you paste it into **Films**, and Eclipse draws a storyboard, films each shot, judges every take and joins the film with sound evened out and your brand's end card.
+- **Cast cards.** Save each character's pictures, outfit, height and voice once, so they look the same in every shot. Put people in a prompt with `@Name`.
+- **Every take is checked.** The Report Card scores each face against its cast card, listens for the spoken line, and checks loudness, cuts, hands, clothes and the set. Weak takes are reshot, and faces just under the bar are redrawn from the cast card photos.
+- **Pictures.** H3 Image and Qwen-Image for stills, posters and starting frames, with a face check against your cast.
+- **LoRA Studio.** Train your own character, vehicle, product or style LoRA on this computer. See the [LoRA Studio guide](docs/LoRA-Studio.md).
+- **Editing and finishing.** A timeline editor, film looks, brand end cards in wide and tall, captions, upscaling and 60 fps.
+- **Runs locally.** MiniMax H3 video on NVIDIA cards from 8 GB of video memory and 16 GB of RAM, using FreeVideo's low-memory engine.
 
-https://github.com/user-attachments/assets/ecda7d0d-7fbe-4e0c-8c29-8f3315bafc15
+## Requirements
 
-<p align="center"><a href="https://freevideo-community.pages.dev/#gallery">More clips and the four quality levels side by side in the gallery →</a></p>
+- Windows 10 or 11 (64-bit) or Linux, with an NVIDIA graphics card of compute capability 8.0 or newer (RTX 30 series or later).
+- 16 GB of RAM at least; more helps with films.
+- Plenty of free disk space: the video, picture and voice models together take well over 100 GB.
+- [Git](https://git-scm.com/downloads).
+- The face and speech checkers are set up from inside Eclipse (see [After installing](#after-installing)). Without them, films still work but faces and spoken lines are not scored. Read [Licences](#licences) before selling videos.
 
-## News
+## Install
 
-- **2026-11-10** · **[v0.5.0](https://github.com/FlashML-org/FreeVideo/releases/tag/v0.5.0): H3 Image.** Pictures up to 16 MP locally, from 8 GB of VRAM.
-- **2026-10-13** · **[v0.4.0](https://github.com/FlashML-org/FreeVideo/releases/tag/v0.4.0): AI agents, minute-long videos and an editing view.** Let an AI agent such as Claude Code or Codex make videos on its own, generate videos over a minute long, and edit them on a timeline.
-- **2026-10-07** · **[v0.3.2](https://github.com/FlashML-org/FreeVideo/releases/tag/v0.3.2): preview first.** See a half-resolution preview first and finish only the videos you like.
-- **2026-10-07** · **[v0.3.0](https://github.com/FlashML-org/FreeVideo/releases/tag/v0.3.0): a faster int8 model.** GeForce and RTX 30-series cards switch to int8; an RTX 3090 makes a 5-second video about 2.3x faster.
-- **2026-10-06** · **[Gallery](https://freevideo-community.pages.dev/#gallery) is live.** Watch 20-second clips made with Eclipse, and the four quality levels side by side.
-- **2026-10-06** · **[v0.2.3](https://github.com/FlashML-org/FreeVideo/releases/tag/v0.2.3): videos carry their workflow.** Drop a Eclipse video onto the ComfyUI canvas to restore its prompt, seed and settings. Earlier videos can get theirs too.
-- **2026-10-05** · **[v0.2.0](https://github.com/FlashML-org/FreeVideo/releases/tag/v0.2.0): four quality levels.** Choose Light, Medium, High or Max for each video; higher levels give higher quality but take longer. Results can be exported as sharing images or videos with the generation time and GPU.
-- **2026-10-05** · **[v0.1.2](https://github.com/FlashML-org/FreeVideo/releases/tag/v0.1.2): Eclipse on Mac.** Apple silicon Macs generate MiniMax H3 videos locally (preview).
-- **2026-10-03** · **Community LoRAs.** Use MiniMax H3 LoRAs right in your workflow. See [examples](docs/LoRA.md).
-- **2026-10-02** · **Eclipse is open source.** MiniMax H3 on consumer GPUs with as little as 8 GB of VRAM.
-
-## About
-
-Eclipse is a local inference engine for MiniMax H3 on consumer GPUs, built on [OpenVDN](https://github.com/OpenVDN)'s 8-step [VDN-H3](https://huggingface.co/OpenVDN/vdn-minimax-h3) model with [Video DeltaNet](https://openvdn.github.io/)'s hybrid attention.
-
-It coordinates VRAM, system memory and disk, adapting weight placement, compute precision and attention kernels to the available hardware. Eclipse runs as a ComfyUI plugin, with launchers for Windows, macOS and Linux. Its core features include:
-
-- **Hardware-adaptive execution**: Chooses the weight format for each GPU, int8 on GeForce RTX 30, 40 and 50 series cards and other Ampere cards, and FP8 on workstation and datacenter cards of newer architectures, and automatically probes the available attention kernels.
-- **Low-memory inference**: Weight streaming, asynchronous prefetching and chunked computation keep peak memory low, enabling inference with as little as 8 GB of VRAM and 16 GB of RAM.
-- **Multimodal inputs**: Text prompts, first and last frames, and image, video and audio references.
-- **Community LoRAs**: Use MiniMax H3 LoRAs in your workflow. See [examples](docs/LoRA.md).
-- **ComfyUI integration**: A dedicated creative workspace inside ComfyUI that supports two-pass sampling and batch generation and keeps a history of past creations. For finer control, switch to the node view to add LoRAs or customize the workflow.
-- **One-click deployment**: The Windows, Mac and Linux launchers set up ComfyUI, the runtime environment and the models, reuse existing models, and support offline installation.
-
-## Getting Started
+There is no installer download for Eclipse yet. Install it from this repository.
 
 ### Windows
 
-1. [Download FreeVideo.exe](https://github.com/FlashML-org/FreeVideo/releases/latest/download/FreeVideo.exe) and run it.
-2. Select an existing ComfyUI folder or install a new one. Existing model folders can be added for reuse; missing models are downloaded automatically.
-3. Click **Install & launch**. ComfyUI opens in the browser with the Eclipse workspace.
+```bat
+git clone https://github.com/whiteak/Eclipse-Image-and-Video-Creator.git Eclipse
+cd Eclipse
+setup.cmd
+```
 
-<div align="center">
-  <img alt="Eclipse creative workspace" src="https://github.com/user-attachments/assets/7647a6f8-4306-403c-b147-45d7a393e18d" width="92%">
-</div>
+Setup installs ComfyUI, the runtime and the models, then opens Eclipse in the browser. Afterwards, run `freevideo.cmd` to open it again.
 
-**Security software:** FreeVideo.exe is code-signed. If security software blocks FreeVideo.exe or quarantines files in the Eclipse folder, check that the SHA-256 of FreeVideo.exe matches the value on the release page, then restore the files and add the Eclipse folder to the software's exclusion list.
-
-**Offline installation:** Download the packages from [Quark](https://pan.quark.cn/s/c51235b84618) and drag the ZIP files into the launcher without extracting them. A fully offline installation needs the four model packs (video model, text encoder, video & audio decoder, and sampling caches), plus the environment package for a new ComfyUI installation. After importing only the environment package, you can also choose **Automatic download** for the models (v0.3.12 or newer). The audio reference cache is optional and is used only when a reference includes audio.
-
-### macOS (Apple silicon preview)
-
-1. [Download FreeVideo-Mac-arm64.dmg](https://github.com/FlashML-org/FreeVideo/releases/latest/download/FreeVideo-Mac-arm64.dmg), open it and drag **FreeVideo.app** into **Applications**.
-2. Open Eclipse, then select an existing ComfyUI folder or install a new one. Existing model folders can be added for reuse; the runtime environment and missing models are downloaded automatically.
-3. Click **Install & launch**. ComfyUI opens in the browser with the Eclipse workspace.
-
-This preview has been tested on an M5 Mac with 24 GB of unified memory. See the [Mac&nbsp;guide](docs/Mac.md) for generation times and memory.
-
-The Mac preview isn't notarized by Apple yet, so macOS blocks it the first time you open it. Download it only from the Releases page, then check the file and approve it as described in the [Mac guide](docs/Mac.md#first-open). This approves Eclipse only; your other security settings stay as they are.
-
-### Existing ComfyUI
-
-Install Eclipse as a custom node:
+### Into an existing ComfyUI
 
 ```bash
 cd ComfyUI/custom_nodes
-git clone https://github.com/FlashML-org/FreeVideo.git
+git clone https://github.com/whiteak/Eclipse-Image-and-Video-Creator.git FreeVideo
 ```
 
-Restart ComfyUI, open **Workflow → Browse Templates → Eclipse → FreeVideo-All-in-One**, and complete the setup in Eclipse **Settings**.
-
-To update, run `git pull` in `custom_nodes/FreeVideo` (or update the node in ComfyUI-Manager) and restart ComfyUI.
+Restart ComfyUI and open `http://127.0.0.1:8188/?freevideo=launch`. Finish the model setup in Eclipse **Settings › Models**.
 
 ### Linux
 
-**Desktop:** [Download FreeVideo-Linux-x86_64.AppImage](https://github.com/FlashML-org/FreeVideo/releases/latest/download/FreeVideo-Linux-x86_64.AppImage), make it executable and open it, then follow the same steps as on Windows.
-
-**Terminal or server:**
-
 ```bash
-git clone https://github.com/FlashML-org/FreeVideo.git && cd Eclipse
+git clone https://github.com/whiteak/Eclipse-Image-and-Video-Creator.git Eclipse && cd Eclipse
 ./setup.sh
 ```
 
-Setup installs Eclipse, ComfyUI and the models, then opens Eclipse in the browser. Afterwards, type `freevideo` to open it again. On a server, connect from your own computer through SSH, or run `freevideo server --listen 0.0.0.0` for an access link on your local network. See the [Linux guide](docs/Linux.md).
+Afterwards, type `freevideo` to open it again. See the [Linux guide](docs/Linux.md).
 
-### More details
+### After installing
 
-- [Eclipse Adaptive Execution Planner](docs/execution-planning.md)
-- [Community results](docs/community-results.md)
-- [Thanks to the community](docs/community-thanks.md)
+1. Open **Settings › Models** and press **Check and install** for the video and picture models.
+2. Open **Settings › Page check › Film checks** and press **Set up** for the face check and the speech check. Each gets its own Python under your home folder (`~/.eclipse/checkers`), so nothing on the computer needs to be set up by hand.
+3. Add your characters in **Cast** and your brand in **Settings › Brand**. Cast cards, LoRAs and brands stay on the computer they were made on; there is no one-step way to move them to another computer yet.
 
-### Support
+## Update
 
-Report bugs in [GitHub Issues](https://github.com/FlashML-org/FreeVideo/issues), or ask questions on [Discord](https://discord.gg/MsA277cJzZ), [QQ](https://freevideo-community.pages.dev/qq) or [WeChat](https://freevideo-community.pages.dev/wechat).
+Close Eclipse, run `git pull` in the Eclipse folder (or in `custom_nodes/FreeVideo`), and start it again. A change to the page only needs a browser refresh; a change to the engine needs a restart.
 
-## Citation
+Eclipse does not take FreeVideo's releases automatically. `update-fork.cmd` brings in new FreeVideo changes only when you run it, and asks before merging.
 
-Eclipse is based on VDN-H3. If you use Eclipse in your research, please cite the [Video DeltaNet paper](https://arxiv.org/abs/2609.20744):
+## Support
+
+Report bugs in [GitHub Issues](https://github.com/whiteak/Eclipse-Image-and-Video-Creator/issues). Eclipse's **Report a problem** button opens the same page with the details filled in.
+
+## Licences
+
+The code is released under the [Apache License 2.0](LICENSE). The models have their own licences, which matter if you sell what you make:
+
+- **MiniMax H3 video and H3 Image** ([H3 licence](https://huggingface.co/OpenVDN/vdn-minimax-h3-edge/blob/main/LICENSE), [H3 Image licence](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE)): outputs may be sold, but not used, shown or distributed in the United States, the European Union, the United Kingdom or South Korea; content shared publicly must say it is machine-generated; and outputs may not train other AI models. Large companies need MiniMax's permission (over US$20 million a year for H3, US$1 million for H3 Image).
+- **Not for work you sell:** Qwen-Image 2.1 (Qwen Research License), the optional Bandit sound separator (CC BY-NC 4.0), and the face checker's default model, insightface `buffalo_l` (non-commercial research). For paid work, set `FREEVIDEO_FACE_MODEL=auraface` to score faces with AuraFace (Apache 2.0) instead, and set its pass mark with `FREEVIDEO_FACE_BAR`.
+
+This is a summary, not legal advice. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for every component.
+
+## Credits
+
+Eclipse keeps FreeVideo's credits below.
+
+### Citation
+
+FreeVideo and Eclipse are based on VDN-H3. If you use it in your research, please cite the [Video DeltaNet paper](https://arxiv.org/abs/2609.20744):
 
 ```bibtex
 @article{xi2026videodeltanet,
@@ -120,19 +101,19 @@ Eclipse is based on VDN-H3. If you use Eclipse in your research, please cite the
 }
 ```
 
-## Team
+### FreeVideo team
 
-### Project Team
+#### Project team
 
 [Bowen Xue](https://github.com/KBRASK) · [Shuo Yang](https://github.com/andy-yang-1) · [Haocheng Xi](https://github.com/haochengxi) · [Xiaoze Fan](https://github.com/jason-fxz) · [Chenfeng Xu](https://github.com/chenfengxu714)
 
-### Special Thanks
+#### Special thanks
 
 Special thanks to [**AIwood爱屋研究室**](https://space.bilibili.com/503934057) and [**T8star-Aix**](https://space.bilibili.com/385085361) for testing the project and providing valuable feedback.
 
 *Listed in chronological order of participation.*
 
-## Acknowledgment
+### Acknowledgment
 
 We thank [OpenVDN](https://github.com/OpenVDN) for [Video DeltaNet / VDN-H3](https://github.com/OpenVDN/vdn-minimax-h3) and its open-source model weights, training code and inference implementation.
 
@@ -145,7 +126,3 @@ We also thank [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) for the 
 the [MiniMax H3 latent upscaler](https://huggingface.co/LBH-123-AI/Minimax_h3_latent_Upscaler),
 the [H3 text encoder for ComfyUI](https://huggingface.co/t8star/Vdn-Minimax-H3-Comfy) and
 [Qt for Python](https://doc.qt.io/qtforpython-6/).
-
-## License
-
-The code is released under the [Apache License 2.0](LICENSE). The model weights are licensed under the [MiniMax H3 Community License](https://huggingface.co/OpenVDN/vdn-minimax-h3-edge/blob/main/LICENSE), which includes territorial and acceptable-use restrictions.

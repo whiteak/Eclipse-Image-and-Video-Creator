@@ -3,7 +3,7 @@
 # cleanly (nothing changed) if the merge would conflict.
 $ErrorActionPreference = 'Stop'
 $Upstream = 'https://github.com/FlashML-org/FreeVideo.git'
-$ForkRepository = 'whiteak/FreeVideo-AI-'
+$ForkRepository = 'whiteak/Eclipse-Image-and-Video-Creator'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $Root
 

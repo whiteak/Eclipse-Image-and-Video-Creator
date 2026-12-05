@@ -259,7 +259,7 @@ export async function openSetup(options) {
     const imageHead = groupHead(t('Image models', '图像模型'), el('span', '', ''));
     const IMAGE_WORDS = {
         'minimax-h3-image': t('Default for the image view; clear lettering in images', '图像视图默认模型，图中文字清晰'),
-        'qwen-image-2.1-turbo': t('Another look, up to about 4 MP', '另一种画风，最大约 4 MP'),
+        'qwen-image-2.1-turbo': t('Another look, up to about 4 MP. Research licence: not for pictures or videos you sell', '另一种画风，最大约 4 MP。研究许可：不可用于商业作品'),
         'moss-image-sft': t('Images from a text prompt, up to about 4 MP', '根据文字提示出图，最大约 4 MP'),
     };
     for (const model of IMAGE_MODELS) {
