@@ -552,9 +552,28 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
         // A finished film can be changed here: another take of a shot, a shot filmed again with a note, joined again.
         const change = el('button', t('Change the film', '修改影片'), 'fv-film-live-change'); change.hidden = true;
         change.onclick = () => { change.hidden = true; void filmEditor(identity, live, () => follow(identity, host), t); };
+        // Delivery pack: 9:16, 4:5, 1:1 and 16:9 framed on the faces (with the film's end card), captions and a thumbnail.
+        const pack = el('button', t('Delivery pack', '交付包'), 'fv-film-live-change'); pack.hidden = true;
+        pack.title = t('9:16, 4:5, 1:1 and 16:9 framed on the faces, with captions (.srt) and a thumbnail, saved in the output folder under finished/pack',
+            '9:16、4:5、1:1、16:9 按人脸取景，附字幕 (.srt) 和封面图，保存到输出文件夹 finished/pack');
+        const packNote = el('p', '', 'fv-rc-note');
+        let packFor = null;
+        pack.onclick = async () => {
+            if (!packFor) return;
+            pack.disabled = true; packNote.className = 'fv-rc-note';
+            packNote.textContent = t('Making the delivery pack… this takes a few minutes.', '正在制作交付包……需要几分钟。');
+            const response = await api.fetchApi('/freevideo/export-pack', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'},
+                body: JSON.stringify({id: packFor.id, brand: packFor.brand || null})}).catch(() => null);
+            const result = response ? await response.json().catch(() => null) : null;
+            const names = [...(result?.videos || []), ...(result?.files || [])].map(v => String(v).split(/[\\/]/).pop());
+            packNote.textContent = response?.ok ? t('Saved in the output folder under finished/pack: {files}', '已保存到输出文件夹 finished/pack：{files}').replace('{files}', names.join(', '))
+                : (result?.error || t('Could not make the delivery pack.', '没能制作交付包。'));
+            packNote.className = response?.ok ? 'fv-rc-pass' : 'fv-rc-fail';
+            pack.disabled = false;
+        };
         // Done with it: a finished or stopped film is forgotten once seen, so the next visit starts clean.
         const forget = () => { try { if (localStorage.getItem(FOLLOW_KEY) === identity) localStorage.removeItem(FOLLOW_KEY); } catch { /* nothing kept */ } };
-        live.append(head, bar, detail, open, change);
+        live.append(head, bar, detail, open, change, pack, packNote);
         // A film from an earlier visit can be put away (filming itself carries on).
         if (host !== result) {
             const hide = el('button', t('Hide', '隐藏'), 'fv-film-live-hide'); hide.title = t('Stop showing this film here. Filming carries on.', '不再在这里显示这部影片，拍摄会继续。');
@@ -585,6 +604,7 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
                         const first = open.hidden;
                         open.hidden = false;
                         if (first && !live.querySelector('.fv-film-edit')) change.hidden = false;
+                        packFor = {id: output.library_id, brand: view.screenplay?.brand}; pack.hidden = false;
                         open.onclick = async () => { forget(); dialog.close(); (await import('./library.js')).openLibrary(t, {selectedWork: output.library_id}); };
                         if (first) { dialog.addEventListener('close', forget, {once: true}); if (host === result) open.focus(); }
                         if (!output.mastering) return;   // the master copy is still being made: keep reading

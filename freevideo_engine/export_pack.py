@@ -61,7 +61,8 @@ def shape(frame, size, centre, face_y=None):
 
 
 def export(video, folder, shapes=tuple(SHAPES), stem=None):
-    """Writes <folder>/<stem>-<shape>.mp4 for each shape (stem: the video's own name); returns the paths."""
+    """Writes <folder>/<stem>-<shape>.mp4 for each shape (stem: the video's own name); returns the paths. Frames are read
+    one at a time for each shape: a whole film held in memory (about 3 MB a frame) ran out of memory on long films."""
     import av
     import numpy as np
     from .finish import mix, read_audio
@@ -70,9 +71,11 @@ def export(video, folder, shapes=tuple(SHAPES), stem=None):
     with av.open(str(video)) as container:
         stream = container.streams.video[0]
         fps = float(stream.average_rate or 24)
-        frames = [f.to_ndarray(format='rgb24') for f in container.decode(stream)]
-    height, width = frames[0].shape[:2]
-    centres, heights = face_centres(video, fps, len(frames), width, height)
+        width, height = stream.codec_context.width, stream.codec_context.height
+        count = sum(1 for _ in container.decode(stream))
+    if not count:
+        raise ValueError('The video has no frames.')
+    centres, heights = face_centres(video, fps, count, width, height)
     rate = 48000
     voice = read_audio(video, rate)
     audio = mix(voice, None, rate, [], voice.shape[1] / rate, LOUDNESS) if voice.shape[1] else voice
@@ -81,28 +84,85 @@ def export(video, folder, shapes=tuple(SHAPES), stem=None):
         size = SHAPES[name]
         out = folder / ('%s-%s.mp4' % (stem or video.stem, name))
         part = out.with_name(out.stem + '.part.mp4')
-        with av.open(str(part), 'w') as container:
+        with av.open(str(part), 'w') as container, av.open(str(video)) as reader:
             vs = container.add_stream('libx264', rate=round(fps))
             vs.width, vs.height, vs.pix_fmt = size[0], size[1], 'yuv420p'
             vs.options = {'crf': '18', 'preset': 'medium'}
             aus = container.add_stream('aac', rate=rate) if audio.shape[1] else None
             if aus is not None:
                 aus.layout = 'stereo'
-            for frame, centre, face_y in zip(frames, centres, heights):
-                for packet in vs.encode(av.VideoFrame.from_ndarray(shape(frame, size, centre, face_y), format='rgb24')):
+            for index, decoded in enumerate(reader.decode(reader.streams.video[0])):
+                if index >= count:
+                    break
+                frame = decoded.to_ndarray(format='rgb24')
+                for packet in vs.encode(av.VideoFrame.from_ndarray(shape(frame, size, centres[index], heights[index]), format='rgb24')):
                     container.mux(packet)
             for packet in vs.encode():
                 container.mux(packet)
             if aus is not None:
                 for begin in range(0, audio.shape[1], 1024):
                     chunk = av.AudioFrame.from_ndarray(np.ascontiguousarray(audio[:, begin:begin + 1024]), format='fltp', layout='stereo')
-                    chunk.sample_rate = rate
+                    chunk.sample_rate, chunk.pts = rate, begin
                     for packet in aus.encode(chunk):
                         container.mux(packet)
                 for packet in aus.encode():
                     container.mux(packet)
         part.replace(out)
         written.append(str(out))
+    return written
+
+
+CUE_WORDS, CUE_SECONDS, CUE_GAP = 7, 3.2, .6
+
+
+def cues(words):
+    """Caption cues from heard words [{text, start, end}]: at most CUE_WORDS words and CUE_SECONDS long, a new cue after a
+    pause of CUE_GAP or after a full stop. Returns [(start, end, text)]."""
+    rows, current = [], []
+    for word in words:
+        text = str(word.get('text') or '').strip()
+        if not text:
+            continue
+        if current and (len(current) >= CUE_WORDS or word['start'] - current[-1]['end'] > CUE_GAP
+                        or word['end'] - current[0]['start'] > CUE_SECONDS or current[-1]['text'].endswith(('.', '?', '!'))):
+            rows.append(current)
+            current = []
+        current.append(dict(word, text=text))
+    if current:
+        rows.append(current)
+    return [(row[0]['start'], row[-1]['end'], ' '.join(w['text'] for w in row)) for row in rows]
+
+
+def srt(rows):
+    def stamp(seconds):
+        ms = max(0, round(seconds * 1000))
+        return '%02d:%02d:%02d,%03d' % (ms // 3600000, ms // 60000 % 60, ms // 1000 % 60, ms % 1000)
+    return ''.join('%d\n%s --> %s\n%s\n\n' % (i, stamp(a), stamp(b), text) for i, (a, b, text) in enumerate(rows, 1))
+
+
+def extras(video, folder, stem, words):
+    """The captions (<stem>.srt, from the heard words) and a thumbnail (<stem>-thumbnail.jpg: the sharpest frame of the
+    film's first half, past its opening). Returns the paths written; either is left out when it cannot be made."""
+    folder = Path(folder)
+    written = []
+    rows = cues(words or [])
+    if rows:
+        path = folder / ('%s.srt' % stem)
+        path.write_text(srt(rows), encoding='utf-8')
+        written.append(str(path))
+    try:
+        import tempfile
+        from PIL import Image
+        from .agent.media import sharpest_frames
+        with tempfile.TemporaryDirectory() as scratch:
+            png = Path(scratch) / 'frame.png'
+            found = sharpest_frames(video, [png, Path(scratch) / 'late.png'], edge=.15)
+            if found and found[0]:
+                path = folder / ('%s-thumbnail.jpg' % stem)
+                Image.open(png).convert('RGB').save(path, 'JPEG', quality=92)
+                written.append(str(path))
+    except Exception:   # noqa: BLE001 - the videos are the pack; a thumbnail is extra
+        pass
     return written
 
 
@@ -121,16 +181,18 @@ def _export_take(output_root, input_root, identity, brand, progress):
     video = take_folder(output_root, identity) / 'video.mp4'
     pack = Path(output_root) / 'finished' / 'pack'
     stem = identity.replace('/', '-')
-    if not brand:
-        return dict(videos=export(video, pack, stem=stem))
-    from .finish import brand as load_brand, finish, take_saturation
     from .report_card import speech
     from .subtitle_ears import decode_mono
-    folder, preset = load_brand(input_root, brand)
     try:
         words = speech.heard_words(decode_mono(video))
-    except Exception:   # no speech checker or no sound: the card goes 2.5 s before the end
+    except Exception:   # no speech checker or no sound: no captions, and the card goes 2.5 s before the end
         words = []
+    pack.mkdir(parents=True, exist_ok=True)
+    more = extras(video, pack, stem, words)
+    if not brand:
+        return dict(videos=export(video, pack, stem=stem), files=more)
+    from .finish import brand as load_brand, finish, take_saturation
+    folder, preset = load_brand(input_root, brand)
     saturation = take_saturation(video, preset)   # measured once on the take, the same grade for every shape
     raw = Path(tempfile.mkdtemp(prefix='eclipse-pack-'))
     try:
@@ -142,7 +204,7 @@ def _export_take(output_root, input_root, identity, brand, progress):
             finish(shaped, out, folder, preset, words, saturation=saturation)
             videos.append(str(out))
             progress(.4 + .6 * (index + 1) / len(shaped_all))
-        return dict(videos=videos)
+        return dict(videos=videos, files=more)
     finally:
         shutil.rmtree(raw, ignore_errors=True)
 
