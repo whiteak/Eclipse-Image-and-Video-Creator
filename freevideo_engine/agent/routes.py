@@ -2398,6 +2398,10 @@ def register():
     # Paste a film: the page plans and starts a pasted screenplay as the user (schema: page-only copies of the routes).
     routes.post('/freevideo/agent/drama/plan')(drama_handler('plan', local=True))
     routes.post('/freevideo/agent/drama/start')(drama_handler('start', local=True))
+    # Changing a finished film on its page, as the user: another take of a shot, a shot filmed again, the film joined again.
+    routes.post('/freevideo/agent/drama/{id}/shots/{shot}/choose')(drama_handler('choose', local=True))
+    routes.post('/freevideo/agent/drama/{id}/shots/{shot}/reshoot')(drama_handler('reshoot', local=True))
+    routes.post('/freevideo/agent/drama/{id}/finish')(drama_handler('finish', local=True))
 
     def cast_handler(operation, *, local=False):
         async def handler(request):

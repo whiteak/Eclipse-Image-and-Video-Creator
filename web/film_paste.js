@@ -239,6 +239,75 @@ function finishPicker(t) {
     return {row, value};
 }
 
+// The shots of a finished film with every usable take: pick another take, film a shot again with a note, then join the
+// film again (a new cut; earlier cuts stay in Creations). again(): follow the film once it is filming or joining again.
+async function filmEditor(identity, host, onAgain, t) {
+    const box = el('div', null, 'fv-film-edit');
+    host.append(box);
+    const say = el('p', '', 'fv-rc-note');
+    const videoURL = library => api.apiURL('/view?' + new URLSearchParams({filename: 'video.mp4', subfolder: 'FreeVideo/' + library, type: 'output'}));
+    const send = async (path, body, failed) => {
+        const response = await agentPost(api, `/freevideo/agent/drama/${encodeURIComponent(identity)}${path}`, body).catch(() => null);
+        const answer = response ? await response.json().catch(() => ({})) : {};
+        if (!response?.ok) { say.textContent = answer.error?.message || failed; say.className = 'fv-rc-fail'; return null; }
+        return answer;
+    };
+    const paint = async () => {
+        const response = await agentGet(api, `/freevideo/agent/v1/drama/${encodeURIComponent(identity)}`).catch(() => null);
+        const view = response?.ok ? await response.json().catch(() => null) : null;
+        box.replaceChildren(el('p', t('Change the film', '修改影片'), 'fv-film-live-head'));
+        if (!view) { box.append(el('p', t('Could not read the film. Try again.', '没能读取影片，请重试。'), 'fv-rc-fail')); return; }
+        box.append(el('p', t('Pick another take for any shot, or film a shot again with a note. Then join the film again; the earlier cut stays in Creations.',
+            '可为任一镜头换一条，或写上说明重拍某个镜头。然后重新剪辑成片；之前的成片仍保留在作品中。'), 'fv-rc-note'));
+        for (const shot of view.shots || []) {
+            const row = el('section', null, 'fv-film-edit-shot');
+            row.append(el('strong', t('Shot {n}: {id}', '镜头 {n}：{id}').replace('{n}', shot.index).replace('{id}', shot.id)));
+            const takes = el('div', null, 'fv-film-edit-takes');
+            for (const take of (shot.takes || []).filter(item => item.state === 'succeeded' && !item.stale && item.library_id)) {
+                const card = el('div', null, 'fv-film-edit-take');
+                const video = el('video'); video.src = videoURL(take.library_id); video.preload = 'metadata'; video.controls = true; video.playsInline = true;
+                const chosen = take.take === shot.chosen;
+                const pick = el('button', chosen ? t('In the film', '已在成片中') : t('Use this take', '用这一条'), chosen ? 'fv-rc-primary' : '');
+                pick.disabled = chosen; pick.setAttribute('aria-pressed', String(chosen));
+                pick.onclick = async () => {
+                    pick.disabled = true;
+                    if (await send(`/shots/${encodeURIComponent(shot.id)}/choose`, {take: take.take}, t('Could not pick that take.', '没能选用这一条。'))) {
+                        say.textContent = t('Take changed. Join the film again to see it in the cut.', '已更换。重新剪辑后即可在成片中看到。'); say.className = 'fv-rc-pass';
+                        await paint();
+                    } else pick.disabled = false;
+                };
+                card.append(video, el('span', t('Take {n}', '第 {n} 条').replace('{n}', take.take), 'fv-rc-note'), pick);
+                takes.append(card);
+            }
+            const again = el('div', null, 'fv-film-edit-again');
+            const note = el('input'); note.type = 'text'; note.maxLength = 400;
+            note.placeholder = t('What to change, for example: she looks at him, not the camera', '要改什么，例如：她看着他，而不是镜头');
+            const redo = el('button', t('Film this shot again', '重拍这个镜头'));
+            redo.onclick = async () => {
+                redo.disabled = true;
+                const body = note.value.trim() ? {note: note.value.trim()} : {};
+                if (await send(`/shots/${encodeURIComponent(shot.id)}/reshoot`, body, t('Could not film it again.', '没能重拍。'))) {
+                    box.remove(); onAgain();
+                } else redo.disabled = false;
+            };
+            again.append(note, redo);
+            row.append(takes, again);
+            box.append(row);
+        }
+        const join = el('button', t('Join the film again', '重新剪辑成片'), 'fv-rc-primary');
+        join.onclick = async () => {
+            join.disabled = true;
+            if (await send('/finish', {}, t('Could not join the film again.', '没能重新剪辑成片。'))) { box.remove(); onAgain(); }
+            else join.disabled = false;
+        };
+        const close = el('button', t('Done', '完成'));
+        close.onclick = () => { box.remove(); host.querySelector('.fv-film-live-change')?.removeAttribute('hidden'); };
+        const actions = el('div', null, 'fv-film-edit-actions'); actions.append(join, close);
+        box.append(actions, say);
+    };
+    await paint();
+}
+
 // story: words typed on Home with Film picked; they go into the chatbot instructions in place of the blank.
 export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
     ensureStyle();
@@ -480,9 +549,12 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
         const bar = el('div', null, 'fv-film-live-bar'), fill = el('i'); bar.append(fill);
         const detail = el('p', '', 'fv-film-live-detail');
         const open = el('button', t('Open the film', '打开影片'), 'fv-rc-primary fv-film-live-open'); open.hidden = true;
+        // A finished film can be changed here: another take of a shot, a shot filmed again with a note, joined again.
+        const change = el('button', t('Change the film', '修改影片'), 'fv-film-live-change'); change.hidden = true;
+        change.onclick = () => { change.hidden = true; void filmEditor(identity, live, () => follow(identity, host), t); };
         // Done with it: a finished or stopped film is forgotten once seen, so the next visit starts clean.
         const forget = () => { try { if (localStorage.getItem(FOLLOW_KEY) === identity) localStorage.removeItem(FOLLOW_KEY); } catch { /* nothing kept */ } };
-        live.append(head, bar, detail, open);
+        live.append(head, bar, detail, open, change);
         // A film from an earlier visit can be put away (filming itself carries on).
         if (host !== result) {
             const hide = el('button', t('Hide', '隐藏'), 'fv-film-live-hide'); hide.title = t('Stop showing this film here. Filming carries on.', '不再在这里显示这部影片，拍摄会继续。');
@@ -512,6 +584,7 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
                     if (!output.finishing && output.library_id) {
                         const first = open.hidden;
                         open.hidden = false;
+                        if (first && !live.querySelector('.fv-film-edit')) change.hidden = false;
                         open.onclick = async () => { forget(); dialog.close(); (await import('./library.js')).openLibrary(t, {selectedWork: output.library_id}); };
                         if (first) { dialog.addEventListener('close', forget, {once: true}); if (host === result) open.focus(); }
                         if (!output.mastering) return;   // the master copy is still being made: keep reading

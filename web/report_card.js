@@ -87,6 +87,15 @@ const css = `
 .fv-film .fv-film-live-bar{height:6px;border-radius:3px;background:rgb(var(--fv-solid3,30 30 40));overflow:hidden}
 .fv-film .fv-film-live-bar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--fv-accent-fill,#f2b544);transition:width .6s ease}
 .fv-film .fv-film-live-detail{margin:10px 0 0;font-size:13px;color:var(--fv-fg2,#d8d3c8)}
+.fv-film .fv-film-live-change{margin:10px 0 0 8px}
+.fv-film .fv-film-edit{margin-top:14px;padding-top:12px;border-top:1px solid var(--fv-line,#2a2a35);display:flex;flex-direction:column;gap:12px}
+.fv-film .fv-film-edit-shot{display:flex;flex-direction:column;gap:8px}
+.fv-film .fv-film-edit-takes{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.fv-film .fv-film-edit-take{display:flex;flex-direction:column;gap:6px;flex:0 0 220px}
+.fv-film .fv-film-edit-take video{width:220px;aspect-ratio:16/9;background:#000;border-radius:8px}
+.fv-film .fv-film-edit-again{display:flex;gap:8px;flex-wrap:wrap}
+.fv-film .fv-film-edit-again input{flex:1 1 280px;padding:7px 10px;border-radius:8px;border:1px solid var(--fv-line,#2a2a35);background:transparent;color:inherit;font:inherit}
+.fv-film .fv-film-edit-actions{display:flex;gap:8px}
 .fv-film .fv-film-live-open{margin-top:12px}
 .fv-film .fv-film-live{position:relative}
 .fv-film .fv-film-live .fv-film-live-hide{position:absolute;top:12px;right:12px;min-height:28px;padding:0 12px;font-size:12px}
