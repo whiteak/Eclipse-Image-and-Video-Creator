@@ -80,3 +80,56 @@ class Scale(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SavedScale(unittest.TestCase):
+    """face_scale.py saves how AuraFace scores sit against buffalo_l; every mark of the checks is then read through it."""
+
+    def setUp(self):
+        import tempfile
+        self.folder = Path(tempfile.mkdtemp())
+        self.file = self.folder / 'face-scale.json'
+        self.patch = mock.patch.object(report_card, 'scale_file', return_value=self.file)
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+
+    def test_without_a_saved_scale_nothing_moves(self):
+        with env():
+            self.assertEqual(report_card.score_scale(), (1.0, 0.0))
+            self.assertEqual(report_card.level(.3), .3)
+            self.assertEqual(report_card.gap(.13), .13)
+
+    def test_a_saved_scale_picks_the_model_and_moves_every_mark(self):
+        face_scale.save(dict(mark=.55, slope=.8, offset=-.026, pairs=20, agree=.9, enough=True))
+        with env():
+            self.assertEqual(report_card.face_model(), 'auraface')
+            self.assertFalse(report_card.bar_unset())
+            self.assertEqual(report_card.default_bar(), .55)                 # 0.8 * 0.72 - 0.026
+            self.assertEqual(report_card.level(report_card.SAME_PERSON), .214)
+            self.assertEqual(report_card.gap(report_card.CONVERSATION_DROP), .104)
+        with env(FREEVIDEO_FACE_MODEL='buffalo_l'):                      # the setting still wins, and buffalo_l is unscaled
+            self.assertEqual(report_card.default_bar(), .72)
+            self.assertEqual(report_card.level(.5), .5)
+        with env(FREEVIDEO_FACE_BAR='0.6'):
+            self.assertEqual(report_card.default_bar(), .6)
+
+    def test_a_broken_file_is_ignored(self):
+        self.file.write_text('{"model": "auraface", "slope": "x"}', encoding='utf-8')
+        with env():
+            self.assertEqual(report_card.face_model(), 'buffalo_l')
+            self.assertEqual(report_card.default_bar(), .72)
+
+    def test_recent_takes_are_those_with_scored_faces(self):
+        import json
+        import time
+        for name, faces in (('a', [{'median': .7}]), ('b', [{'median': None}]), ('c', [{'median': .6}])):
+            folder = self.folder / 'out' / 'FreeVideo' / '2026-12-03' / name
+            folder.mkdir(parents=True)
+            (folder / 'video.mp4').write_bytes(b'x')
+            (folder / report_card.FILE).write_text(json.dumps({'faces': faces}), encoding='utf-8')
+            time.sleep(.01)
+        found = face_scale.recent(self.folder / 'out', 5)
+        self.assertEqual([f.name for f in found], ['c', 'a'])
+        self.assertEqual([f.name for f in face_scale.recent(self.folder / 'out', 1)], ['c'])

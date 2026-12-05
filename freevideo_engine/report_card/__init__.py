@@ -177,10 +177,51 @@ FACE_MODELS = ('buffalo_l', 'auraface')
 def face_model():
     """Which face model scores the takes. 'buffalo_l' (InsightFace's own pack, the default: published for
     non-commercial research only) or 'auraface' (fal/AuraFace-v1, Apache 2.0, made for commercial use), chosen with
-    FREEVIDEO_FACE_MODEL. Their scores are on different scales: the pass mark must be set again for AuraFace
-    (face_scale.py compares the two on saved takes) and given with FREEVIDEO_FACE_BAR."""
+    FREEVIDEO_FACE_MODEL, else by the scale face_scale.py saved (face-scale.json beside the checkers). Their scores are
+    on different scales: face_scale.py compares the two on saved takes and saves how one maps to the other."""
     value = (os.environ.get('FREEVIDEO_FACE_MODEL') or '').strip().lower()
+    if not value:
+        value = str(saved_scale().get('model') or '').lower()
     return value if value in FACE_MODELS else FACE_MODELS[0]
+
+
+def scale_file():
+    from .checkers import home
+    return home() / 'face-scale.json'
+
+
+def saved_scale():
+    """{model, slope, offset, mark, ...} as face_scale.py saved it, or {} when none was saved or it cannot be read."""
+    try:
+        value = json.loads(scale_file().read_text(encoding='utf-8'))
+        float(value['slope']), float(value['offset'])
+        return value if value.get('model') in FACE_MODELS else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def score_scale():
+    """(slope, offset) taking a buffalo_l score to the same place on the scale of the face model in use. Every mark
+    in the checks was set on buffalo_l (the 0.72 bar, someone else under 0.30, ...), so each is read through this.
+    (1, 0) on buffalo_l, and on another model until face_scale.py has saved a scale for it."""
+    model = face_model()
+    if model == 'buffalo_l':
+        return 1.0, 0.0
+    saved = saved_scale()
+    if saved.get('model') == model:
+        return float(saved['slope']), float(saved['offset'])
+    return 1.0, 0.0
+
+
+def level(value):
+    """A score mark set on buffalo_l, on the scale of the face model in use."""
+    slope, offset = score_scale()
+    return round(slope * value + offset, 3)
+
+
+def gap(value):
+    """A difference between two buffalo_l scores, on the scale of the face model in use."""
+    return round(score_scale()[0] * value, 3)
 
 
 def face_root(model):
@@ -190,17 +231,19 @@ def face_root(model):
 
 
 def default_bar():
-    """The pass mark for a card without its own: 0.72 (set on buffalo_l), or FREEVIDEO_FACE_BAR."""
+    """The pass mark for a card without its own: FREEVIDEO_FACE_BAR, else 0.72 (set on buffalo_l) read on the scale of
+    the face model in use."""
     try:
         value = float(os.environ.get('FREEVIDEO_FACE_BAR', ''))
     except ValueError:
-        return DEFAULT_BAR
-    return value if 0 < value < 1 else DEFAULT_BAR
+        value = 0
+    return value if 0 < value < 1 else level(DEFAULT_BAR)
 
 
 def bar_unset():
-    """True while a face model other than the one the pass mark was set on runs without a pass mark of its own."""
-    return face_model() != 'buffalo_l' and default_bar() == DEFAULT_BAR and not os.environ.get('FREEVIDEO_FACE_BAR')
+    """True while a face model other than the one the pass mark was set on runs without a pass mark or scale of its own."""
+    return (face_model() != 'buffalo_l' and not os.environ.get('FREEVIDEO_FACE_BAR')
+            and saved_scale().get('model') != face_model())
 
 
 def run_faces(video, cards, step=1., mouth=None, model=None):
@@ -235,7 +278,7 @@ def assign(samples, names, min_px=MIN_FACE_PX, strangers=False):
                 small += 1
                 continue
             name = face.get('name')
-            if name in tracks and name not in taken and (face.get('score') or 0) >= SAME_PERSON:
+            if name in tracks and name not in taken and (face.get('score') or 0) >= level(SAME_PERSON):
                 taken.add(name)
                 tracks[name].append(dict(t=sample['t'], score=face['score'], x=(x0 + x1) / 2, size=y1 - y0, look=face.get('look')))
             elif name in tracks:
@@ -298,7 +341,7 @@ def extra_people(folder, names, samples, height=1472):
         faces = [f for f in sample['faces'] if f['box'][3] - f['box'][1] >= least]
         seen = {}
         for face in faces:
-            if face.get('name') in names and (face.get('score') or 0) >= TWICE:
+            if face.get('name') in names and (face.get('score') or 0) >= level(TWICE):
                 seen[face['name']] = seen.get(face['name'], 0) + 1
         again = [name for name, count in seen.items() if count > 1]
         # The same person twice is a fault whatever the head count: a take with two Scarletts, James and no waiter had
@@ -334,8 +377,8 @@ def picture_findings(result, cards, people=None):
     for card in cards:
         if not card.get('pictures'):
             continue
-        mine = [f for f in shown if f.get('name') == card['name'] and (f.get('score') or 0) >= SAME_PERSON]
-        if len([f for f in mine if (f.get('score') or 0) >= TWICE]) > 1:
+        mine = [f for f in shown if f.get('name') == card['name'] and (f.get('score') or 0) >= level(SAME_PERSON)]
+        if len([f for f in mine if (f.get('score') or 0) >= level(TWICE)]) > 1:
             warnings.append('%s is in the picture twice.' % card['name'])
         best = max(mine, key=lambda f: f.get('score') or 0, default=None)
         if best is None:
@@ -482,10 +525,10 @@ def face_summary(card, track, min_px=MIN_FACE_PX, talking=False):
         turns = sorted(abs(p['look']) for p in track if isinstance(p.get('look'), (int, float)))
         middle = turns[len(turns) // 2] if turns else 0
         if middle >= CONVERSATION_TURN:
-            bar = round(card['bar'] - CONVERSATION_DROP, 2)
+            bar = round(card['bar'] - gap(CONVERSATION_DROP), 2)
             far = middle >= FAR_TURN
             if far:
-                bar = min(bar, FAR_BAR)
+                bar = min(bar, level(FAR_BAR))
             summary = face_summary(dict(card, bar=bar), track, min_px)
             if summary.get('scored'):
                 summary['text'] += (' Judged at %.2f: a face turned toward the other person in a conversation%s.'
@@ -913,7 +956,7 @@ def take_qa_part(report):
             problems.append("%s's face %.2f, under %.2f" % (face['name'], face['median'], face['bar']))
         elif face.get('passed'):
             dip = face.get('worst')
-            if dip is not None and dip < WORST_SECOND:   # a warning only: the pass mark stays the middle score
+            if dip is not None and dip < level(WORST_SECOND):   # a warning only: the pass mark stays the middle score
                 notes.append("%s's face %.2f, but %.2f %s" % (face['name'], face['median'], dip, FACE_DIP))
             else:
                 notes.append("%s's face %.2f" % (face['name'], face['median']))

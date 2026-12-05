@@ -353,12 +353,21 @@ FAULT_WORDS = re.compile(r'\b(blurr?(ed|y|ing)?|fluctuat\w+|distort\w+|artifacts
 WRONG_PERSON = .5   # a cast face under this reads as somebody else: the fault a viewer sees first
 
 
+def _wrong_person():
+    """WRONG_PERSON (set on buffalo_l) on the scale of the face model in use."""
+    try:
+        from ..report_card import level
+        return level(WRONG_PERSON)
+    except Exception:  # noqa: BLE001 - never stops a choice
+        return WRONG_PERSON
+
+
 def _least_bad(take):
     """Sort key for keeping a take when none passed: a take whose cast face no longer reads as the person comes last
     however few its other problems (a doorway take at 0.23 was kept over one at 0.84 that had two smaller problems,
     2 Dec 2026); then the fewest problems, then the truest face."""
     qa = take.get('qa') or {}
-    return (_likeness(take) < WRONG_PERSON, len(qa.get('problems') or ()), -_likeness(take), take['take'])
+    return (_likeness(take) < _wrong_person(), len(qa.get('problems') or ()), -_likeness(take), take['take'])
 
 
 def film_summary(shots):

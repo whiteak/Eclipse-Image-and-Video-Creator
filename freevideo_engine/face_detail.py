@@ -35,6 +35,19 @@ MIN_SIGHTINGS = 3
 GAP = 1.              # seconds a face may be lost between two sightings and still be followed across
 OVAL = 1.5            # the pasted oval's size against the face box; it is whole inside 70% of that and fades out
 MIN_GAIN = .02        # a redrawn face is kept when its median score rose by this much
+
+
+def _level(value):
+    """A score mark set on buffalo_l, on the scale of the face model in use (report_card.level)."""
+    from .report_card import level
+    return level(value)
+
+
+def _gap(value):
+    from .report_card import gap
+    return gap(value)
+
+
 SEED = 4242
 
 
@@ -52,7 +65,7 @@ def sightings(samples, name, alone=False):
     for sample in samples:
         faces = sample.get('faces') or []
         mine = sorted((f for f in faces if f.get('name') == name), key=lambda f: -(f.get('score') or 0))
-        if mine and ((mine[0].get('score') or 0) >= KNOWN or alone and len(faces) == 1):
+        if mine and ((mine[0].get('score') or 0) >= _level(KNOWN) or alone and len(faces) == 1):
             found.append((float(sample['t']), [float(v) for v in mine[0]['box']]))
     return found
 
@@ -480,7 +493,7 @@ def apply(url, output_root, input_root, identity, lora_names, update=lambda **va
             for row in pasted:
                 row['after'] = median_score(after['samples'], row['name'])
                 row['kept'] = bool(keep_all or row['after'] is not None and (row['before'] is None
-                                                                               or row['after'] >= row['before'] + MIN_GAIN))
+                                                                               or row['after'] >= row['before'] + _gap(MIN_GAIN)))
                 if not row['kept']:
                     row['why'] = 'the face score did not rise'
             kept = [row for row in pasted if row['kept']]
@@ -558,7 +571,7 @@ def film_pass(url, output_root, input_root, identity, lora_names):
         report = json.loads((folder / FILE).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
-    names = short_faces(report, FILM_REACH)
+    names = short_faces(report, _gap(FILM_REACH))
     if not names:
         return None
     report = apply(url, output_root, input_root, identity, lora_names, only=names)
