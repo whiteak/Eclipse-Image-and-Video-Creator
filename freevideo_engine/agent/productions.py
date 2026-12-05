@@ -1252,6 +1252,7 @@ class Productions:
         self._projects(identity)
         self._brand(identity)
         self._master(identity)
+        self._notify(identity)
         self._film_report(identity)
         self._inspect_takes(identity)
 
@@ -1354,6 +1355,37 @@ class Productions:
             self._mastering.add((identity, join))
             threading.Thread(target=self._master_run, daemon=True, name='master-' + identity,
                              args=(identity, join, output['library_id'], source, long_side)).start()
+
+    def _notify(self, identity):
+        """A phone notice (keeping.notify, only when the user set an address) once a joined film is fully ready (its end
+        card and master copy done) and once each time it stops and needs a look. Films already there when this first
+        runs are marked as told, so an update sends nothing about old films."""
+        from .. import keeping
+        record = self._record(identity)
+        play, told = record['state']['screenplay'], record.get('notified')
+        brand, master = play.get('brand'), MASTERS.get(play.get('master', DEFAULT_MASTER))
+        ready = [o['job'] for o in record['state']['outputs']
+                 if not (isinstance(brand, str) and brand and o['job'] not in (record.get('branded') or {}))
+                 and not (master and o['job'] not in (record.get('mastered') or {}))]
+        stall = record.get('stalled')
+        stop = ('stopped:' + str((stall or {}).get('code') or (stall or {}).get('message') or 'stalled'))[:80] if stall else None
+        keys = ready + ([stop] if stop else [])
+        if told is None:
+            fresh = {}
+        else:
+            fresh = {key: True for key in keys if key not in told}
+            if not fresh:
+                return
+            title = record['state'].get('title') or play.get('title') or 'Your film'
+            for key in fresh:
+                keeping.notify('Eclipse', ('%s has stopped and needs a look.' % title) if key == stop
+                               else ('%s is ready.' % title))
+        with self.changed:
+            if identity not in self.records:
+                return
+            draft = deepcopy(self._record(identity))
+            draft['notified'] = dict(draft.get('notified') or {}, **({key: True for key in keys} if told is None else fresh))
+            self._save(draft)
 
     def _gpu_busy(self):
         port = self.jobs.port

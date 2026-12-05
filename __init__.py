@@ -189,6 +189,13 @@ async def comfy_entrypoint():
     except Exception as error:
         import logging
         logging.warning('[Eclipse] Export pack routes not registered: %s', error)
+    try:
+        # Phone notices and daily backups (fork addition, roadmap item 13).
+        from .freevideo_engine.keeping import register as keeping_routes
+        keeping_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Notices and backups not registered: %s', error)
     from .freevideo_engine.comfy_nodes import FreeVideoExtension, register_prompt_cleanup
     register_prompt_cleanup()
     from .freevideo_engine.comfy_nodes import schedule_startup_prefetch

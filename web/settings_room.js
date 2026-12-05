@@ -697,6 +697,55 @@ export async function openSetup(options) {
     const storageRow = row({iconName: 'disk', title: t('Temporary files from generating', '生成过程中的临时文件'), sub: t('Left by finished videos; your videos are not touched', '已完成视频留下的中间文件，不会删除作品'), end: [storageSize, storageClear]});
     storage.append(groupHead(t('Clear up', '清理')), card(storageRow.element));
     const privacy = privacySettings(t, api); storage.append(privacy.element);
+    // Keep work safe: a notice on the phone when a film is ready or stops, and a daily copy of what cannot be made again.
+    {
+        const send = (path, body) => api.fetchApi(path, {method: body ? 'POST' : 'GET', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, ...(body ? {body: JSON.stringify(body)} : {})});
+        const say = el('p', 'st-note'); say.setAttribute('role', 'status');
+        const told = (text, bad = false) => { say.textContent = text; say.style.color = bad ? 'var(--fv-bad, #ff8a80)' : ''; };
+        const notifyLabel = el('label', 'st-label'); notifyLabel.append(el('span', '', t('Phone notices: your ntfy address (install the free ntfy app, pick a private topic name)', '手机通知：你的 ntfy 地址（安装免费的 ntfy 应用，取一个私密主题名）')));
+        const notifyUrl = el('input'); notifyUrl.type = 'text'; notifyUrl.spellcheck = false; notifyUrl.autocomplete = 'off'; notifyUrl.placeholder = 'https://ntfy.sh/your-private-topic';
+        notifyLabel.append(field(notifyUrl, {mono: true}));
+        const backupLabel = el('label', 'st-label'); backupLabel.append(el('span', '', t('Backup folder: cast cards, film scripts, brands and LoRAs are copied here once a day', '备份文件夹：角色卡、影片剧本、品牌和 LoRA 每天复制到这里一次')));
+        const backupFolder = el('input'); backupFolder.type = 'text'; backupFolder.spellcheck = false; backupFolder.autocomplete = 'off'; backupFolder.placeholder = 'D:\\Eclipse-backup';
+        backupLabel.append(field(backupFolder, {mono: true}));
+        const keepSave = button(t('Save', '保存'), {kind: 'fill'});
+        const keepTest = button(t('Send a test notice', '发送测试通知'));
+        const keepNow = button(t('Back up now', '立即备份'));
+        const lastLine = backup => backup ? t('Last backup {at}: {n} files copied.', '上次备份 {at}：复制了 {n} 个文件。').replace('{at}', backup.at).replace('{n}', backup.copied) : '';
+        const load = async () => {
+            const value = await send('/freevideo/keeping').then(r => r.json()).catch(() => null);
+            if (!value) return;
+            notifyUrl.value = value.notify_url || ''; backupFolder.value = value.backup_folder || '';
+            if (value.last_backup) told(lastLine(value.last_backup));
+        };
+        keepSave.onclick = async () => {
+            keepSave.disabled = true;
+            const response = await send('/freevideo/keeping', {notify_url: notifyUrl.value.trim(), backup_folder: backupFolder.value.trim()}).catch(() => null);
+            const answer = response ? await response.json().catch(() => ({})) : {};
+            told(response?.ok ? t('Saved.', '已保存。') : (answer.error || t('Could not save.', '没能保存。')), !response?.ok);
+            keepSave.disabled = false;
+        };
+        keepTest.onclick = async () => {
+            keepTest.disabled = true;
+            const response = await send('/freevideo/keeping/test', {}).catch(() => null);
+            told(response?.ok ? t('Test notice sent. Check your phone.', '测试通知已发送，请查看手机。') : t('No notice was sent. Save an https address first, then try again.', '没有发送。请先保存 https 地址再试。'), !response?.ok);
+            keepTest.disabled = false;
+        };
+        keepNow.onclick = async () => {
+            keepNow.disabled = true; told(t('Backing up…', '正在备份…'));
+            const response = await send('/freevideo/keeping/backup', {}).catch(() => null);
+            const answer = response ? await response.json().catch(() => ({})) : {};
+            told(response?.ok ? lastLine(answer) : (answer.error || t('Could not back up.', '没能备份。')), !response?.ok);
+            keepNow.disabled = false;
+        };
+        const keepButtons = el('div', 'st-acts'); keepButtons.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
+        keepButtons.append(keepSave, keepTest, keepNow);
+        const keepBody = el('div'); keepBody.style.cssText = 'display:flex;flex-direction:column;gap:10px;padding:12px 14px';
+        keepBody.append(notifyLabel, backupLabel, keepButtons, say);
+        storage.append(groupHead(t('Keep work safe', '保护作品')), card(keepBody),
+            groupNote(t('Notices carry only the film title and whether it is ready or stopped.', '通知只包含影片标题和是否完成或停止。')));
+        void load();
+    }
 
     // ════════════ Page check ════════════
     const health = pane('health', t('Page check', '页面检查'));
