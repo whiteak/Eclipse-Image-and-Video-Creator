@@ -41,6 +41,13 @@ const css = `
 .fv-report-card label{cursor:pointer}
 /* Film: the story-to-cut room, wide, with its steps along the top. */
 .fv-report-card.fv-film{max-width:1120px;width:calc(100vw - 48px);max-height:calc(100vh - 48px);padding:28px 32px}
+/* Inside a view the film is a page of its own under the top bar (the side menu stays usable), not a box over Create. */
+:root dialog.fv-report-card.fv-film[data-fv-embedded=true]{position:absolute;inset:var(--fv-header-h,56px) 0 0 0;width:auto;max-width:none;height:auto;max-height:none;margin:0;
+  border:0;border-radius:0;padding:28px max(32px,calc((100% - 1120px) / 2)) 0;overflow-y:auto;z-index:30;box-shadow:none}
+:root dialog.fv-report-card.fv-film[data-fv-embedded=true] > .fv-rc-actions{position:sticky;bottom:0;margin:16px 0 0;padding:12px 0 16px;background:inherit;border-top:1px solid var(--fv-line,#2a2a35)}
+.fv-film details.fv-film-code{margin-top:10px}
+.fv-film details.fv-film-code > summary{cursor:pointer;font-size:13px;color:var(--fv-fg3,#a8a398);padding:4px 0}
+.fv-film details.fv-film-code[open] > summary{margin-bottom:4px}
 .fv-film .fv-film-kicker{margin:0;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--fv-accent-ink,#f2b544);font-weight:600}
 .fv-film h2{font-size:28px;margin:4px 0 16px}
 .fv-film .fv-film-steps{list-style:none;margin:0 0 20px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}

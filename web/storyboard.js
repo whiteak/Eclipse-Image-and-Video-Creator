@@ -13,6 +13,8 @@ let token = null;
 const WORDS = {reload: 'The picture service is not running. Restart Eclipse, then press Redo start.',
     setup_required: 'The picture engine is not set up yet. Open Settings, Models and press Check and install, then press Redo start.'};
 const said = (code, fallback) => WORDS[code] || (code ? `${fallback} (${code})` : fallback);
+// An error that reached the page as a bare code ("reload") is said in words too.
+const plain = text => WORDS[String(text || '').trim()] || text;
 async function freshToken() {
     const info = await (await api.fetchApi('/freevideo/image-gen')).json().catch(() => ({}));
     if (!info.token) throw new Error(info.message_en || said(info.error, 'The picture service did not answer.'));
@@ -84,10 +86,10 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
             try {
                 const found = await (await api.fetchApi('/freevideo/storyboard/look', {method: 'POST', headers: library,
                     body: JSON.stringify({frame: row.frame, cards: row.cards, people: row.people, words: row.words})})).json();
-                if (found.error) { row.note.textContent = found.error; if (!found.flags) break; }
+                if (found.error) { row.note.textContent = plain(found.error); if (!found.flags) break; }
                 else if (found.flags?.length) { row.note.style.color = '#e0a030'; row.note.textContent = found.flags.map(f => f.text).join(' '); }
                 else row.note.textContent = t('Looks right.', '看起来没问题。');
-            } catch (error) { row.note.textContent = error.message; break; }
+            } catch (error) { row.note.textContent = plain(error.message); break; }
         }
         read.disabled = false;
     };
@@ -323,7 +325,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     say.textContent = '';
                     if (carded.length) void inspect(kept.frame, carded.map(key => play.characters[key].card), present.length);
                     offer(kept.frame, carded.map(key => play.characters[key].card), present.length, kind === 'start' ? firstSentence(shot.action || shot.idea || shot.prompt) : ends[i]);
-                } catch (error) { say.textContent = error.message; }
+                } catch (error) { say.textContent = plain(error.message); }
                 redo.disabled = false; seed += 1; check();
             };
             redo.onclick = () => void draw();

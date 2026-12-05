@@ -259,6 +259,10 @@ function makeRail({api, t, can = {}, actions = {}}) {
         back.click();
         for (const end = Date.now() + 1500; room.open && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 40));
     }
+    // The film page closes when another place is picked, as its own Close would close it.
+    function leaveFilm() {
+        for (const page of document.querySelectorAll('dialog.fv-film[open]')) page.close();
+    }
     function sync() {
         if (disposed) return;
         const below = host(), room = below && settingsRoom();
@@ -335,6 +339,8 @@ function makeRail({api, t, can = {}, actions = {}}) {
         if (item.id === 'settings' && settingsRoom()) return;
         await leaveSettings();
         if (item.id !== 'library' && item.id !== 'cast') await leaveLibrary();
+        if (item.id === 'film' && current === 'film') return;
+        if (item.id !== 'film') leaveFilm();
         if (item.id === 'library' && current === 'library') return;
         // Home stays put when pressed again (like every other place); Esc or another place leaves it.
         if (item.id === 'home') return showHome(true);

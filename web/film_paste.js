@@ -254,7 +254,12 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
     };
     const manual = el('textarea', null, 'fv-film-manual'); manual.readOnly = true; manual.rows = 6; manual.hidden = true;
     manual.setAttribute('aria-label', t('Instructions for the chatbot', '给聊天机器人的说明'));
-    const pasted = el('textarea'); pasted.rows = 10; pasted.style.width = '100%'; pasted.style.marginTop = '10px';
+    const pasted = el('textarea'); pasted.rows = 10; pasted.style.width = '100%';
+    // The script is code: once Check reads it, it folds away behind one line and the shots below show it in words.
+    const code = el('details', null, 'fv-film-code'); code.open = true;
+    const codeSummary = el('summary', t('Script', '剧本')); code.append(codeSummary, pasted);
+    const foldCode = shots => { code.open = false; codeSummary.textContent = t('Show script code ({shots} shots)', '显示剧本代码（{shots} 个镜头）').replace('{shots}', String(shots)); };
+    const openCode = () => { code.open = true; codeSummary.textContent = t('Script', '剧本'); };
     pasted.placeholder = t("Paste the chatbot's reply here", '把聊天机器人的回复粘贴到这里');
     const result = el('div'), say = el('p', null, 'fv-rc-note');
     const finish = finishPicker(t);
@@ -368,7 +373,7 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
         say.textContent = (laid ? t('Ready: {shots} shots and {laid} cutaways, about {seconds} seconds.', '可以生成：{shots} 个镜头和 {laid} 个插入镜头，约 {seconds} 秒。')
             : t('Ready: {shots} shots, about {seconds} seconds.', '可以生成：{shots} 个镜头，约 {seconds} 秒。'))
             .replace('{shots}', String(filmed)).replace('{laid}', String(laid)).replace('{seconds}', String(Math.round(total)));
-        pasted.rows = 4;   // the script steps back once it reads well, so the plan below fits on screen
+        foldCode(filmed);   // the script steps back once it reads well, so the plan below fits on screen
         say.className = 'fv-rc-pass';
         // The film in order: each filmed shot, with the cutaways and your screens laid over it listed under it.
         const list = el('ol', null, 'fv-film-shots');
@@ -525,14 +530,24 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
     const actions = el('div', null, 'fv-rc-actions'); actions.append(check, board, make, close);
     copy.className = 'fv-rc-primary';
     // One gold button at a time: Copy leads until a reply is pasted, then the way on (Storyboard first) does.
-    pasted.addEventListener('input', () => { const has = !!pasted.value.trim(); copy.classList.toggle('fv-rc-primary', !has); if (!make.classList.contains('fv-rc-primary')) board.classList.toggle('fv-rc-primary', has); pasted.rows = 10; });
+    pasted.addEventListener('input', () => { openCode(); const has = !!pasted.value.trim(); copy.classList.toggle('fv-rc-primary', !has); if (!make.classList.contains('fv-rc-primary')) board.classList.toggle('fv-rc-primary', has); pasted.rows = 10; });
     board.classList.remove('fv-rc-primary');   // gold once there is a reply to storyboard (Copy leads until then)
     pasted.addEventListener('input', () => reach(pasted.value.trim() ? 1 : 0, pasted.value.trim() ? 1 : 0), {passive: true});
     // A film started from this page earlier and not yet seen through: its progress leads the page.
     const earlier = el('div', null, 'fv-film-earlier');
-    dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), earlier, stepBar, steps, copy, manual, pasted, finish.row, say, result, actions);
+    dialog.append(el('p', t('Film', '影片'), 'fv-film-kicker'), el('h2', t('From a story to a finished cut', '从故事到成片')), earlier, stepBar, steps, copy, manual, code, finish.row, say, result, actions);
 
-    document.body.append(dialog); dialog.showModal();
+    // Inside a view (Create, under the side menu) the film is a page of its own: the top bar and the side menu stay
+    // usable and another place closes it. Without a view it covers the window as before.
+    const host = globalThis.FreeVideoShell?.viewDialog?.() || null;
+    if (host?.open) {
+        dialog.dataset.fvEmbedded = 'true'; host.append(dialog); dialog.show();
+        const hostClosed = () => dialog.close();
+        host.addEventListener('close', hostClosed, {once: true});
+        dialog.addEventListener('close', () => host.removeEventListener('close', hostClosed), {once: true});
+        dialog.tabIndex = -1; dialog.focus({preventScroll: true});
+        dialog.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); dialog.close(); } });
+    } else { document.body.append(dialog); dialog.showModal(); }
     // From Home: the story is already in the instructions; copying them is the one step before the chatbot.
     if (story) {
         say.textContent = t('Your story is in the instructions. Press Copy, paste them into Claude or ChatGPT, then paste its whole reply below.', '你的故事已写进说明。点“复制”，粘贴到 Claude 或 ChatGPT，再把它的完整回复粘贴到下面。');
