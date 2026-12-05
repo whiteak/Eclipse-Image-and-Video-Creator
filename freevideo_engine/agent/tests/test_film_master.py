@@ -88,3 +88,43 @@ class Master(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Score(unittest.TestCase):
+    def test_only_a_described_score_is_composed(self):
+        from freevideo_engine.agent.productions import score_words
+        self.assertIsNone(score_words(PLAY))
+        self.assertIsNone(score_words(dict(PLAY, score='none')))
+        self.assertIsNone(score_words(dict(PLAY, music='Slow piano.')))    # Autopilot's own field stays its own
+        self.assertEqual(score_words(dict(PLAY, score='warm  jazz trio')), 'warm jazz trio, instrumental film score, no vocals')
+
+    def test_a_scored_film_gets_its_score_under_the_end_card(self):
+        films = Master('test_a_joined_film_gets_one_1080p_master')
+        films.setUp()
+        self.addCleanup(films.folder.cleanup)
+        film = films.films(brand='my-brand', score='warm jazz trio')
+        film._branding, film._scoring = set(), set()
+        composed, finished = [], []
+
+        def compose(jobs, row, service, out, frames, seed, quiet, phase, poll, **kwargs):
+            composed.append((row['spec']['caption'], frames))
+            Path(out).write_bytes(b'RIFF')
+
+        def finish_take(output_root, input_root, identity, name, music=None):
+            finished.append((name, Path(music).name if music else None))
+            return dict(video='out/finished/x.mp4', card_start=5.)
+
+        def wait():
+            for thread in threading.enumerate():
+                if thread.name in ('score-d1', 'brand-d1'):
+                    thread.join(5)
+        with mock.patch('freevideo_engine.agent.music._compose', compose), \
+                mock.patch('freevideo_engine.agent.media.inspect', return_value=dict(seconds=30.)), \
+                mock.patch('freevideo_engine.finish.finish_take', finish_take):
+            film._brand('d1')
+            wait()
+            self.assertEqual(finished, [])          # the score first
+            film._brand('d1')
+            wait()
+        self.assertEqual(composed, [('warm jazz trio, instrumental film score, no vocals', round(38 * 24))])
+        self.assertEqual(finished, [('my-brand', '2026-01-01-' + '0' * 32 + '-score.wav')])

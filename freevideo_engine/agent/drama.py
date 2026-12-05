@@ -113,7 +113,7 @@ def check(play, single_seconds=BLOCK_SECONDS):
                 validate(specs._text, person[field], path + '/' + field, 20000, empty=True)
         if 'card' in person and (not isinstance(person['card'], str) or not CARD.fullmatch(person['card'])):
             problem(path + '/card', 'must be a cast card ID like c0123456789ab')
-    for field in ('title', 'style', 'music', 'language'):
+    for field in ('title', 'style', 'music', 'score', 'language'):
         if field in play:
             validate(specs._text, play[field], '/' + field, 20000, empty=True)
     if 'name' in play and (not isinstance(play['name'], str) or not specs.SLUG.fullmatch(play['name'])):

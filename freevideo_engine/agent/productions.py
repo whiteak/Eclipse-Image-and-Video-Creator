@@ -37,7 +37,18 @@ MAX_WAIT = 25
 # side in pixels. screenplay.master picks one; '1080p' unless it says otherwise (6 Dec 2026: films render 1344x768).
 MASTERS = {'1080p': 1920, '4k': 3840, 'off': None}
 DEFAULT_MASTER = '1080p'
-MASTER_WAIT = 6 * 3600   # seconds a master waits for the graphics card to be free of renders before it gives up
+MASTER_WAIT = 6 * 3600
+SCORE_EXTRA = 8.   # seconds of score past the film's end, for the end card's hold (the finisher fades it out)
+
+
+def score_words(play):
+    """What the film's own score should sound like (screenplay.score), for the
+    music model; None when the film asks for no score of its own (then a brand's music, if any, is used)."""
+    for key in ('score',):
+        value = play.get(key)
+        if isinstance(value, str) and value.strip() and value.strip().lower() not in ('none', 'no', 'n/a', 'off'):
+            return '%s, instrumental film score, no vocals' % ' '.join(value.split())[:300]
+    return None   # seconds a master waits for the graphics card to be free of renders before it gives up
 READY_SECONDS = 20.  # A long shot that needs the first table after a start waits this long more, then is asked to retry.
 REQUEST_ID = re.compile(r'r-[0-9a-f]{32}')
 _NAME = re.compile(r'[A-Za-z0-9_-]{1,64}')
@@ -288,6 +299,7 @@ class Productions:
         self._inspecting = set()
         self._branding = set()
         self._mastering = set()
+        self._scoring = set()
         self._looking = set()
         # note(session, event) writes what the built-in director did into the film's conversation.
         self.note = None
@@ -1252,19 +1264,60 @@ class Productions:
         name = record['state']['screenplay'].get('brand')
         if not isinstance(name, str) or not name:
             return
+        words = score_words(record['state']['screenplay'])
         for output in record['state']['outputs']:
             join = output['job']
             if join in (record.get('branded') or {}) or (identity, join) in self._branding or not output.get('library_id'):
                 continue
+            score = (record.get('scored') or {}).get(join)
+            if words and score is None:
+                # The film's own score is composed first, then played under the film in place of the preset's music.
+                if (identity, join) not in self._scoring:
+                    self._scoring.add((identity, join))
+                    threading.Thread(target=self._score_run, daemon=True, name='score-' + identity,
+                                     args=(identity, join, output['library_id'], words)).start()
+                continue
             self._branding.add((identity, join))
             threading.Thread(target=self._brand_run, daemon=True, name='brand-' + identity,
-                             args=(identity, join, output['library_id'], name)).start()
+                             args=(identity, join, output['library_id'], name, (score or {}).get('audio'))).start()
 
-    def _brand_run(self, identity, join, library, name):
+    def _score_run(self, identity, join, library, words):
+        """Compose the film's own score (ACE-Step, MIT) as long as the film and its end card: <output>/finished/<film>-score.wav."""
+        try:
+            from ..report_card import take_folder
+            from . import media
+            from .music import _compose
+            from ..music import service
+            video = take_folder(self.jobs.port.output_root, library) / 'video.mp4'
+            seconds = float(media.inspect(video).get('seconds') or 0) + SCORE_EXTRA
+            if seconds > service.MAX_SECONDS:
+                raise ValueError('the film is longer than the music model can score in one piece')
+            out = Path(self.jobs.port.output_root) / 'finished' / ('%s-score.wav' % str(library).replace('/', '-'))
+            out.parent.mkdir(parents=True, exist_ok=True)
+            row = {'spec': {'caption': words}}
+            seed = int(hashlib.sha256(join.encode()).hexdigest()[:8], 16)
+            _compose(self.jobs, row, service, out, round(seconds * 24), seed, (), lambda name, fraction=None: None, 2.)
+            saved = dict(done=True, audio=str(out), words=words)
+            note = 'Composed the film\'s own score (%s).' % words[:120]
+        except Exception as error:  # noqa: BLE001 - the end card goes on with the preset's own music
+            logging.getLogger(__name__).warning('A film score was not composed (%s)', type(error).__name__)
+            saved = dict(done=True, audio=None, error=str(error)[:200] or type(error).__name__)
+            note = 'The film\'s score could not be composed (%s); the end card uses the brand music.' % saved['error']
+        with self.changed:
+            self._scoring.discard((identity, join))
+            if identity not in self.records:
+                return
+            draft = deepcopy(self._record(identity))
+            draft.setdefault('scored', {})[join] = saved
+            self._bump(draft)
+            self._save(draft)
+        self._noted(identity, dict(action='finish', shot=None, reason=note[:400]))
+
+    def _brand_run(self, identity, join, library, name, music=None):
         try:
             from ..finish import finish_take
             with self.jobs.cpu:
-                made = finish_take(self.jobs.port.output_root, self.jobs.port.input_root, library, name)
+                made = finish_take(self.jobs.port.output_root, self.jobs.port.input_root, library, name, **({'music': music} if music else {}))
             saved = dict(done=True, video=made['video'], card_start=made.get('card_start'))
             words = 'Finished with the %s end card: %s' % (name, made['video'])
         except Exception as error:  # noqa: BLE001 - the joined film is there either way

@@ -575,17 +575,20 @@ def remove_brand(input_root, name):
     return dict(id=folder.name, kept=str(target))
 
 
-def finish_take(output_root, input_root, identity, name):
-    """Finishes a saved take with a brand preset into <output>/finished/; returns the file and the card start."""
+def finish_take(output_root, input_root, identity, name, music=None):
+    """Finishes a saved take with a brand preset into <output>/finished/; returns the file and the card start.
+    music: a sound file (such as the film's own score) played under the film in place of the preset's music."""
     from .activity import track
     with track('finish', 'Brand finish · ' + str(identity)):
-        return _finish_take(output_root, input_root, identity, name)
+        return _finish_take(output_root, input_root, identity, name, music)
 
 
-def _finish_take(output_root, input_root, identity, name):
+def _finish_take(output_root, input_root, identity, name, music=None):
     from .report_card import take_folder, speech
     from .subtitle_ears import decode_mono
     folder, preset = brand(input_root, name)
+    if music:
+        preset = dict(preset, music=str(Path(music).resolve()), music_start=0)
     video = take_folder(output_root, identity) / 'video.mp4'
     try:
         words = speech.heard_words(decode_mono(video))

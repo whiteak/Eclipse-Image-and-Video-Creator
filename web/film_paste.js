@@ -170,6 +170,8 @@ export function applyFinish(play, finish) {
     if (finish.look && finish.look !== 'none') play.look = finish.look; else delete play.look;
     if (finish.letterbox) play.letterbox = true; else delete play.letterbox;
     if (finish.brand) play.brand = finish.brand; else if (finish.brand === '') delete play.brand;   // undefined: the script's own stands
+    if (finish.master) play.master = finish.master;
+    if (finish.score) play.score = finish.score; else if (finish.score === '') delete play.score;
     return play;
 }
 
@@ -214,14 +216,25 @@ function finishPicker(t) {
         });
         row.after(form);
     });
+    // The film's own score, composed to its length and played under it in place of the brand's music (needs an end card).
+    const scoreWrap = el('label'); scoreWrap.style.cssText = 'display:none;gap:6px;align-items:center;flex:1 1 260px';
+    const score = el('input'); score.type = 'text'; score.maxLength = 300; score.value = saved.score || ''; score.style.flex = '1';
+    score.placeholder = t('Leave empty for the brand music, or describe it: warm jazz trio, late night', '留空则用品牌音乐，或描述配乐：温暖的爵士三重奏，深夜');
+    scoreWrap.title = t('Eclipse composes music for this film, as long as the film, and plays it under the lines instead of the brand music.', 'Eclipse 会按影片长度作曲，并在台词下播放，替代品牌音乐。');
+    scoreWrap.append(el('span', t('Film score', '影片配乐')), score); row.append(scoreWrap);
+    const syncScore = () => { scoreWrap.style.display = brandWrap.style.display !== 'none' && brand.value && brand.value !== '__new' ? 'flex' : 'none'; };
+    brand.addEventListener('change', syncScore);
+    const master = select(t('Master copy', '母版'), [['1080p', '1080p', '1080p'], ['4k', '4K', '4K'], ['off', 'None', '不做']], saved.master || '1080p');
+    master.title = t('After the film is joined, a larger copy is made frame by frame and saved in the output folder under finished.', '成片剪辑后，逐帧放大另存一份到输出文件夹的 finished 中。');
     api.fetchApi('/freevideo/brands').then(r => r.json()).then(list => {
         for (const b of Array.isArray(list) ? list : []) { const o = el('option', b.name); o.value = b.id; brand.append(o); }
         brand.append(makeNew);
         if ((list || []).some(b => b.id === saved.brand)) brand.value = saved.brand;
-        brandWrap.style.display = 'flex';
+        brandWrap.style.display = 'flex'; syncScore();
     }).catch(() => { /* The brand list could not be read: the picker stays hidden. */ });
-    const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked,
-        ...(brandWrap.style.display === 'none' || brand.value === '__new' ? {} : {brand: brand.value})});
+    const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked, master: master.value,
+        ...(brandWrap.style.display === 'none' || brand.value === '__new' ? {} : {brand: brand.value}),
+        ...(scoreWrap.style.display === 'none' ? {} : {score: score.value.trim()})});
     row.addEventListener('change', () => { try { localStorage.setItem(FINISH_KEY, JSON.stringify(value())); } catch { /* Not remembered. */ } });
     return {row, value};
 }
