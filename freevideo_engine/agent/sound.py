@@ -432,13 +432,49 @@ def soft_room_tone(count, rate, seed=7):
     return tone.astype(np.float32)
 
 
-def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None):
+# How a film takes out the score a video model added to a shot that asked for no music (6 Dec 2026, licences):
+#   'rebuild'  - no separation model: a shot without lines whose whole sound is a sustained score gets a soft room tone in
+#                its place; speaking shots keep their sound. Nothing in the chain is non-commercial.
+#   'separate' - the Bandit separator (CC BY-NC 4.0 weights: not for videos that are sold) keeps voice and background.
+# FREEVIDEO_STRAY_MUSIC picks one; 'rebuild' unless it says 'separate'.
+STRAY_MUSIC_WAYS = ('rebuild', 'separate')
+
+
+def stray_music_way():
+    import os
+    value = (os.environ.get('FREEVIDEO_STRAY_MUSIC') or '').strip().lower()
+    return value if value in STRAY_MUSIC_WAYS else 'rebuild'
+
+
+def _rebuilt(path, copy_path, note, stamp, speaking):
+    """The 'rebuild' way: (the video to join, the finding)."""
+    from .media import sound_from
+    from ..stems.separate import read_audio, write_wav, SAMPLE_RATE
+    import tempfile
+    if speaking:
+        finding = dict(removed=False, way='rebuild', kept='speaking', take=stamp)
+        note.write_text(json.dumps(finding), encoding='utf-8')
+        return path, finding
+    audio = read_audio(path)[0]
+    found, numbers = score_like(audio, SAMPLE_RATE)
+    if found:
+        with tempfile.TemporaryDirectory() as folder:
+            room = Path(folder) / 'room.wav'
+            write_wav(room, soft_room_tone(max(audio.shape[1], SAMPLE_RATE // 10), SAMPLE_RATE))
+            sound_from(path, copy_path, [room])
+    finding = dict(removed=bool(found), way='rebuild', take=stamp, **numbers, **({'room_tone': 'made'} if found else {}))
+    note.write_text(json.dumps(finding), encoding='utf-8')
+    return (copy_path if found else path), finding
+
+
+def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None, speaking=False, way=None):
     """A film take whose shot asked for no music, without the score a video model added to it anyway: every shot gets a
     different made-up score, and a film's own music is then laid over all of them. The take's sound is separated, and
     when its music part is a sustained score (score_like) a copy carrying only the voice and background parts is written
     beside the take as <name>.unscored.mp4; the take itself is not changed. The finding is kept beside the take
     (<name>.music.json), so a film joined again is not separated again. Returns (the video to join, the finding);
-    whatever goes wrong other than a cancel, the take is joined as it is."""
+    whatever goes wrong other than a cancel, the take is joined as it is. `way` (stray_music_way) says whether the
+    separator is used at all; `speaking`: the shot has lines, which the 'rebuild' way leaves as they are."""
     import tempfile
     import numpy as np
     from . import stems
@@ -447,12 +483,20 @@ def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None
     note, copy_path = path.with_suffix('.music.json'), path.with_suffix('.unscored.mp4')
     stamp = path.stat()
     stamp = dict(size=stamp.st_size, modified=stamp.st_mtime_ns)
+    way = way or stray_music_way()
     try:
         kept = json.loads(note.read_text(encoding='utf-8'))
-        if kept.get('take') == stamp and (not kept.get('removed') or copy_path.exists()):
+        if kept.get('take') == stamp and kept.get('way', 'separate') == way and (not kept.get('removed') or copy_path.exists()):
             return (copy_path if kept['removed'] else path), dict(kept, again=True)
     except (OSError, ValueError, AttributeError):
         pass
+    if way == 'rebuild':
+        try:
+            return _rebuilt(path, copy_path, note, stamp, speaking)
+        except Exception as error:   # the join goes ahead with the take as it is
+            import logging
+            logging.warning('[Eclipse] Music check of %s failed: %s', path.name, error)
+            return path, dict(removed=False, way='rebuild', skipped='failed')
     if supported is None:
         from ..comfy_bridge import installation
         from .routes import stems_supported
@@ -481,7 +525,7 @@ def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None
                     parts.append(Path(folder) / 'room.wav')
                     filled = True
                 sound_from(path, copy_path, parts)
-        finding = dict(removed=bool(found), take=stamp, **numbers, **({'room_tone': 'made'} if filled else {}))
+        finding = dict(removed=bool(found), way='separate', take=stamp, **numbers, **({'room_tone': 'made'} if filled else {}))
         note.write_text(json.dumps(finding), encoding='utf-8')
         return (copy_path if found else path), finding
     except JobError as error:

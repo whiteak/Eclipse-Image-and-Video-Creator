@@ -46,20 +46,20 @@ class Take(unittest.TestCase):
             clip(take, .3)
             before = take.read_bytes()
             service = Service(music=True)
-            used, finding = sound.clip_without_music(Jobs(), {}, take, service=service, supported=True)
+            used, finding = sound.clip_without_music(Jobs(), {}, take, way='separate', service=service, supported=True)
             self.assertEqual(used, take.with_suffix('.unscored.mp4'))
             self.assertTrue(finding['removed'])
             self.assertEqual(take.read_bytes(), before)
             self.assertLess(rms_db(sound_of(used)[:, 24000:72000]), rms_db(sound_of(take)[:, 24000:72000]) - 12)
             # A second join reads the finding and does not separate again.
-            again, finding = sound.clip_without_music(Jobs(), {}, take, service=service, supported=True)
+            again, finding = sound.clip_without_music(Jobs(), {}, take, way='separate', service=service, supported=True)
             self.assertEqual((again, service.calls, finding.get('again')), (used, 1, True))
 
     def test_a_take_that_was_all_music_gets_room_tone_instead_of_silence(self):
         with tempfile.TemporaryDirectory() as folder:
             take = Path(folder) / 'video.mp4'
             clip(take, .3)
-            used, finding = sound.clip_without_music(Jobs(), {}, take, service=Service(music=True, bare=True), supported=True)
+            used, finding = sound.clip_without_music(Jobs(), {}, take, way='separate', service=Service(music=True, bare=True), supported=True)
             self.assertEqual(finding.get('room_tone'), 'made')
             level = rms_db(sound_of(used)[:, 24000:72000])
             self.assertGreater(level, -66)
@@ -69,7 +69,7 @@ class Take(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             take = Path(folder) / 'video.mp4'
             clip(take, .3)
-            used, finding = sound.clip_without_music(Jobs(), {}, take, service=Service(music=False), supported=True)
+            used, finding = sound.clip_without_music(Jobs(), {}, take, way='separate', service=Service(music=False), supported=True)
             self.assertEqual(used, take)
             self.assertFalse(finding['removed'])
             self.assertFalse(take.with_suffix('.unscored.mp4').exists())
@@ -80,12 +80,55 @@ class Take(unittest.TestCase):
             take = Path(folder) / 'video.mp4'
             clip(take, .3)
             service = Service(music=True)
-            self.assertEqual(sound.clip_without_music(Jobs(), {}, take, service=service, supported=False),
+            self.assertEqual(sound.clip_without_music(Jobs(), {}, take, way='separate', service=service, supported=False),
                              (take, dict(removed=False, skipped='stems_unavailable')))
             self.assertEqual(service.calls, 0)
-            used, finding = sound.clip_without_music(Jobs(), {}, take, service=Service(music=True, fail=True), supported=True)
+            used, finding = sound.clip_without_music(Jobs(), {}, take, way='separate', service=Service(music=True, fail=True), supported=True)
             self.assertEqual((used, finding['removed']), (take, False))
             self.assertIn('skipped', finding)
+
+
+class Rebuild(unittest.TestCase):
+    """The default way: no separation model (its weights are non-commercial), so nothing in a sold film depends on it."""
+    def test_it_is_the_default_and_the_separator_needs_asking_for(self):
+        from unittest import mock
+        with mock.patch.dict('os.environ', {'FREEVIDEO_STRAY_MUSIC': ''}):
+            self.assertEqual(sound.stray_music_way(), 'rebuild')
+        with mock.patch.dict('os.environ', {'FREEVIDEO_STRAY_MUSIC': 'Separate'}):
+            self.assertEqual(sound.stray_music_way(), 'separate')
+
+    def test_a_shot_without_lines_that_is_all_score_gets_room_tone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            take = Path(folder) / 'video.mp4'
+            clip(take, .3)
+            service = Service(music=True)
+            used, finding = sound.clip_without_music(Jobs(), {}, take, way='rebuild', service=service)
+            self.assertEqual((used, finding['removed'], finding['way'], service.calls), (take.with_suffix('.unscored.mp4'), True, 'rebuild', 0))
+            level = rms_db(sound_of(used)[:, 24000:72000])
+            self.assertGreater(level, -66)
+            self.assertLess(level, -54)
+            again, finding = sound.clip_without_music(Jobs(), {}, take, way='rebuild')
+            self.assertEqual((again, finding.get('again')), (used, True))
+            # Asking for the separator later checks the take again rather than reusing this finding.
+            other, finding = sound.clip_without_music(Jobs(), {}, take, way='separate', service=Service(music=False), supported=True)
+            self.assertEqual((other, finding['way']), (take, 'separate'))
+
+    def test_speaking_shots_keep_their_sound(self):
+        with tempfile.TemporaryDirectory() as folder:
+            take = Path(folder) / 'video.mp4'
+            clip(take, .3)
+            used, finding = sound.clip_without_music(Jobs(), {}, take, way='rebuild', speaking=True)
+            self.assertEqual((used, finding['removed'], finding['kept']), (take, False, 'speaking'))
+
+    def test_sound_that_is_not_a_score_is_left_alone(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as folder:
+            take = Path(folder) / 'video.mp4'
+            clip(take, .3)
+            with mock.patch.object(sound, 'score_like', return_value=(False, {})):
+                used, finding = sound.clip_without_music(Jobs(), {}, take, way='rebuild')
+            self.assertEqual((used, finding['removed']), (take, False))
+            self.assertFalse(take.with_suffix('.unscored.mp4').exists())
 
 
 class Shots(unittest.TestCase):

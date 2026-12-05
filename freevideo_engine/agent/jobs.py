@@ -2515,13 +2515,14 @@ class Jobs:
             # Shots that asked for no music lose the score a video model added anyway (sound.clip_without_music).
             from .sound import clip_without_music
             removed, seen = [], {}
+            talking = spec.get('speaking') if isinstance(spec.get('speaking'), list) and len(spec['speaking']) == len(clips) else [False] * len(clips)
             for index, (clip, flag) in enumerate(zip(clips, flags)):
                 if not flag:
                     continue
                 row['_phase'] = 'checking music'
                 row['_detail'] = json.dumps(dict(clip=index + 1, clips=len(clips)))
                 if clip['path'] not in seen:
-                    seen[clip['path']] = clip_without_music(self, row, clip['path'])
+                    seen[clip['path']] = clip_without_music(self, row, clip['path'], speaking=bool(talking[index]))
                 clip['path'], finding = str(seen[clip['path']][0]), seen[clip['path']][1]
                 removed.append(dict(clip=index, **{k: v for k, v in finding.items() if k != 'take'}))
             row['_detail'] = None
