@@ -64,3 +64,10 @@
 .fv-cast-empty-actions .fv-action{display:inline-flex;align-items:center;gap:8px}
 html .fv-cast-empty-actions button.fv-action.fv-action-primary{background:var(--fv-accent-fill);border-color:transparent;color:var(--fv-on-accent,#1a1204);font-weight:600}
 html .fv-cast-empty-actions button.fv-action.fv-action-primary:hover:not(:disabled){background:var(--fv-accent-fill-hover,var(--fv-accent-fill))}
+.fv-cast-voice-none{margin:0;font-size:var(--fv-fs-2,13px);color:var(--fv-fg2)}
+.fv-cast-voice-sound{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:var(--fv-r-sm,8px);border:1px solid var(--fv-line);background:transparent;color:inherit;font:inherit;font-size:var(--fv-fs-2,13px)}
+.fv-cast-voice-tools{display:flex;flex-wrap:wrap;gap:var(--fv-sp-8,8px)}
+.fv-cast-voice-status{margin:0;font-size:var(--fv-fs-2,13px);color:var(--fv-fg2)}
+.fv-cast-voice-status:empty{display:none}
+.fv-cast-voice-status[data-state=pass]{color:var(--fv-ok,#7fd18b)}
+.fv-cast-voice-status[data-state=fail]{color:var(--fv-bad,#ff8a80)}

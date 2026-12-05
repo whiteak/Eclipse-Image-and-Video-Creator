@@ -4,7 +4,7 @@
 import { createCastLibrary } from './cast_library.js';
 import { pageLanguage } from './i18n.js';
 import { agentInterfaceState } from './agent_connect.js';
-import { agentSend } from './agent_session.js';
+import { agentSend, agentPost, agentGet } from './agent_session.js';
 import { uploadMedia } from './media_upload.js';
 import { issueButton } from './issue_button.js';
 import { createPlayBar } from './fv_player.js';
@@ -217,6 +217,97 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
             audio.src = card.voice.clip.url ? api.apiURL(card.voice.clip.url) : inputURL(card.voice.clip.file);
             voiceBox.append(audio, createPlayBar(audio, t).bar);
         }
+        voiceTools();
+    }
+    // A character's voice. A card with a voice clip keeps one voice in every shot of a film (the clip goes with the
+    // pictures as the person's <Audio N>); without one the video model makes up a voice for each shot.
+    // Make a voice films one short line of the character through the film pipeline (their LoRA and pictures, the
+    // director keeps the take whose line is heard) and keeps that take's sound as the card's voice.
+    const VOICE_FILM = 'fv-cast-voice-film:';
+    const VOICE_LINE = "Hi, it's really good to see you. I've been looking forward to this all week, so let's make tonight one to remember.";
+    const voiceStatus = el('p', null, 'fv-cast-voice-status'); voiceStatus.setAttribute('role', 'status');
+    let voiceTimer = 0;
+    function voiceTools() {
+        clearTimeout(voiceTimer); voiceStatus.textContent = ''; voiceStatus.dataset.state = '';
+        if (!card || card.kind !== 'character' || card.revision === undefined) return;
+        const has = !!(card.voice?.clip?.file || card.voice?.clip?.url);
+        if (!has) voiceBox.append(el('p', t('No voice yet. Without one, a film can give this character a different voice in each shot.', '还没有声音。没有声音时，影片的每个镜头可能给这个人物不同的声音。'), 'fv-cast-voice-none'));
+        const sound = el('input', null, 'fv-cast-voice-sound'); sound.type = 'text'; sound.maxLength = 200;
+        sound.placeholder = t('How they sound, for example: deep, calm, unhurried', '声音特点，例如：低沉、平静、不急不慢');
+        sound.setAttribute('aria-label', t('How they sound', '声音特点'));
+        const row = el('div', null, 'fv-cast-voice-tools');
+        const make = button(has ? t('Make a new voice', '重新生成声音') : t('Make a voice', '生成声音'), () => makeVoice(sound.value), 'fv-action fv-action-secondary');
+        tip(make, make.textContent, has ? t('Films one short line with this character and replaces the voice with its sound (a few minutes on the graphics card)', '用这个人物拍一句台词，并用它的声音替换现有声音（显卡运行几分钟）')
+            : t('Films one short line with this character and keeps its sound as the voice (a few minutes on the graphics card)', '用这个人物拍一句台词，把它的声音留作人物声音（显卡运行几分钟）'));
+        const pick = el('input'); pick.type = 'file'; pick.accept = 'audio/*,video/*'; pick.hidden = true;
+        pick.onchange = () => { const file = pick.files?.[0]; pick.value = ''; if (file) void useRecording(file); };
+        const upload = button(t('Use a recording', '使用录音'), () => pick.click(), 'fv-action fv-action-secondary');
+        tip(upload, t('Use a recording', '使用录音'), t('A sound or video file of this voice; the first 15 seconds are kept', '这个声音的音频或视频文件；保留前 15 秒'));
+        row.append(make, upload, pick);
+        voiceBox.append(sound, row, voiceStatus);
+        let film = null;
+        try { film = localStorage.getItem(VOICE_FILM + card.id); } catch { /* not kept */ }
+        if (film) followVoice(card.id, film);
+    }
+    const sayVoice = (text, state = '') => { voiceStatus.textContent = text; voiceStatus.dataset.state = state; };
+    async function setVoice(identity, media, seconds) {
+        const full = await libraries.character.get(identity);
+        const end = Math.max(2, Math.min(15, Number(seconds) || 15));
+        const response = await agentSend(api, 'PATCH', '/freevideo/agent/cast/' + encodeURIComponent(identity), {revision: full.revision, voice: {media, start: 0, end}});
+        if (!response.ok) {
+            const data = await response.json().catch(() => null);
+            throw new Error(data?.error?.message || t('Could not save the voice. Try again.', '没能保存声音，请重试。'));
+        }
+        window.dispatchEvent(new CustomEvent('freevideo-cast-changed'));
+        await libraries.character.refresh();
+        if (selected === identity) { const fresh = await libraries.character.get(identity); card = {...fresh, kind: 'character'}; paint(); }
+    }
+    async function useRecording(file) {
+        const identity = card.id;
+        sayVoice(t('Uploading…', '正在上传…'));
+        try {
+            const uploaded = await uploadOne(file);
+            await setVoice(identity, uploaded.file, 15);
+            if (selected === identity) sayVoice(t('Voice saved. Films keep this voice in every shot.', '声音已保存。影片的每个镜头都会使用这个声音。'), 'pass');
+        } catch (error) { if (selected === identity) sayVoice(userMessage(error, t, t('Could not use that recording.', '没能使用这段录音。')), 'fail'); }
+    }
+    async function makeVoice(words) {
+        const identity = card.id, name = card.name || t('This character', '这个人物');
+        const how = [String(words || '').trim() || t('natural and warm', '自然、温暖'), t('neutral accent', '中性口音')].join(', ');
+        const screenplay = {title: t('Voice for {name}', '{name} 的声音', {name}), aspect: '16:9',
+            characters: {person: {name, card: identity, voice: how}},
+            shots: [{id: 'voice', framing: 'close-up', seconds: 8,
+                action: t('{name} looks into the camera and speaks in an even, natural voice.', '{name} 看着镜头，用平稳自然的声音说话。', {name}),
+                lines: [{who: 'person', line: VOICE_LINE, how: 'says it warmly and clearly'}]}]};
+        sayVoice(t('Starting…', '正在开始…'));
+        const response = await agentPost(api, '/freevideo/agent/drama/start', {screenplay, director: 'builtin'}).catch(() => null);
+        const answer = response ? await response.json().catch(() => ({})) : {};
+        if (!response?.ok || !answer.id) { if (selected === identity) sayVoice(answer.error?.message || t('Could not start. Try again.', '没能开始，请重试。'), 'fail'); return; }
+        try { localStorage.setItem(VOICE_FILM + identity, answer.id); } catch { /* followed while open */ }
+        followVoice(identity, answer.id);
+    }
+    function followVoice(identity, film) {
+        const forget = () => { try { localStorage.removeItem(VOICE_FILM + identity); } catch { /* nothing kept */ } };
+        const tick = async () => {
+            if (disposed || selected !== identity) return;
+            const response = await agentGet(api, `/freevideo/agent/v1/drama/${encodeURIComponent(film)}`).catch(() => null);
+            if (response?.status === 404) { forget(); sayVoice(''); return; }
+            const view = response?.ok ? await response.json().catch(() => null) : null;
+            if (disposed || selected !== identity) return;
+            const output = (view?.outputs || []).at(-1);
+            if (view?.status === 'finished' && output?.library_id) {
+                forget(); sayVoice(t('Saving the voice…', '正在保存声音…'));
+                try { await setVoice(identity, {library: output.library_id}, output.seconds); if (selected === identity) sayVoice(t('Voice made and saved. Play it above; make another if it is not right.', '声音已生成并保存。可在上方播放；不满意可以再生成一次。'), 'pass'); }
+                catch (error) { if (selected === identity) sayVoice(userMessage(error, t, t('Could not save the voice.', '没能保存声音。')), 'fail'); }
+                return;
+            }
+            if (['failed', 'cancelled'].includes(view?.status) || view?.error_en) {
+                forget(); sayVoice(view.error_en || t('The voice take could not be made. Try again.', '没能生成声音，请重试。'), 'fail'); return;
+            }
+            sayVoice(view?.paused ? t('Paused', '已暂停') : t('Filming a short line to hear the voice… this takes a few minutes.', '正在拍一句台词来生成声音……需要几分钟。'));
+            voiceTimer = setTimeout(tick, 5000);
+        };
+        void tick();
     }
     async function copyMention() {
         if (!card) return;
@@ -257,6 +348,6 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
         element, refresh,
         // Escape: back from the detail on a narrow window first.
         cancel() { if (element.dataset.detail === 'true' && matchMedia('(max-width: 1180px)').matches) { element.dataset.detail = 'false'; return true; } return false; },
-        destroy() { disposed = true; clearTimeout(arm); for (const off of offs) off(); for (const kind of KINDS) libraries[kind].destroy(); element.remove(); },
+        destroy() { disposed = true; clearTimeout(arm); clearTimeout(voiceTimer); for (const off of offs) off(); for (const kind of KINDS) libraries[kind].destroy(); element.remove(); },
     };
 }

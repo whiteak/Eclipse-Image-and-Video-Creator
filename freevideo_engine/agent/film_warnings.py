@@ -35,7 +35,7 @@ def warnings(play, cards, *, faces=True, speech=True):
     silent = [key for key, ids in speakers.items() if len(set(ids)) > 1 and (key not in carded or (carded[key] or {}).get('voice') is None)]
     if silent:
         found.append('%s %s in more than one shot with no voice clip on a cast card, so the voice can change from shot '
-                     'to shot. Add a voice clip to the cast card to keep one voice.'
+                     'to shot. To keep one voice, open Cast, pick the character and press Make a voice or Use a recording.'
                      % (_names(play, silent), 'speaks' if len(silent) == 1 else 'speak'))
     # Faces: a card with no face picture cannot be scored.
     blind = [key for key, card in carded.items() if card is not None
