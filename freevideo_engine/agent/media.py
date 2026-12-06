@@ -783,7 +783,10 @@ class _Overlays:
             picture = lay_picture(next(self.source), self.width, self.height, row['kind'])
         fade = min(round(LAY_DISSOLVE * FPS), (total - 1) // 2)
         weight = 1.
-        if fade and number < fade:
+        # One that opens with its clip comes in hard: dissolving in showed the clip's own first frames (a frame of the
+        # person before the place detail, 7 Sins promo, 6 Dec 2026).
+        opening = row['begin'] <= row['window'][0]
+        if fade and number < fade and not opening:
             weight = (number + 1) / (fade + 1)
         elif fade and number >= total - fade:
             weight = (total - number) / (fade + 1)

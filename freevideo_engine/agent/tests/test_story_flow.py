@@ -157,5 +157,18 @@ class Flow(unittest.TestCase):
         self.assertFalse([row for row in (smoother or {}).get('added', [])])
 
 
+class PlaceDetail(unittest.TestCase):
+    def test_never_the_first_picture_and_only_for_a_described_place(self):
+        play = {'title': 'T', 'characters': {'a': {'name': 'Ava'}, 'b': {'name': 'Ben'}},
+                'scenes': {'bar': 'a dim cocktail bar with brass lamps', 'home': ''},
+                'shots': [{'id': 'one', 'seconds': 6, 'scene': 'bar', 'action': 'Ava waits.'},
+                          {'id': 'two', 'seconds': 6, 'scene': 'home', 'action': 'Ben reads.'},
+                          {'id': 'three', 'seconds': 6, 'scene': 'bar', 'action': 'Ava smiles.'}]}
+        places = [(kind, i) for kind, i, _, _ in flow.cutaways(play) if kind == 'place']
+        self.assertEqual(places, [('place', 2)])   # not shot one, not the undescribed home
+        shot = flow._cutaway(play, 'place', play['shots'][2])
+        self.assertIn('brass lamps', shot['action'])
+
+
 if __name__ == '__main__':
     unittest.main()

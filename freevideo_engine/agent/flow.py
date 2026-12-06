@@ -110,12 +110,11 @@ def _cutaway(play, kind, host, *, person=None, speaker=None, place_from=None, nu
             if source.get(key):
                 shot[key] = deepcopy(source[key])
     elif kind == 'place':
-        continuity = host.get('continuity') if isinstance(host.get('continuity'), dict) else {}
-        film = play.get('continuity') if isinstance(play.get('continuity'), dict) else {}
-        detail = continuity.get('set') or film.get('set') or ''
-        shot.update(framing='extreme close-up detail',
-                    action='A close detail of the place, nobody in it%s: one object in soft light, a slow gentle '
-                           'movement of light across it, shallow depth of field.' % ((': ' + detail.rstrip('. ')) if detail else ''),
+        detail = _set_words(play, host)
+        shot.update(framing='close-up detail',
+                    action='A close detail of the place, nobody in it: %s. One real, recognisable everyday object from '
+                           'this place, in its natural colours and the same light as the place, a slow gentle movement '
+                           'of light across it, shallow depth of field.' % detail.rstrip('. '),
                     at=0)
         if host.get('scene'):
             shot['scene'] = host['scene']
@@ -126,6 +125,15 @@ def _cutaway(play, kind, host, *, person=None, speaker=None, place_from=None, nu
         if host.get('scene'):
             shot['scene'] = host['scene']
     return shot
+
+
+def _set_words(play, shot):
+    """What the script says the shot's place is (its continuity set, the film's, or its scene), '' when nothing."""
+    continuity = shot.get('continuity') if isinstance(shot.get('continuity'), dict) else {}
+    film = play.get('continuity') if isinstance(play.get('continuity'), dict) else {}
+    scenes = play.get('scenes') if isinstance(play.get('scenes'), dict) else {}
+    words = continuity.get('set') or film.get('set') or scenes.get(shot.get('scene')) or ''
+    return words.strip() if isinstance(words, str) else ''
 
 
 def cutaways(play):
@@ -166,10 +174,11 @@ def cutaways(play):
         before = filmed[k - 1][1] if k else None
         if shot.get('continue') or i in screened:
             continue
-        if before is None or _place(before) != _place(shot):
+        # Never the film's first picture (a promo opened on an abstract glowing shape, 6 Dec 2026), and only where the
+        # script says what the place is, so the detail is something real from it.
+        if before is not None and _place(before) != _place(shot) and _set_words(play, shot):
             add('place', i, 'a detail of the place opens shot "%s", so the cut into it does not jump' % shot['id'])
-            if before is not None:
-                break   # one new-place opener besides the first is enough
+            break   # one new-place opener is enough
     return found
 
 
