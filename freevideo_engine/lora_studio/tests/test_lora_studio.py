@@ -264,6 +264,9 @@ class StoreTests(unittest.TestCase):
         _, wide, width, height = cast_loras.recipe('She talks', media, 1280, 720, folders=self.folders)
         self.assertEqual((width, height), (1280, 720))
         self.assertTrue(wide['first'].endswith(pictures[0]['file'].split('/')[-1]))
+        # A film shot with cards and trigger words in front starts from no still (7 Sins promo opened every carded shot on it).
+        carded = 'scrlttv woman, subject_definitions: <Subject 1> is Ava.\n\nsummary: x\n\ndetailed_description:\n[Shot 1] She talks.'
+        self.assertNotIn('first', cast_loras.recipe(carded, media, 720, 1280, folders=self.folders)[1])
         own =cast_loras.recipe('x', dict(media, first='/given.png'), 720, 1280, folders=self.folders)[1]
         self.assertEqual(own['first'], '/given.png')  # a request's own first frame stays
         self.assertEqual(cast_loras.recipe('x', {'references': [{'cast': 'other'}]}, 1, 2, folders=self.folders), ('x', {'references': [{'cast': 'other'}]}, 1, 2))

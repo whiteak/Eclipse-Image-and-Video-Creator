@@ -50,11 +50,11 @@ def film(text):
     # With cast cards the prompt opens on subject_definitions and the story moves to detailed_description (drama.ref2va):
     # reading only the first form missed every carded film shot, so each started from the card's full-body backdrop
     # still and "chest up" and close-ups came out wide (7 Sins promo, 6 Dec 2026).
+    # The LoRA's trigger words are put in front of the prompt first (extend runs before recipe), so the sections are
+    # looked for anywhere, never only at the start: "jmsclnt man, subject_definitions: ..." still started from the still.
     if not isinstance(text, str):
         return False
-    head = text.lstrip()
-    return head.startswith(('integrated_multimodal_description:', 'subject_definitions:', 'summary:')) and (
-        'integrated_multimodal_description:' in head or '\ndetailed_description:' in head)
+    return 'integrated_multimodal_description:' in text or ('\ndetailed_description:' in text and 'summary:' in text)
 
 
 def recipe(text, media, width, height, *, folders=None):

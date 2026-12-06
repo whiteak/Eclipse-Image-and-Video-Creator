@@ -60,6 +60,7 @@ class CardStill(unittest.TestCase):
         prompt = 'subject_definitions: <Subject 1> is James.\n\n' + drama.ref2va(TEXT, RESOLVED)
         self.assertTrue(film(prompt))
         self.assertTrue(film(TEXT))
+        self.assertTrue(film('jmsclnt man, ' + prompt))   # trigger words go in front before the recipe runs
         self.assertFalse(film('subject_definitions: <Subject 1> is James.\n\nHe talks to the camera.'))
 
 
