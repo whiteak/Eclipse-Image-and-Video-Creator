@@ -301,6 +301,9 @@ def _held(video, total):
         yield last
 
 
+MAX_RATE, BUFFER = '16M', '32M'   # finished-film bitrate cap (libx264 VBV)
+
+
 def finish(video, out, folder, preset, words, seed=0, saturation=None):
     """Writes the finished take to `out`; returns (card start in seconds, saturation used)."""
     import av
@@ -375,7 +378,9 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
     with av.open(str(part), 'w') as container:
         vs = container.add_stream('libx264', rate=round(fps))
         vs.width, vs.height, vs.pix_fmt = width, height, 'yuv420p'
-        vs.options = {'crf': '17', 'preset': 'medium'}   # the film's last save
+        # The film's last save. The grain made CRF alone reach ~35 Mbit/s (179 MB for a 41 s promo, 6 Dec 2026); the cap
+        # keeps it a sensible file without visible change, and platforms re-encode anyway.
+        vs.options = {'crf': '17', 'preset': 'medium', 'maxrate': MAX_RATE, 'bufsize': BUFFER}
         aus = container.add_stream('aac', rate=rate)
         aus.layout = 'stereo'
         grain = float(preset.get('grain', 0))

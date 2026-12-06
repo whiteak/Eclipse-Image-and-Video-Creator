@@ -87,7 +87,7 @@ def export(video, folder, shapes=tuple(SHAPES), stem=None):
         with av.open(str(part), 'w') as container, av.open(str(video)) as reader:
             vs = container.add_stream('libx264', rate=round(fps))
             vs.width, vs.height, vs.pix_fmt = size[0], size[1], 'yuv420p'
-            vs.options = {'crf': '18', 'preset': 'medium'}
+            vs.options = {'crf': '18', 'preset': 'medium', 'maxrate': '16M', 'bufsize': '32M'}   # see finish.MAX_RATE
             aus = container.add_stream('aac', rate=rate) if audio.shape[1] else None
             if aus is not None:
                 aus.layout = 'stereo'
