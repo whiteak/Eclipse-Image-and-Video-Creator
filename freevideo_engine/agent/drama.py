@@ -615,13 +615,13 @@ LENSES = (
     (re.compile(r'\bextreme close[- ]?up\b', re.I),
      'Shot on a 100mm lens at eye level: the frame holds only the eyes and mouth (or the one small object), very shallow depth of field.'),
     (re.compile(r'\b(medium close[- ]?up|chest[- ]?up)\b', re.I),
-     'Shot on an 85mm lens at f/1.8 at eye level: the frame runs from mid-chest to just above the head, the eyes on the upper third, the background softly out of focus.'),
+     'Shot on an 85mm lens at f/1.8 at eye level: the frame runs from mid-chest to just above the head, chest-up and no wider, the eyes on the upper third, shallow depth of field with the background softly out of focus.'),
     (re.compile(r'\b(close[- ]?up|head and shoulders|head-and-shoulders|tight shot)\b', re.I),
-     'Shot on an 85mm lens at f/1.8 at eye level: the frame runs from just below the shoulders to just above the head, the eyes on the upper third, the background softly out of focus.'),
+     'Shot on an 85mm lens at f/1.8 at eye level: the frame runs from just below the shoulders to just above the head, head and shoulders and no wider, the eyes on the upper third, shallow depth of field with the background softly out of focus.'),
     (re.compile(r'\b(medium full|knees[- ]?up|cowboy)\b', re.I),
-     'Shot on a 35mm lens at f/2.8 at chest height: the frame runs from the knees to just above the head.'),
+     'Shot on a 35mm lens at f/2.8 at chest height: the frame runs from the knees to just above the head, knees-up and no wider.'),
     (re.compile(r'\b(medium shot|medium two[- ]?shot|waist[- ]?up|mid shot)\b', re.I),
-     'Shot on a 50mm lens at f/2 at chest height: the frame runs from the waist to just above the head.'),
+     'Shot on a 50mm lens at f/2 at chest height: the frame runs from the waist to just above the head, waist-up and no wider.'),
     (re.compile(r'\b(wide|full[- ]?(body|length|shot)|establishing)\b', re.I),
      'Shot on a 24-35mm wide lens at f/2.8 at chest height: the whole body is in frame with room above the head and below the feet.'),
     (re.compile(r'\b(detail|insert)\b', re.I),
@@ -647,11 +647,16 @@ CAMERA_LOOKS = {
                 'tones, rich but detailed shadows, soft diffused modern lighting from large sources.'),
 }
 CAMERA_LOOK = 'digital'
+# Night keeps its dark (the office of "Your Night, Handled" came out evenly lit like day): the even large-source light of
+# the digital look gives way to the scene's own sources.
+NIGHT = re.compile(r'\b(night\w*|dusk|after dark|midnight|evening|moonlit|candle\w*)\b', re.I)
+NIGHT_LIGHT = ('It is night: the light comes only from the scene\'s own sources (lamps, screens, windows, city glow), '
+               'with deep true blacks and pools of shadow, never evenly lit like day.')
 NOT_LIVE = re.compile(r'\b(anim\w*|cartoon|anime|illustrat\w*|2d|3d render|pixar|claymation|stop[- ]motion|watercolou?r|'
                       r'painted|sketch\w*|comic)\b', re.I)
 
 
-def camera_look(play):
+def camera_look(play, shot=None):
     """The picture look said in every shot: the script's camera_look ('digital', 'off' or its own words), else the default
     for live action; nothing for an animated or drawn style. An accent (one small light colour) comes after it."""
     chosen = play.get('camera_look')
@@ -659,6 +664,11 @@ def camera_look(play):
         chosen = '' if NOT_LIVE.search(play.get('style') or '') else CAMERA_LOOK
     chosen = str(chosen or '').strip()
     text = '' if chosen.lower() in ('', 'off', 'none') else CAMERA_LOOKS.get(chosen.lower(), chosen)
+    shot = shot or {}
+    place = ' '.join(str(x or '') for x in (play.get('style'), shot.get('set'), (shot.get('continuity') or {}).get('set')
+                                            if isinstance(shot.get('continuity'), dict) else '', shot.get('action')))
+    if text and NIGHT.search(place):
+        text += ' ' + NIGHT_LIGHT
     accent = str(play.get('accent') or '').strip().rstrip('.')
     if accent:
         text = (text + ' ' if text else '') + 'Colour accent: %s, kept small and soft in the background.' % accent
@@ -784,7 +794,7 @@ def prompt(play, shot):
                 row.append(cut['camera'])
             row.append(camera_brief(cut.get('framing') or (shot.get('framing') if number == 1 else ''), cut.get('camera')))
             if number == 1:
-                row.append(camera_look(play))
+                row.append(camera_look(play, shot))
             row += [say(line) for line in cut.get('lines', [])]
             if number == len(cuts) and isinstance(seconds, (int, float)) and not isinstance(seconds, bool):
                 row.append('The shot ends at %s.' % _stamp(seconds))
@@ -795,7 +805,7 @@ def prompt(play, shot):
         if shot.get('continue'):
             parts.append('Continuing from the opening frame, the scene keeps its exact layout, lighting and characters.')
         parts.append(camera_brief(shot.get('framing'), shot.get('camera')))
-        parts.append(camera_look(play))
+        parts.append(camera_look(play, shot))
         parts += looks() + continuity() + blocking()
         parts.append(named(play, people, small(shot.get('action', ''))))
         if shot.get('camera'):

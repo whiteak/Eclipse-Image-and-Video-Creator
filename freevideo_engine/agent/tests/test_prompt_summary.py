@@ -103,6 +103,12 @@ class CameraLook(unittest.TestCase):
         self.assertIn('Colour accent: a slim strip of soft pink LED light', text)
         drama.check(self.play(camera_look='digital', accent='a slim strip of soft pink LED light'))
 
+    def test_night_keeps_its_dark(self):
+        self.assertIn('It is night', drama.camera_look({}, {'continuity': {'set': 'A dark office at night'}}))
+        self.assertNotIn('It is night', drama.camera_look({}, {'set': 'A sunny kitchen'}))
+        self.assertNotIn('It is night', drama.camera_look({'camera_look': 'off'}, {'set': 'night'}))
+        self.assertIn('no wider', drama.camera_brief('medium close-up, chest up', ''))
+
     def test_cuts_say_the_look_once(self):
         play = self.play()
         play['shots'][0]['cuts'] = [{'at': 0, 'framing': 'close-up', 'action': 'Ava waits.'},

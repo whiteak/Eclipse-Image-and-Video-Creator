@@ -28,7 +28,7 @@ MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 ** 2
 MAX_CHAT_ATTACHMENTS = 4
 # How one shot hands over to the next, and the film looks; film_look.py does them (a test keeps these the same).
 TRANSITIONS = ('cut', 'crossfade', 'fade_black', 'luma', 'whip', 'zoom', 'flash')
-LOOKS = ('none', 'cinema', 'warm', 'cool', 'noir', 'vintage', 'dream')
+LOOKS = ('none', 'modern', 'cinema', 'warm', 'cool', 'noir', 'vintage', 'dream')
 
 
 def obj(properties=None, required=(), **kw):

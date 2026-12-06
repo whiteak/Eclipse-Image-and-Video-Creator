@@ -16,7 +16,7 @@ import numpy as np
 # The ways one shot can hand over to the next. "cut" has no overlap; every other kind overlaps the two shots for
 # the transition's length.
 TRANSITIONS = ('cut', 'crossfade', 'fade_black', 'luma', 'whip', 'zoom', 'flash')
-LOOKS = ('none', 'cinema', 'warm', 'cool', 'noir', 'vintage', 'dream')
+LOOKS = ('none', 'modern', 'cinema', 'warm', 'cool', 'noir', 'vintage', 'dream')
 WIDE = 2.39  # letterbox ratio: the bars only go on a picture wider than tall
 
 # lift/gain/gamma per channel, shadow and highlight tints, saturation, contrast, then the finishing passes.
@@ -24,6 +24,9 @@ _N = dict(lift=(0, 0, 0), gamma=(1, 1, 1), gain=(1, 1, 1), sh=(0, 0, 0), hi=(0, 
           glow=0.0, glow_threshold=.75, glow_tint=(1.0, .5, .3), vignette=0.0, grain=0.0, chroma=0.0, mono=False)
 PRESETS = {
     'none': _N,
+    # Clean present-day digital (Jason, 6 Dec 2026: "videos have a 80's look to them, I want a modern look"): a touch of
+    # contrast and nothing else; no glow, grain, vignette or tint, which are what read as an old print.
+    'modern': {**_N, 'con': .06, 'sat': 1.02},
     # Gentle teal shadows and warm highlights, a little glow, grain and vignette: the "movie" default.
     'cinema': {**_N, 'lift': (0.0, .004, .012), 'gamma': (1.0, 1.0, 1.02), 'gain': (1.04, 1.0, .95),
                'sh': (-.01, .015, .03), 'hi': (.03, .01, -.03), 'sat': 1.06, 'con': .12,

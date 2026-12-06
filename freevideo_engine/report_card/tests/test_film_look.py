@@ -81,6 +81,12 @@ class Looks(unittest.TestCase):
             self.assertEqual((out.shape, out.dtype), (frame.shape, np.uint8), look)
             self.assertGreater(np.abs(out.astype(int) - frame).mean(), 1, look)
 
+    def test_modern_is_clean(self):
+        finisher, frame = fl.Finisher('modern'), picture()
+        self.assertTrue(np.array_equal(finisher(frame, 0), finisher(frame, 1)))   # no grain
+        g = fl.PRESETS['modern']
+        self.assertEqual((g['glow'], g['vignette'], g['grain'], g['sh'], g['hi']), (0, 0, 0, (0, 0, 0), (0, 0, 0)))
+
     def test_black_and_white_has_no_colour(self):
         out = fl.Finisher('noir')(picture(), 0).astype(int)
         self.assertLessEqual(np.abs(out[..., 0] - out[..., 2]).max(), 1)

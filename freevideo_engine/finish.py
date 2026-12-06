@@ -545,7 +545,7 @@ MAX_UPLOAD = 200 * 1024 * 1024
 def make_brand(input_root, name, card, wide=None, music=None, music_ext='', line='', look=True):
     """A new brand preset made in the page: an end card picture (any shape; scaled to fit), an optional second card
     for the other shape, optional music and an optional small line under the card. The look is Eclipse's usual one
-    (saturation .82, sharpen .6, grain 5) unless look is False. Returns its {id, name}."""
+    (clean and modern: saturation 1, a light sharpen .3, no grain) unless look is False. Returns its {id, name}."""
     import io
     import re
     from PIL import Image
@@ -577,7 +577,7 @@ def make_brand(input_root, name, card, wide=None, music=None, music_ext='', line
         raise ValueError('The music must be an MP3, WAV, FLAC, M4A, AAC or OGG file')
     preset = dict(name=name, card='card.png', loudness=-14, outro=True)
     if look:
-        preset.update(saturation=.82, sharpen=.6, grain=5)
+        preset.update(saturation=1.0, sharpen=.3, grain=0)
     line = ' '.join(str(line or '').split())[:120]
     if line:
         preset['compliance'] = line

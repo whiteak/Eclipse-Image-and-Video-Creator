@@ -47,6 +47,8 @@ Rules:
 - Start every "action" with where everyone is at the first frame (inside or outside, which side, how far apart, standing or seated), then ONE motion.
   Never ask for two states at once ("opens the door" and "stands in the doorway"): split them into two shots, or start
   with the door already open. Opening doors, sitting down and getting into cars are hard: give them their own shot.
+- Keep the look modern and present-day: in "style" and "set" never ask for film grain, vintage, retro, VHS, neon tubes
+  or mirrors ringed with bulbs unless the story is set in the past. Light comes from large soft sources and real lamps.
 - Give every shot a "set": the place at its start with nobody in it (and "end_set" with "end"). The storyboard draws the
   set and places your cast into it from their own photos, which keeps their faces true on video.
 - Big expressions cost a face its likeness: a wide-open laugh, a scream or a head thrown back stops looking like the
@@ -160,7 +162,7 @@ export const FINISH_TRANSITIONS = [
     ['fade_black', 'Fade through black', '黑场过渡'], ['luma', 'Light dissolve', '亮部溶解'], ['whip', 'Whip pan', '甩镜'],
     ['zoom', 'Zoom punch', '推拉冲击'], ['flash', 'Flash', '闪白']];
 export const FINISH_LOOKS = [
-    ['none', 'None', '无'], ['cinema', 'Cinema', '电影感'], ['warm', 'Warm', '暖色'], ['cool', 'Cool', '冷色'],
+    ['none', 'None', '无'], ['modern', 'Modern (clean)', '现代（干净）'], ['cinema', 'Cinema', '电影感'], ['warm', 'Warm', '暖色'], ['cool', 'Cool', '冷色'],
     ['noir', 'Black and white', '黑白'], ['vintage', 'Vintage', '复古'], ['dream', 'Dream', '梦幻']];
 const FINISH_KEY = 'freevideo.film.finish';
 
@@ -191,8 +193,8 @@ function finishPicker(t) {
     const transition = select(t('Between shots', '镜头之间'), FINISH_TRANSITIONS, saved.transition || '');
     transition.title = t('Styled moves (whip, zoom, flash, fade, light dissolve) go only where the story cuts; a shot that carries on from the one before joins it with a plain cut.',
         '风格化转场只用在剧情切换处；接上一镜的镜头直接相接。');
-    const look = select(t('Film look', '影片风格'), FINISH_LOOKS, saved.look || 'none');
-    look.title = t('A colour grade with soft glow, film grain and vignette on every frame of the cut. The takes themselves stay as they are.',
+    const look = select(t('Film look', '影片风格'), FINISH_LOOKS, saved.look || 'modern');
+    look.title = t('A colour grade on every frame of the cut. Modern keeps the picture clean; the others add glow, film grain and vignette, which look older. The takes themselves stay as they are.',
         '给成片每一帧加调色、柔光、胶片颗粒和暗角，原始镜头不变。');
     const barsWrap = el('label'); barsWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
     const bars = el('input'); bars.type = 'checkbox'; bars.checked = !!saved.letterbox;

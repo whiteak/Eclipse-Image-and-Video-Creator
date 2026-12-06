@@ -25,7 +25,7 @@ class BrandMaker(unittest.TestCase):
             self.assertEqual(preset['shapes'], [dict(card='card-2.png')])
             self.assertEqual(preset['music'], 'music.mp3')
             self.assertEqual(preset['compliance'], 'Made with AI.')
-            self.assertEqual((preset['saturation'], preset['grain'], preset['outro']), (.82, 5, True))
+            self.assertEqual((preset['saturation'], preset['grain'], preset['outro']), (1.0, 0, True))
             self.assertTrue((folder / 'card-2.png').is_file() and (folder / 'music.mp3').is_file())
             self.assertEqual(fin.brands(root), [dict(id='my-shop', name='My Shop!', logo='eclipse-brands/my-shop/card.png')])
             # card_for picks the wide card for a wide film
