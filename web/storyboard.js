@@ -39,8 +39,11 @@ async function picture(prompt, images, [width, height], seed) {
 }
 
 // The words for one picture: the shot's look and start (or end), each person's look, and which pictures show whom.
+// The opening words of every storyboard picture: a clean present-day digital photograph (Jason, 6 Dec 2026: the videos
+// looked 80s; "film still" pulled pictures toward an old print, and the video starts from these pictures).
+const STILL = 'Photoreal frame from a modern commercial shot on a digital cinema camera: clean, crisp, no film grain, neutral white balance, true-to-life skin tones.';
 function describe(play, shot, people, photos, {end = null, offset = 0, moment = null} = {}) {
-    const parts = ['Photoreal cinematic film still.'];
+    const parts = [STILL];
     if (end) parts.push('The same place, camera position, framing and light as <Picture 1>.');
     if (shot.framing) parts.push(shot.framing + '.');
     if (play.style) parts.push(play.style + '.');
@@ -215,7 +218,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         // drawn into the set by the picture model, and the cast is placed beside them.
                         const extras = Object.keys(play.characters || {}).filter(key => typeof play.characters[key]?.card !== 'string'
                             && named(key, kind === 'start' && !arrival ? whole : moment));
-                        const parts = [extras.length ? 'Photoreal cinematic film still.' : 'Photoreal cinematic film still of a deserted place, before anyone arrives.'];
+                        const parts = [extras.length ? STILL : STILL + ' A deserted place, before anyone arrives.'];
                         if (kind === 'end') parts.push('The same place, camera position, framing and light as <Picture 1>.');
                         if (camera) parts.push(camera + ' of the place.');
                         if (play.style) parts.push(play.style + '.');
