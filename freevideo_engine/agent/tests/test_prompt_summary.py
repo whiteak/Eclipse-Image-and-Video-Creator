@@ -109,6 +109,13 @@ class CameraLook(unittest.TestCase):
         self.assertNotIn('It is night', drama.camera_look({'camera_look': 'off'}, {'set': 'night'}))
         self.assertIn('no wider', drama.camera_brief('medium close-up, chest up', ''))
 
+    def test_medium_close_up_holds_chest_up_not_waist_up(self):
+        play = self.play()
+        play['shots'][0]['framing'] = 'medium close-up, chest up'
+        prompt = drama.prompt(play, play['shots'][0])
+        self.assertIn('stays chest-up', prompt)
+        self.assertNotIn('stays waist-up', prompt)
+
     def test_cuts_say_the_look_once(self):
         play = self.play()
         play['shots'][0]['cuts'] = [{'at': 0, 'framing': 'close-up', 'action': 'Ava waits.'},

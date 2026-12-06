@@ -690,6 +690,8 @@ def camera_brief(framing, camera):
 HOLD_CLOSE = ('The framing stays this close for the whole shot: the head and shoulders fill the frame, and the camera '
               'never pulls back to show the body, legs or feet.')
 HOLD_MEDIUM = ('The framing stays waist-up for the whole shot: the camera never pulls back to show the legs or feet.')
+HOLD_CHEST = ('The framing stays chest-up for the whole shot: the camera never pulls back to show the waist, legs or feet.')
+CHEST_FRAMING = re.compile(r'\b(medium close[- ]?up|chest[- ]?up)\b', re.I)
 LISTEN_ONE = ('While the line is spoken, %s listens with the lips closed: halfway through, %s gives a small nod, then '
               'shifts a little in the seat and settles again.')
 LISTEN_TWO = ('While the line is spoken, %s and %s listen with the lips closed: halfway through, they exchange a quick '
@@ -840,6 +842,8 @@ def prompt(play, shot):
     framing = shot.get('framing') or ''
     if people and not cuts and CLOSE_FRAMING.search(framing) and 'medium' not in framing.lower():
         body += ' ' + HOLD_CLOSE
+    elif people and not cuts and CHEST_FRAMING.search(framing):
+        body += ' ' + HOLD_CHEST
     elif people and not cuts and MEDIUM_FRAMING.search(framing):
         body += ' ' + HOLD_MEDIUM
     listeners = [key for key in people if key not in speakers]
