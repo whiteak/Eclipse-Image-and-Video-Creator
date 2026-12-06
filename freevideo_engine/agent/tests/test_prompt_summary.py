@@ -63,5 +63,22 @@ class CardStill(unittest.TestCase):
         self.assertFalse(film('subject_definitions: <Subject 1> is James.\n\nHe talks to the camera.'))
 
 
+class CameraBrief(unittest.TestCase):
+    def test_framing_and_camera_words_become_a_crew_brief(self):
+        self.assertIn('85mm', drama.camera_brief('medium close-up, chest up', ''))
+        self.assertIn('mid-chest', drama.camera_brief('medium close-up, chest up', ''))
+        self.assertIn('just below the shoulders', drama.camera_brief('close-up, head and shoulders', ''))
+        self.assertIn('50mm', drama.camera_brief('medium shot, waist up', ''))
+        self.assertIn('knees', drama.camera_brief('medium full shot, knees up', ''))
+        self.assertIn('locked off', drama.camera_brief('', 'Still camera'))
+        self.assertIn('never pulls back', drama.camera_brief('', 'Slow push in'))
+        self.assertIn('backward', drama.camera_brief('', 'Slow track backwards in front of her'))
+        self.assertEqual(drama.camera_brief('', ''), '')
+        play = {'title': 'T', 'characters': {'a': {'name': 'Ava', 'look': 'x'}},
+                'shots': [{'id': 's', 'seconds': 6, 'framing': 'close-up', 'camera': 'Still camera', 'action': 'Ava waits.'}]}
+        prompt = drama.prompt(play, play['shots'][0])
+        self.assertLess(prompt.index('85mm'), prompt.index('Ava waits'))   # said up front, before the action
+
+
 if __name__ == '__main__':
     unittest.main()

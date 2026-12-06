@@ -605,6 +605,49 @@ EYE_LINE_MANY = ('%s are in one conversation, not talking to the camera: everyon
 # solo shots started from the card's full-length still): the framing is said once more as something that holds.
 CLOSE_FRAMING = re.compile(r'\b(extreme close[- ]?up|close[- ]?up|head and shoulders|head-and-shoulders|tight shot)\b', re.I)
 MEDIUM_FRAMING = re.compile(r'\b(medium shot|medium close[- ]?up|waist[- ]?up|mid shot)\b', re.I)
+# The camera brief (Jason, 6 Dec 2026: "we need a new camera briefing"): the script's framing and camera words said in
+# a camera crew's terms (lens, where the frame cuts, height, movement), straight after the framing at the head of the
+# prompt. Loose words alone ("chest up", "still camera") came out wide and drifting in the 7 Sins promo.
+LENSES = (
+    (re.compile(r'\bextreme close[- ]?up\b', re.I),
+     'Shot on a 100mm lens at eye level: the frame holds only the eyes and mouth (or the one small object), very shallow depth of field.'),
+    (re.compile(r'\b(medium close[- ]?up|chest[- ]?up)\b', re.I),
+     'Shot on an 85mm lens at eye level: the frame runs from mid-chest to just above the head, the eyes on the upper third, the background softly out of focus.'),
+    (re.compile(r'\b(close[- ]?up|head and shoulders|head-and-shoulders|tight shot)\b', re.I),
+     'Shot on an 85mm lens at eye level: the frame runs from just below the shoulders to just above the head, the eyes on the upper third, the background softly out of focus.'),
+    (re.compile(r'\b(medium full|knees[- ]?up|cowboy)\b', re.I),
+     'Shot on a 35mm lens at chest height: the frame runs from the knees to just above the head.'),
+    (re.compile(r'\b(medium shot|medium two[- ]?shot|waist[- ]?up|mid shot)\b', re.I),
+     'Shot on a 50mm lens at chest height: the frame runs from the waist to just above the head.'),
+    (re.compile(r'\b(wide|full[- ]?(body|length|shot)|establishing)\b', re.I),
+     'Shot on a 35mm lens at chest height: the whole body is in frame with room above the head and below the feet.'),
+    (re.compile(r'\b(detail|insert)\b', re.I),
+     'Shot on a 100mm macro lens: one object fills the frame, very shallow depth of field.'),
+)
+MOVES = (
+    (re.compile(r'\b(still camera|locked[- ]?off|static|tripod|no camera movement)\b', re.I),
+     'The camera is locked off on a tripod: no pan, no tilt, no zoom, no push, and the framing never changes.'),
+    (PUSH_IN,
+     'The camera makes one slow, smooth dolly push-in, ending only slightly closer than it starts; it never pulls back or widens.'),
+    (re.compile(r'\b(track(s|ing)? back(wards?)?|backward track|leads? (her|him|them))\b', re.I),
+     'The camera dollies smoothly backward at walking pace in front of the subject, keeping the same framing all the way; the subject really walks toward it.'),
+    (re.compile(r'\b(track(s|ing)?|follow(s|ing)?|dolly)\b', re.I),
+     'The camera moves smoothly on a dolly, keeping the same framing all the way.'),
+)
+
+
+def camera_brief(framing, camera):
+    """The camera brief for a shot's framing and camera words (LENSES, MOVES): '' when neither is recognised."""
+    parts = []
+    lens = next((brief for pattern, brief in LENSES if pattern.search(framing or '')), None)
+    if lens:
+        parts.append(lens)
+    move = next((brief for pattern, brief in MOVES if pattern.search(camera or '')), None)
+    if move:
+        parts.append(move)
+    return ' '.join(parts)
+
+
 HOLD_CLOSE = ('The framing stays this close for the whole shot: the head and shoulders fill the frame, and the camera '
               'never pulls back to show the body, legs or feet.')
 HOLD_MEDIUM = ('The framing stays waist-up for the whole shot: the camera never pulls back to show the legs or feet.')
@@ -710,6 +753,7 @@ def prompt(play, shot):
                 row.append(named(play, people, small(cut['action'])))
             if cut.get('camera'):
                 row.append(cut['camera'])
+            row.append(camera_brief(cut.get('framing') or (shot.get('framing') if number == 1 else ''), cut.get('camera')))
             row += [say(line) for line in cut.get('lines', [])]
             if number == len(cuts) and isinstance(seconds, (int, float)) and not isinstance(seconds, bool):
                 row.append('The shot ends at %s.' % _stamp(seconds))
@@ -719,6 +763,7 @@ def prompt(play, shot):
         parts = ['[Shot 1] ' + (lead + '.' if lead else '')]
         if shot.get('continue'):
             parts.append('Continuing from the opening frame, the scene keeps its exact layout, lighting and characters.')
+        parts.append(camera_brief(shot.get('framing'), shot.get('camera')))
         parts += looks() + continuity() + blocking()
         parts.append(named(play, people, small(shot.get('action', ''))))
         if shot.get('camera'):
