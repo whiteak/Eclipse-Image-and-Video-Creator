@@ -47,7 +47,14 @@ def shot_of(text):
 
 def film(text):
     """Whether a prompt is a film shot's (agent.drama writes them in the structured form)."""
-    return isinstance(text, str) and text.lstrip().startswith('integrated_multimodal_description:')
+    # With cast cards the prompt opens on subject_definitions and the story moves to detailed_description (drama.ref2va):
+    # reading only the first form missed every carded film shot, so each started from the card's full-body backdrop
+    # still and "chest up" and close-ups came out wide (7 Sins promo, 6 Dec 2026).
+    if not isinstance(text, str):
+        return False
+    head = text.lstrip()
+    return head.startswith(('integrated_multimodal_description:', 'subject_definitions:', 'summary:')) and (
+        'integrated_multimodal_description:' in head or '\ndetailed_description:' in head)
 
 
 def recipe(text, media, width, height, *, folders=None):

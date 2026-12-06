@@ -54,5 +54,14 @@ class NewVoice(unittest.TestCase):
         self.assertTrue(found['references'])
 
 
+class CardStill(unittest.TestCase):
+    def test_a_carded_film_shot_reads_as_a_film_shot_so_no_card_still_opens_it(self):
+        from freevideo_engine.lora_studio.cast_loras import film
+        prompt = 'subject_definitions: <Subject 1> is James.\n\n' + drama.ref2va(TEXT, RESOLVED)
+        self.assertTrue(film(prompt))
+        self.assertTrue(film(TEXT))
+        self.assertFalse(film('subject_definitions: <Subject 1> is James.\n\nHe talks to the camera.'))
+
+
 if __name__ == '__main__':
     unittest.main()
