@@ -11,9 +11,9 @@ KINDS = ('character', 'object', 'style')
 # captions, likeness questions and training are the same); only the practice pictures, the first picture made from
 # words, the generic class pictures and the test video change. A shape stays on trial until a GPU test (pictures, a
 # short training, a test shot) has passed; until then the page offers it only with ?trial=1. Vehicle passed on
-# 4 Dec 2026; building passed except that its sign read the trigger word, so it waits for a retest of the lettering fix.
+# 4 Dec 2026; building on 6 Dec 2026, once the "Lettering on it" field made its sign read the given word (LUNA).
 SHAPES = ('product', 'vehicle', 'building')
-TRIAL_SHAPES = ('building',)
+TRIAL_SHAPES = ()
 ASPECTS = {'3:4': (1536, 2048), '1:1': (2048, 2048), '4:3': (2048, 1536), '16:9': (2368, 1344), '9:16': (1344, 2368)}
 
 _C = 'the same person as in <Picture 1>'

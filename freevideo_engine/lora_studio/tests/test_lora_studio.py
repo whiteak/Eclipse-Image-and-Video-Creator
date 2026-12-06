@@ -295,7 +295,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual((mug['shape'], plans.plan_key(mug)), ('product', 'object'))
         info = self.context.info()
         self.assertTrue({'vehicle', 'building', 'object'} <= set(info['plans']))
-        self.assertEqual(info['trial_shapes'], ['building'])
+        self.assertEqual(info['trial_shapes'], [])
         # Lettering is written into every caption and the test prompt, never left for the trigger word to learn.
         sign = self.store.create(dict(name='Bistro', kind='object', shape='building', lettering='LUNA'))
         self.assertEqual(sign['lettering'], 'LUNA')
