@@ -24,7 +24,7 @@ Reply with the JSON only: no comments, no explanation.
   "style": "One line for the whole film: live-action or animated, era, place, light and colour",
   "accent": "Optional: one small light colour seen in the background, e.g. a slim strip of soft pink LED light (no neon tubes or bulb-ringed mirrors, they read retro)",
   "characters": {
-    "ava": {"name": "Ava", "look": "age, hair, face, exact clothes and colours", "voice": "warm, low", "height_cm": 168, "card": "Ava"}
+    "ava": {"name": "Ava", "look": "age, hair, face, exact clothes and colours", "voice": "calm, clear", "height_cm": 168, "card": "Ava"}
   },
   "shots": [
     {"id": "arrival", "seconds": 8, "framing": "medium shot, waist up",
@@ -32,9 +32,9 @@ Reply with the JSON only: no comments, no explanation.
      "camera": "One camera move, or a still camera",
      "lines": [{"who": "ava", "line": "Welcome to the opening night.", "how": "says clearly and slowly"}],
      "sound": "What we hear besides speech",
-     "set": "The place at the start of the shot with nobody in it: e.g. the closed black front door of a modern mansion at night, black marble wall, two warm wall lamps",
+     "set": "The place at the start of the shot with nobody in it: e.g. the closed black front door of a modern mansion at night, black marble wall, two wall lamps",
      "end": "Only when the shot changes something: how its last frame looks, e.g. the door now open, James in the doorway",
-     "end_set": "With end only: the place at the end, nobody in it, e.g. the same door now wide open, a warmly lit foyer inside"},
+     "end_set": "With end only: the place at the end, nobody in it, e.g. the same door now wide open, a softly lit foyer inside"},
     {"id": "inside", "seconds": 10, "continue": true, "framing": "medium close-up", "action": "...", "camera": "..."},
     {"id": "app-booking", "screen": "booking.mp4", "seconds": 3, "over": "inside", "line": 1}
   ]
@@ -164,7 +164,8 @@ export const FINISH_TRANSITIONS = [
 export const FINISH_LOOKS = [
     ['none', 'None', '无'], ['modern', 'Modern (clean)', '现代（干净）'], ['cinema', 'Cinema', '电影感'], ['warm', 'Warm', '暖色'], ['cool', 'Cool', '冷色'],
     ['noir', 'Black and white', '黑白'], ['vintage', 'Vintage', '复古'], ['dream', 'Dream', '梦幻']];
-const FINISH_KEY = 'freevideo.film.finish';
+// v2 (6 Dec 2026, a fresh baseline): picks saved before the clean defaults (a Cinema look) are not carried over.
+const FINISH_KEY = 'freevideo.film.finish.v2';
 
 // Writes the picked finish into a screenplay: a transition only when one is picked (else the script's own stands).
 export function applyFinish(play, finish) {
@@ -193,7 +194,7 @@ function finishPicker(t) {
     const transition = select(t('Between shots', '镜头之间'), FINISH_TRANSITIONS, saved.transition || '');
     transition.title = t('Styled moves (whip, zoom, flash, fade, light dissolve) go only where the story cuts; a shot that carries on from the one before joins it with a plain cut.',
         '风格化转场只用在剧情切换处；接上一镜的镜头直接相接。');
-    const look = select(t('Film look', '影片风格'), FINISH_LOOKS, saved.look || 'modern');
+    const look = select(t('Film look', '影片风格'), FINISH_LOOKS, saved.look || 'none');
     look.title = t('A colour grade on every frame of the cut. Modern keeps the picture clean; the others add glow, film grain and vignette, which look older. The takes themselves stay as they are.',
         '给成片每一帧加调色、柔光、胶片颗粒和暗角，原始镜头不变。');
     const barsWrap = el('label'); barsWrap.style.cssText = 'display:flex;gap:6px;align-items:center';

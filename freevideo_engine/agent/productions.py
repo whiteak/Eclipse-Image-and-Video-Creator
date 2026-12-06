@@ -520,7 +520,7 @@ class Productions:
         """The longest shot this machine generates at once for the film's size and quality; unknown keeps 15 s."""
         play = request.get('screenplay') if isinstance(request, dict) else None
         try:
-            probe = dict(prompt='x', aspect=play.get('aspect', '9:16'), quality=play.get('quality', 'light'), seconds=15)
+            probe = dict(prompt='x', aspect=play.get('aspect', '9:16'), quality=play.get('quality', 'medium'), seconds=15)
             if play.get('megapixels'):
                 probe['megapixels'] = play['megapixels']
             probe = spec.normalize(probe, port=self.jobs.port)

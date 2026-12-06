@@ -1226,7 +1226,7 @@ def shot_seconds(play, shot):
 
 def shot_job(play, shot, index, ref):
     job = dict(ref=ref, label='%s · %s' % (play.get('title') or 'drama', shot['id']), project=play.get('name'),
-               aspect=play.get('aspect', '9:16'), quality=play.get('quality', 'light'),
+               aspect=play.get('aspect', '9:16'), quality=play.get('quality', 'medium'),
                seconds=shot_seconds(play, shot), metadata={'drama_shot': shot['id']})
     if play.get('megapixels'):
         job['megapixels'] = play['megapixels']
