@@ -729,6 +729,10 @@ def contracts(*, local=False):
     # Paste a film (web/film_paste.js): the page previews and starts a pasted screenplay itself, as the user.
     for page_path, source in (('/freevideo/agent/drama/plan', ('POST', '/drama/plan')), ('/freevideo/agent/drama/start', ('POST', '/drama'))):
         routes['POST', page_path] = dict(routes[source], auth=False, local=True)
+    # Change the film (web/film_paste.js): another take, a shot filmed again, the film joined again, as the user. Without
+    # these copies the page's routes had no contract and answered not_found (6 Dec 2026).
+    for suffix in ('/drama/{id}/shots/{shot}/choose', '/drama/{id}/shots/{shot}/reshoot', '/drama/{id}/finish'):
+        routes['POST', '/freevideo/agent' + suffix] = dict(routes['POST', suffix], auth=False, local=True)
     return routes
 
 
