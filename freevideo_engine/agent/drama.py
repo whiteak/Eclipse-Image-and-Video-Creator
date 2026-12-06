@@ -953,7 +953,8 @@ def cast_references(play, shot, cards, *, continues=False):
         carded = card.get('voice') is not None and characters[key].get('card_voice', True) is not False
         # Only someone who speaks in the shot carries their voice clip: on James's no-line shot the clip came with every
         # take and his face fell from about 0.85 (3 Dec, no clips) to about 0.57 (6 Dec 2026).
-        voice = carded and spoken.get(key, 0) > 0 and voices < MAX_VOICES
+        carded = carded and spoken.get(key, 0) > 0
+        voice = carded and voices < MAX_VOICES
         if offset + pictures + len(images) + voices + voice > MAX_REFERENCES:
             result['omitted'].append(key)
             continue

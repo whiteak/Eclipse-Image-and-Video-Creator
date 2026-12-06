@@ -50,6 +50,7 @@ class NewVoice(unittest.TestCase):
         play = {'characters': {'james': {'name': 'James', 'card': 'c0123456789ab'}}}
         found = drama.cast_references(play, {'action': 'James checks his phone.'}, {'c0123456789ab': card})
         self.assertFalse(found['people'][0]['voice'])
+        self.assertEqual((found['voice_omitted'], found['cast_reference']), ([], 'cards'))   # not a voice that did not fit
         self.assertTrue(found['references'])
 
 
