@@ -560,6 +560,12 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
         let packFor = null;
         pack.onclick = async () => {
             if (!packFor) return;
+            // The film may have been changed and joined again since this card stopped reading (a reshoot from another
+            // page or tab): pack the latest cut, not the one this card saw last.
+            const latest = await agentGet(api, `/freevideo/agent/v1/drama/${encodeURIComponent(identity)}`)
+                .then(r => r?.ok ? r.json() : null).catch(() => null);
+            const newest = (latest?.outputs || []).filter(o => o.library_id && !o.finishing).at(-1);
+            if (newest) packFor = {id: newest.library_id, brand: latest.screenplay?.brand ?? packFor.brand};
             pack.disabled = true; packNote.className = 'fv-rc-note';
             packNote.textContent = t('Making the delivery pack… this takes a few minutes.', '正在制作交付包……需要几分钟。');
             const response = await api.fetchApi('/freevideo/export-pack', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'},
