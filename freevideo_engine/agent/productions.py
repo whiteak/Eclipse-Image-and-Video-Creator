@@ -1284,7 +1284,9 @@ class Productions:
         if not isinstance(name, str) or not name:
             return
         words = score_words(record['state']['screenplay'])
-        for output in record['state']['outputs']:
+        # Only the latest cut: a cut joined again (another take chosen) would otherwise score, card and master the cut it
+        # replaces too, while the new one waits (6 Dec 2026).
+        for output in record['state']['outputs'][-1:]:
             join = output['job']
             if join in (record.get('branded') or {}) or (identity, join) in self._branding or not output.get('library_id'):
                 continue
@@ -1382,7 +1384,7 @@ class Productions:
         if self._mastering:
             return   # one master at a time across every film; the next one starts on a later look
         branded, brand = record.get('branded') or {}, play.get('brand')
-        for output in record['state']['outputs']:
+        for output in record['state']['outputs'][-1:]:   # only the latest cut (see _brand)
             join = output['job']
             if join in (record.get('mastered') or {}) or not output.get('library_id'):
                 continue

@@ -96,6 +96,18 @@ class Master(unittest.TestCase):
         self.assertEqual(mastered['join1']['skipped'], 'joined before master copies')
         self.assertEqual(mastered['join2']['video'], '/out/finished/x-1080p.mp4')
 
+    def test_only_the_latest_cut_gets_a_master(self):
+        films, calls = self.films(), []
+        films.records['d1']['state']['outputs'].append(dict(job='join2', library_id='2026-01-01/' + '1' * 32))
+        def upscale_file(video, out, *, long_side, interrupted=None):
+            calls.append(Path(out).name)
+            return dict(width=1920, height=1080)
+        with mock.patch('freevideo_engine.comfy_bridge.upscale_file', upscale_file):
+            self.run_master(films)
+            self.run_master(films)
+        self.assertEqual(calls, ['2026-01-01-' + '1' * 32 + '-1080p.mp4'])
+        self.assertNotIn('join1', films.records['d1']['mastered'])
+
     def test_one_master_at_a_time_across_films(self):
         films = self.films()
         films._mastering.add(('d0', 'other'))
