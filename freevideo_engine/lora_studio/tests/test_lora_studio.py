@@ -372,11 +372,10 @@ class TrainingTests(unittest.TestCase):
             dataset = dict(id='d1', name='James', trigger='jxm', runs=[dict(output=str(run), lora='x')])
             context.store = mock.Mock(get=lambda identity: dataset)
             rows = context.checkpoint_list(dict(dataset='d1'))['checkpoints']
-            self.assertEqual([r['step'] for r in rows], [375, 875])
-            self.assertEqual(context.last_output(dataset), (str(kept), 1))
+            self.assertEqual([r['step'] for r in rows], [375, 875, None])   # the steps kept elsewhere, then Final
             dataset['name'] = 'Scarlett'
             dataset['trigger'] = 'sxw'
-            self.assertEqual(context.last_output(dataset), (str(run), 1))
+            self.assertEqual([r['step'] for r in context.checkpoint_list(dict(dataset='d1'))['checkpoints']], [None])
         finally:
             shutil.rmtree(tmp)
 
@@ -418,6 +417,8 @@ class CheckpointChoiceTests(unittest.TestCase):
                 dict(name='a_1000', step=1000, score=.78), dict(name='a', step=None, score=.785)]
         self.assertEqual(training.recommend(rows), 'a_0750')
         self.assertIsNone(training.recommend([dict(name='a', step=None, score=None)]))
+        james = [dict(name='s625', step=625, score=.47, worst=.10), dict(name='s875', step=875, score=.46, worst=.40)]
+        self.assertEqual(training.recommend(james), 's875')   # the face that comes and goes is passed over
 
 
 class HabitTests(unittest.TestCase):

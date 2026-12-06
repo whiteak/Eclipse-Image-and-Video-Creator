@@ -412,6 +412,9 @@ def likeness(samples):
     return dict(score=round(median, 3), worst=round(best[0], 3), seconds=len(best))
 
 
+UNSTEADY = 0.2   # a median this far above the worst frame means the face comes and goes
+
+
 def recommend(rows):
     """Which checkpoint to use, from [{name, step (None for the final file), score}]: the earliest one whose likeness
     is within CLOSE of the best. Later checkpoints at the same likeness have only learned the training pictures harder
@@ -419,6 +422,10 @@ def recommend(rows):
     scored = [row for row in rows if isinstance(row.get('score'), (int, float))]
     if not scored:
         return None
+    # A checkpoint whose worst moment is far under its median loses the face now and then: James's step 625 had the
+    # best median (0.47) but a 0.10 frame, while 875 held 0.46 with 0.40 at worst (6 Dec 2026).
+    steady = [row for row in scored if not isinstance(row.get('worst'), (int, float)) or row['score'] - row['worst'] <= UNSTEADY]
+    scored = steady or scored
     best = max(row['score'] for row in scored)
     near = [row for row in scored if row['score'] >= best - CLOSE]
     return min(near, key=lambda row: (row.get('step') is None, row.get('step') or 0))['name']

@@ -671,10 +671,11 @@ async function renderUse() {
                     if (!result.video) { cell.holder.lastChild.textContent = result.message || 'No video came back.'; continue; }
                     const src = '/view?' + new URLSearchParams({filename: result.video.filename, subfolder: result.video.subfolder || '', type: result.video.type || 'output'});
                     cell.holder.lastChild.replaceWith(el('video', {src, controls: true, loop: true, muted: true, playsInline: true}));
-                    cell.score = (await likenessLine(cell.holder, result.video))?.score;
+                    const likeness = await likenessLine(cell.holder, result.video);
+                    cell.score = likeness?.score; cell.worst = likeness?.worst;
                 } catch (error) { cell.holder.lastChild.textContent = message(error); }
             }
-            const best = (await studio('recommend', {rows: cells.map(x => ({name: x.c.name, step: x.c.final ? null : x.c.step, score: x.score ?? null}))})).checkpoint;
+            const best = (await studio('recommend', {rows: cells.map(x => ({name: x.c.name, step: x.c.final ? null : x.c.step, score: x.score ?? null, worst: x.worst ?? null}))})).checkpoint;
             const cell = cells.find(x => x.c.name === best);
             if (!cell) { compare.append(el('p', {class: 'muted', text: 'No face could be scored, so there is no recommendation: judge the videos by eye.'})); return; }
             cell.holder.style.outline = '2px solid #4caf50';

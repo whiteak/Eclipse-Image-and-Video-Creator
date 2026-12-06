@@ -400,30 +400,37 @@ class Context:
     def promote(self, body):
         """Use an earlier checkpoint of the last run (when the final one overfits)."""
         dataset = self.store.get(body.get('dataset'))
-        output, version = self.last_output(dataset)
-        row = next((c for c in training.checkpoints(output) if c['name'] == body.get('checkpoint')), None) if output else None
+        rows, version = self.checkpoint_rows(dataset)
+        row = next((c for c in rows if c['name'] == body.get('checkpoint')), None)
         if row is None:
             raise ValueError('unknown_checkpoint')
         return dict(lora=self.install(dataset['id'], row['path'], row['step'], version), dataset=self.store.get(dataset['id']))
 
     def last_output(self, dataset):
-        """The folder of the set's latest run that wrote checkpoints, and that run's LoRA version. When that folder holds
-        only the final LoRA (step saves moved away to free disk), a kept '<name>..._ckpt' folder in the LoRA folder's
-        lora-studio stands in (James's v1 steps sat in lora-studio/james_v1_ckpt and Compare saw only Final, 6 Dec 2026)."""
+        """The folder of the set's latest run that wrote checkpoints, and that run's LoRA version (see checkpoint_rows for
+        step saves kept elsewhere)."""
         runs = dataset.get('runs') or []
         for index in range(len(runs) - 1, -1, -1):
             folder = runs[index].get('output')
             if folder and Path(folder).is_dir() and training.checkpoints(folder):
-                version = max(1, sum(1 for r in runs[:index + 1] if r.get('lora')))
-                if not any(row['step'] for row in training.checkpoints(folder)):
-                    kept = self.kept_steps(dataset)
-                    if kept:
-                        return kept, version
-                return folder, version
+                return folder, max(1, sum(1 for r in runs[:index + 1] if r.get('lora')))
         legacy = self.output_root() / ('%s-ai-toolkit' % export.safe_name(dataset['name'])) / 'output'
         if legacy.is_dir():
             return str(legacy), 1  # runs from before each had its own folder
         return self.kept_steps(dataset), 1
+
+    def checkpoint_rows(self, dataset):
+        """The last run's checkpoints and its LoRA version. When the run's folder holds only the final LoRA (step saves
+        moved away to free disk), the step saves of a kept '<name>..._ckpt' folder in the LoRA folder's lora-studio join
+        it (James's v1 steps sat in lora-studio/james_v1_ckpt and Compare saw only Final, 6 Dec 2026)."""
+        output, version = self.last_output(dataset)
+        rows = training.checkpoints(output) if output else []
+        if not any(row['step'] for row in rows):
+            kept = self.kept_steps(dataset)
+            if kept:
+                names = {row['name'] for row in rows}
+                rows = [row for row in training.checkpoints(kept) if row['step'] and row['name'] not in names] + rows
+        return rows, version
 
     def kept_steps(self, dataset):
         """A '*_ckpt' folder under <loras>/lora-studio named after the set, or holding its run's files, that has step
@@ -446,9 +453,8 @@ class Context:
 
     def checkpoint_list(self, body):
         dataset = self.store.get(body.get('dataset'))
-        output, _ = self.last_output(dataset)
-        return dict(checkpoints=[dict(name=c['name'], step=c['step'], final=c['final'], bytes=c['bytes'])
-                                 for c in training.checkpoints(output)] if output else [])
+        rows, _ = self.checkpoint_rows(dataset)
+        return dict(checkpoints=[dict(name=c['name'], step=c['step'], final=c['final'], bytes=c['bytes']) for c in rows])
 
     def link(self, body):
         """Tie the dataset's LoRA to a cast card (or untie it with cast_id null)."""
@@ -532,8 +538,8 @@ class Context:
     def staged_checkpoint(self, dataset, checkpoint):
         """A checkpoint of the last run copied into ComfyUI's LoRA folder for a test, without becoming the set's LoRA;
         returns its listed name."""
-        output, version = self.last_output(dataset)
-        row = next((c for c in training.checkpoints(output) if c['name'] == checkpoint), None) if output else None
+        rows, version = self.checkpoint_rows(dataset)
+        row = next((c for c in rows if c['name'] == checkpoint), None)
         if row is None:
             raise ValueError('unknown_checkpoint')
         file_name = '%s%s%s.safetensors' % (training.run_name(dataset), '_v%d' % version if version > 1 else '',
