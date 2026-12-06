@@ -1344,7 +1344,7 @@ class Productions:
         long_side = MASTERS.get(play.get('master', DEFAULT_MASTER))
         if not long_side:
             return
-        if record.get('mastered') is None:
+        if not record.get('master_from'):
             # A film seen for the first time: cuts joined before master copies existed are left as they are. At the first
             # start with this feature every old film began a master at once (35 films, 140 upscale processes, the PC out
             # of memory, 6 Dec 2026); only cuts joined from now on get one.
@@ -1352,8 +1352,13 @@ class Productions:
                 if identity not in self.records:
                     return
                 draft = deepcopy(self._record(identity))
-                draft['mastered'] = {o['job']: dict(done=True, video=None, skipped='joined before master copies')
+                # The first-sight test once read 'mastered is None', which missed films an earlier start had already
+                # touched (some got an error entry), so it is its own mark now; masters already made are kept.
+                kept = draft.get('mastered') or {}
+                draft['mastered'] = {o['job']: kept[o['job']] if (kept.get(o['job']) or {}).get('video')
+                                     else dict(done=True, video=None, skipped='joined before master copies')
                                      for o in draft['state']['outputs']}
+                draft['master_from'] = time.time()
                 self._save(draft)
             return
         if self._mastering:

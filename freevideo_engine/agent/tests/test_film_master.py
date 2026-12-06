@@ -29,7 +29,7 @@ class Master(unittest.TestCase):
             getattr(films.jobs.port, name).return_value = False
         films.jobs.port.output_root = self.folder.name
         record = dict(state=dict(screenplay=dict(PLAY, **play), revision=1, outputs=[dict(job='join1', library_id=LIBRARY)]),
-                      mastered={})
+                      mastered={}, master_from=1.)
         films.records = {'d1': record}
         films._record = lambda identity: films.records[identity]
         films._save = lambda draft: films.records.__setitem__('d1', draft)
@@ -76,12 +76,25 @@ class Master(unittest.TestCase):
 
     def test_cuts_joined_before_master_copies_are_left_alone(self):
         films = self.films()
-        del films.records['d1']['mastered']
+        del films.records['d1']['mastered'], films.records['d1']['master_from']
         with mock.patch('freevideo_engine.comfy_bridge.upscale_file') as upscale_file:
             self.run_master(films)
             self.run_master(films)
             upscale_file.assert_not_called()
         self.assertEqual(films.records['d1']['mastered']['join1']['skipped'], 'joined before master copies')
+
+    def test_films_an_earlier_start_touched_are_still_left_alone_but_made_masters_kept(self):
+        films = self.films()
+        films.records['d1']['state']['outputs'].append(dict(job='join2', library_id=LIBRARY))
+        del films.records['d1']['master_from']
+        films.records['d1']['mastered'] = {'join2': dict(done=True, video='/out/finished/x-1080p.mp4')}
+        with mock.patch('freevideo_engine.comfy_bridge.upscale_file') as upscale_file:
+            self.run_master(films)
+            self.run_master(films)
+            upscale_file.assert_not_called()
+        mastered = films.records['d1']['mastered']
+        self.assertEqual(mastered['join1']['skipped'], 'joined before master copies')
+        self.assertEqual(mastered['join2']['video'], '/out/finished/x-1080p.mp4')
 
     def test_one_master_at_a_time_across_films(self):
         films = self.films()
