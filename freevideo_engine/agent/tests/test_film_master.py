@@ -28,7 +28,8 @@ class Master(unittest.TestCase):
         for name in ('queue_busy', 'image_busy', 'vlm_busy'):
             getattr(films.jobs.port, name).return_value = False
         films.jobs.port.output_root = self.folder.name
-        record = dict(state=dict(screenplay=dict(PLAY, **play), revision=1, outputs=[dict(job='join1', library_id=LIBRARY)]))
+        record = dict(state=dict(screenplay=dict(PLAY, **play), revision=1, outputs=[dict(job='join1', library_id=LIBRARY)]),
+                      mastered={})
         films.records = {'d1': record}
         films._record = lambda identity: films.records[identity]
         films._save = lambda draft: films.records.__setitem__('d1', draft)
@@ -72,6 +73,23 @@ class Master(unittest.TestCase):
             films.records['d1']['state']['screenplay']['master'] = '4k'
             self.run_master(films)
         self.assertEqual(calls, [('/out/finished/film-my-brand-speech.mp4', 'film-my-brand-speech-4k.mp4', 3840)])
+
+    def test_cuts_joined_before_master_copies_are_left_alone(self):
+        films = self.films()
+        del films.records['d1']['mastered']
+        with mock.patch('freevideo_engine.comfy_bridge.upscale_file') as upscale_file:
+            self.run_master(films)
+            self.run_master(films)
+            upscale_file.assert_not_called()
+        self.assertEqual(films.records['d1']['mastered']['join1']['skipped'], 'joined before master copies')
+
+    def test_one_master_at_a_time_across_films(self):
+        films = self.films()
+        films._mastering.add(('d0', 'other'))
+        with mock.patch('freevideo_engine.comfy_bridge.upscale_file') as upscale_file:
+            self.run_master(films)
+            upscale_file.assert_not_called()
+        self.assertNotIn('join1', films.records['d1']['mastered'])
 
     def test_off_does_nothing_and_a_failure_keeps_the_film(self):
         films = self.films(master='off')

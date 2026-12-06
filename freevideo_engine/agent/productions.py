@@ -1273,7 +1273,7 @@ class Productions:
             score = (record.get('scored') or {}).get(join)
             if words and score is None:
                 # The film's own score is composed first, then played under the film in place of the preset's music.
-                if (identity, join) not in self._scoring:
+                if not self._scoring:   # one score at a time across every film
                     self._scoring.add((identity, join))
                     threading.Thread(target=self._score_run, daemon=True, name='score-' + identity,
                                      args=(identity, join, output['library_id'], words)).start()
@@ -1344,10 +1344,24 @@ class Productions:
         long_side = MASTERS.get(play.get('master', DEFAULT_MASTER))
         if not long_side:
             return
+        if record.get('mastered') is None:
+            # A film seen for the first time: cuts joined before master copies existed are left as they are. At the first
+            # start with this feature every old film began a master at once (35 films, 140 upscale processes, the PC out
+            # of memory, 6 Dec 2026); only cuts joined from now on get one.
+            with self.changed:
+                if identity not in self.records:
+                    return
+                draft = deepcopy(self._record(identity))
+                draft['mastered'] = {o['job']: dict(done=True, video=None, skipped='joined before master copies')
+                                     for o in draft['state']['outputs']}
+                self._save(draft)
+            return
+        if self._mastering:
+            return   # one master at a time across every film; the next one starts on a later look
         branded, brand = record.get('branded') or {}, play.get('brand')
         for output in record['state']['outputs']:
             join = output['job']
-            if join in (record.get('mastered') or {}) or (identity, join) in self._mastering or not output.get('library_id'):
+            if join in (record.get('mastered') or {}) or not output.get('library_id'):
                 continue
             if isinstance(brand, str) and brand and join not in branded:
                 continue   # the end card first, so the master carries it
@@ -1355,6 +1369,7 @@ class Productions:
             self._mastering.add((identity, join))
             threading.Thread(target=self._master_run, daemon=True, name='master-' + identity,
                              args=(identity, join, output['library_id'], source, long_side)).start()
+            return
 
     def _notify(self, identity):
         """A phone notice (keeping.notify, only when the user set an address) once a joined film is fully ready (its end

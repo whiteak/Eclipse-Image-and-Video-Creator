@@ -274,7 +274,7 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
     async function makeVoice(words) {
         const identity = card.id, name = card.name || t('This character', '这个人物');
         const how = [String(words || '').trim() || t('natural and warm', '自然、温暖'), t('neutral accent', '中性口音')].join(', ');
-        const screenplay = {title: t('Voice for {name}', '{name} 的声音', {name}), aspect: '16:9',
+        const screenplay = {title: t('Voice for {name}', '{name} 的声音', {name}), aspect: '16:9', master: 'off',
             characters: {person: {name, card: identity, voice: how}},
             shots: [{id: 'voice', framing: 'close-up', seconds: 8,
                 action: t('{name} looks into the camera and speaks in an even, natural voice.', '{name} 看着镜头，用平稳自然的声音说话。', {name}),
