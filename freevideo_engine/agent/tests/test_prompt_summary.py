@@ -86,8 +86,8 @@ class CameraLook(unittest.TestCase):
         return dict({'title': 'T', 'characters': {'a': {'name': 'Ava', 'look': 'x'}},
                      'shots': [{'id': 's', 'seconds': 6, 'framing': 'close-up', 'camera': 'Still camera', 'action': 'Ava waits.'}]}, **extra)
 
-    def test_live_action_gets_the_digital_cinema_look_by_default(self):
-        play = self.play(style='Live-action commercial')
+    def test_live_action_gets_the_digital_cinema_look_when_asked(self):
+        play = self.play(style='Live-action commercial', camera_look='digital')
         prompt = drama.prompt(play, play['shots'][0])
         self.assertIn('large-sensor digital cinema camera', prompt)
         self.assertIn('no film grain', prompt)
@@ -98,13 +98,14 @@ class CameraLook(unittest.TestCase):
         self.assertEqual(drama.camera_look({'camera_look': 'off'}), '')
         self.assertEqual(drama.camera_look({'camera_look': 'Shot on 16mm film.'}), 'Shot on 16mm film.')
         self.assertEqual(drama.camera_look({'style': '2D cartoon, bright'}), '')
-        text = drama.camera_look({'accent': 'a slim strip of soft pink LED light'})
+        self.assertEqual(drama.camera_look({'style': 'Live-action'}), '')   # off unless the script asks
+        text = drama.camera_look({'camera_look': 'digital', 'accent': 'a slim strip of soft pink LED light'})
         self.assertIn('digital cinema', text)
         self.assertIn('Colour accent: a slim strip of soft pink LED light', text)
         drama.check(self.play(camera_look='digital', accent='a slim strip of soft pink LED light'))
 
     def test_night_keeps_its_dark(self):
-        self.assertIn('It is night', drama.camera_look({}, {'continuity': {'set': 'A dark office at night'}}))
+        self.assertIn('It is night', drama.camera_look({'camera_look': 'digital'}, {'continuity': {'set': 'A dark office at night'}}))
         self.assertNotIn('It is night', drama.camera_look({}, {'set': 'A sunny kitchen'}))
         self.assertNotIn('It is night', drama.camera_look({'camera_look': 'off'}, {'set': 'night'}))
         self.assertIn('no wider', drama.camera_brief('medium close-up, chest up', ''))
@@ -117,7 +118,7 @@ class CameraLook(unittest.TestCase):
         self.assertNotIn('stays waist-up', prompt)
 
     def test_cuts_say_the_look_once(self):
-        play = self.play()
+        play = self.play(camera_look='digital')
         play['shots'][0]['cuts'] = [{'at': 0, 'framing': 'close-up', 'action': 'Ava waits.'},
                                     {'at': 3, 'framing': 'wide shot', 'action': 'Ava leaves.'}]
         self.assertEqual(drama.prompt(play, play['shots'][0]).count('digital cinema camera'), 1)

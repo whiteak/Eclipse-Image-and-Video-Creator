@@ -646,7 +646,9 @@ CAMERA_LOOKS = {
                 'grain, wide dynamic range with clean controlled highlights, neutral white balance and true-to-life skin '
                 'tones, rich but detailed shadows, soft diffused modern lighting from large sources.'),
 }
-CAMERA_LOOK = 'digital'
+# Off by default (Jason, 6 Dec 2026: "a clear start and let the prompt guide the look"): the script's own words set
+# the look; camera_look 'digital' (or own words) brings the D briefing back for a film.
+CAMERA_LOOK = 'off'
 # Night keeps its dark (the office of "Your Night, Handled" came out evenly lit like day): the even large-source light of
 # the digital look gives way to the scene's own sources.
 NIGHT = re.compile(r'\b(night\w*|dusk|after dark|midnight|evening|moonlit|candle\w*)\b', re.I)

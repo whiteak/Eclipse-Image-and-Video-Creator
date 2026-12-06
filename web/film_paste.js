@@ -228,7 +228,7 @@ function finishPicker(t) {
     scoreWrap.append(el('span', t('Film score', '影片配乐')), score); row.append(scoreWrap);
     const syncScore = () => { scoreWrap.style.display = brandWrap.style.display !== 'none' && brand.value && brand.value !== '__new' ? 'flex' : 'none'; };
     brand.addEventListener('change', syncScore);
-    const master = select(t('Master copy', '母版'), [['1080p', '1080p', '1080p'], ['4k', '4K', '4K'], ['off', 'None', '不做']], saved.master || '1080p');
+    const master = select(t('Master copy', '母版'), [['1080p', '1080p', '1080p'], ['4k', '4K', '4K'], ['off', 'None', '不做']], saved.master || 'off');
     master.title = t('After the film is joined, a larger copy is made frame by frame and saved in the output folder under finished.', '成片剪辑后，逐帧放大另存一份到输出文件夹的 finished 中。');
     api.fetchApi('/freevideo/brands').then(r => r.json()).then(list => {
         for (const b of Array.isArray(list) ? list : []) { const o = el('option', b.name); o.value = b.id; brand.append(o); }
