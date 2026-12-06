@@ -263,7 +263,7 @@ async function filmEditor(identity, host, onAgain, t) {
             const row = el('section', null, 'fv-film-edit-shot');
             row.append(el('strong', t('Shot {n}: {id}', '镜头 {n}：{id}').replace('{n}', shot.index).replace('{id}', shot.id)));
             const takes = el('div', null, 'fv-film-edit-takes');
-            for (const take of (shot.takes || []).filter(item => item.state === 'succeeded' && !item.stale && item.library_id)) {
+            for (const take of (shot.takes || []).filter(item => item.state === 'succeeded' && !item.stale && item.library_id && !item.cleared)) {
                 const card = el('div', null, 'fv-film-edit-take');
                 const video = el('video'); video.src = videoURL(take.library_id); video.preload = 'metadata'; video.controls = true; video.playsInline = true;
                 const chosen = take.take === shot.chosen;

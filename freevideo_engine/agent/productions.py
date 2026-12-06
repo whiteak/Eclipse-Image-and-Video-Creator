@@ -35,6 +35,20 @@ MAX_WAITERS = 32    # Long GET waits served at once; more callers receive the cu
 MAX_WAIT = 25
 # A joined film's master copy, made larger frame by frame once the film is joined (and its end card added): the long
 # side in pixels. screenplay.master picks one; '1080p' unless it says otherwise (6 Dec 2026: films render 1344x768).
+SPARE_DAYS = 7   # days after a film is finished before the takes it does not use are deleted
+
+
+def spare_days(environ=None):
+    """Days before a finished film's unused takes are cleared (FREEVIDEO_SPARE_DAYS), or None when 'off'."""
+    value = (os.environ if environ is None else environ).get('FREEVIDEO_SPARE_DAYS', '').strip().lower()
+    if value in ('off', 'never', 'no'):
+        return None
+    try:
+        return max(0., float(value)) if value else SPARE_DAYS
+    except ValueError:
+        return SPARE_DAYS
+
+
 MASTERS = {'1080p': 1920, '4k': 3840, 'off': None}
 DEFAULT_MASTER = '1080p'
 MASTER_WAIT = 6 * 3600
@@ -299,6 +313,7 @@ class Productions:
         self._inspecting = set()
         self._branding = set()
         self._mastering = set()
+        self._clearing = set()   # films whose spare takes are being deleted
         self._scoring = set()
         self._looking = set()
         # note(session, event) writes what the built-in director did into the film's conversation.
@@ -884,6 +899,8 @@ class Productions:
                 take['error'] = contextual(saved.get('error'))
                 take['task'] = tasks.get(take['job'])
                 take['qa'] = deepcopy(record.get('qa', {}).get(take['job']))
+                # A spare take cleared SPARE_DAYS after the film was finished: its video is gone (_clear_spares).
+                take['cleared'] = take['job'] in (record.get('spares_cleared') or {})
         if value['join'] is not None:
             ref = record['state']['current_join']
             join = next(j for j in record['state']['joins'] if j['ref'] == ref)
@@ -1255,6 +1272,7 @@ class Productions:
         self._notify(identity)
         self._film_report(identity)
         self._inspect_takes(identity)
+        self._clear_spares(identity)
 
     def _brand(self, identity):
         """Finish every joined film with its screenplay's brand preset (end card, look, sound), off the lock.
@@ -1618,6 +1636,70 @@ class Productions:
             rows.append((first, text[:120]))
             index += count
         return rows
+
+    def _clear_spares(self, identity):
+        """Delete the takes a finished film does not use, SPARE_DAYS after it was last finished (Jason, 6 Dec 2026: the
+        lower-scoring takes should not keep taking up space). Kept: each shot's chosen take and every take any join of
+        the film used (whole or in pieces). The wait leaves time to pick another take or reshoot in Change the film; a
+        new join starts the wait again. FREEVIDEO_SPARE_DAYS sets the days, 'off' never clears."""
+        record = self._record(identity)
+        state = record['state']
+        days = spare_days()
+        if days is None or state['status'] != 'finished' or not state['outputs']:
+            return
+        play = state['screenplay']
+        join = state['outputs'][-1]['job']
+        brand, master = play.get('brand'), MASTERS.get(play.get('master', DEFAULT_MASTER))
+        if (isinstance(brand, str) and brand and join not in (record.get('branded') or {})) \
+                or (master and join not in (record.get('mastered') or {})) or self._branding or self._mastering:
+            return   # not finished yet: the end card and master read the chosen takes
+        mark = record.get('spares_since') or {}
+        if mark.get('join') != join:
+            with self.changed:
+                if identity not in self.records:
+                    return
+                draft = deepcopy(self._record(identity))
+                draft['spares_since'] = dict(join=join, at=time.time())
+                self._save(draft)
+            return
+        if time.time() - mark['at'] < days * 86400:
+            return
+        kept = {t['job'] for s in state['shots'] for t in s['takes'] if t.get('take') == s.get('chosen')}
+        for row in state['joins']:
+            kept.update(row.get('takes') or ())
+            for pieces in (row.get('pieces') or {}).values():
+                kept.update(piece.get('job') for piece in pieces or () if isinstance(piece, dict))
+        cleared, refused = record.get('spares_cleared') or {}, record.get('spares_kept') or {}
+        spare = [(t['job'], t['library_id']) for s in state['shots'] for t in s['takes']
+                 if t.get('library_id') and t['job'] not in kept and t['job'] not in cleared and t['job'] not in refused]
+        if not spare or identity in self._clearing:
+            return
+        self._clearing.add(identity)
+        threading.Thread(target=self._clear_run, daemon=True, name='clear-' + identity, args=(identity, spare)).start()
+
+    def _clear_run(self, identity, spare):
+        from ..comfy_library import delete_video
+        done, kept_back, freed = {}, {}, 0
+        for job, library in spare:
+            try:
+                freed += delete_video(self.jobs.port.output_root, library).get('freed_bytes') or 0
+                done[job] = time.time()
+            except Exception as error:  # noqa: BLE001 - one try: a take in use or with other files in it stays
+                kept_back[job] = (getattr(error, 'reason', None) or type(error).__name__)[:60]
+        with self.changed:
+            self._clearing.discard(identity)
+            if identity not in self.records:
+                return
+            draft = deepcopy(self._record(identity))
+            draft['spares_cleared'] = dict(draft.get('spares_cleared') or {}, **done)
+            draft['spares_kept'] = dict(draft.get('spares_kept') or {}, **kept_back)
+            self._bump(draft)
+            self._save(draft)
+        if not done:
+            return
+        self._noted(identity, dict(action='finish', shot=None, reason=(
+            'Cleared %d spare take%s the film does not use (%.0f MB).' % (len(done), '' if len(done) == 1 else 's',
+                                                                          freed / 1e6))[:400]))
 
     def _inspect_takes(self, identity):
         """Start the picture and sound check of each finished take that has none; it runs off the lock.
