@@ -775,6 +775,10 @@ def prompt(play, shot):
     if not shot.get('lines') and not any(c.get('lines') for c in cuts or []):
         # Without this the model fills a quiet shot with made-up words (James's bar shot babbled "Gering, ling round the seas").
         sound = sound.rstrip().rstrip('.') + '. No dialogue and no speech: nobody talks.'
+        if people:
+            # The sound line alone stopped the words but not the mouths: silent mouthing showed in no-line moments of the
+            # 7 Sins promo (6 Dec 2026), so the picture says it too.
+            body = body.rstrip() + ' Lips stay closed or softly parted, with no talking or mouthing.'
     # Only a shot's own music is written; a score for the whole film is imported and laid on the sound track.
     music = shot.get('music') or 'N/A'
     return ('integrated_multimodal_description: ' + body +
