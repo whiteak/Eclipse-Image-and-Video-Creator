@@ -407,14 +407,42 @@ class Context:
         return dict(lora=self.install(dataset['id'], row['path'], row['step'], version), dataset=self.store.get(dataset['id']))
 
     def last_output(self, dataset):
-        """The folder of the set's latest run that wrote checkpoints, and that run's LoRA version."""
+        """The folder of the set's latest run that wrote checkpoints, and that run's LoRA version. When that folder holds
+        only the final LoRA (step saves moved away to free disk), a kept '<name>..._ckpt' folder in the LoRA folder's
+        lora-studio stands in (James's v1 steps sat in lora-studio/james_v1_ckpt and Compare saw only Final, 6 Dec 2026)."""
         runs = dataset.get('runs') or []
         for index in range(len(runs) - 1, -1, -1):
             folder = runs[index].get('output')
             if folder and Path(folder).is_dir() and training.checkpoints(folder):
-                return folder, max(1, sum(1 for r in runs[:index + 1] if r.get('lora')))
+                version = max(1, sum(1 for r in runs[:index + 1] if r.get('lora')))
+                if not any(row['step'] for row in training.checkpoints(folder)):
+                    kept = self.kept_steps(dataset)
+                    if kept:
+                        return kept, version
+                return folder, version
         legacy = self.output_root() / ('%s-ai-toolkit' % export.safe_name(dataset['name'])) / 'output'
-        return (str(legacy) if legacy.is_dir() else None), 1  # runs from before each had its own folder
+        if legacy.is_dir():
+            return str(legacy), 1  # runs from before each had its own folder
+        return self.kept_steps(dataset), 1
+
+    def kept_steps(self, dataset):
+        """A '*_ckpt' folder under <loras>/lora-studio named after the set, or holding its run's files, that has step
+        saves; None when there is none."""
+        try:
+            root = Path(self.loras_root()) / 'lora-studio'
+            folders = sorted(p for p in root.iterdir() if p.is_dir() and p.name.lower().endswith('_ckpt'))
+        except (OSError, TypeError, ValueError):
+            return None
+        name, run = export.safe_name(dataset.get('name') or '').lower(), training.run_name(dataset).lower()
+        for folder in folders:
+            rows = training.checkpoints(folder)
+            if not any(row['step'] for row in rows):
+                continue
+            stem = folder.name[:-len('_ckpt')].lower()
+            if (name and (stem == name or stem.startswith(name + '_') or stem.startswith(name + '-'))) \
+                    or any(row['name'].lower().startswith(run) for row in rows):
+                return str(folder)
+        return None
 
     def checkpoint_list(self, body):
         dataset = self.store.get(body.get('dataset'))

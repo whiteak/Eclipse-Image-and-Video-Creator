@@ -281,8 +281,9 @@ def checkpoints(output_dir):
     """Every .safetensors the run wrote, newest last, with its step when the name carries one."""
     rows = []
     for path in Path(output_dir).rglob('*.safetensors'):
-        match = re.search(r'_(\d{4,})\.safetensors$', path.name)
-        rows.append(dict(path=str(path), name=path.name, step=int(match.group(1)) if match else None,
+        # ai-toolkit writes name_000000375; copies kept by hand or installed by Eclipse read name_step375.
+        match = re.search(r'(?:_step(\d+)|_(\d{4,}))\.safetensors$', path.name)
+        rows.append(dict(path=str(path), name=path.name, step=int(match.group(1) or match.group(2)) if match else None,
                          bytes=path.stat().st_size, final=match is None))
     rows.sort(key=lambda row: (row['final'], row['step'] or 0))
     return rows

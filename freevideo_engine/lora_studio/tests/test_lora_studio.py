@@ -4,6 +4,7 @@ import json
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -352,6 +353,30 @@ class TrainingTests(unittest.TestCase):
             rows = training.checkpoints(tmp / 'out')
             self.assertEqual([r['step'] for r in rows], [250, 500, None])
             self.assertTrue(rows[-1]['final'])
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_compare_finds_kept_step_saves_when_the_run_has_only_its_final(self):
+        from freevideo_engine.lora_studio.routes import Context
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            run, kept = tmp / 'out' / 'run1', tmp / 'loras' / 'lora-studio' / 'james_v1_ckpt'
+            run.mkdir(parents=True), kept.mkdir(parents=True)
+            (run / 'James_jxm.safetensors').write_bytes(b'1')
+            for name in ('James_jxm_000000375.safetensors', 'James_jxm_step875.safetensors'):
+                (kept / name).write_bytes(b'1')
+            (tmp / 'loras' / 'lora-studio' / 'other_ckpt').mkdir()
+            context = Context.__new__(Context)
+            context.folders = mock.Mock(get_folder_paths=lambda kind: [str(tmp / 'loras')],
+                                        get_output_directory=lambda: str(tmp / 'none'))
+            dataset = dict(id='d1', name='James', trigger='jxm', runs=[dict(output=str(run), lora='x')])
+            context.store = mock.Mock(get=lambda identity: dataset)
+            rows = context.checkpoint_list(dict(dataset='d1'))['checkpoints']
+            self.assertEqual([r['step'] for r in rows], [375, 875])
+            self.assertEqual(context.last_output(dataset), (str(kept), 1))
+            dataset['name'] = 'Scarlett'
+            dataset['trigger'] = 'sxw'
+            self.assertEqual(context.last_output(dataset), (str(run), 1))
         finally:
             shutil.rmtree(tmp)
 
