@@ -233,6 +233,29 @@ def compose(frame, t, start, card, logo, logo_mask, layers=(), logo_delay=0., ou
     return image.clip(0, 255).astype(np.uint8)
 
 
+def even_music(music, rate, window=2., most=9.):
+    """The music with its loud and quiet stretches brought toward its middle level (at most `most` dB either way, eased
+    over a second): a composed score that went quiet for whole shots read as the music dropping out (6 Dec 2026)."""
+    import numpy as np
+    n = music.shape[1]
+    hop = max(1, int(rate * .5))
+    if n < hop * 4:
+        return music
+    mono = music.mean(axis=0)
+    size = int(window * rate)
+    centres = np.arange(0, n, hop)
+    levels = np.array([np.sqrt(np.mean(mono[max(0, c - size // 2):c + size // 2] ** 2) + 1e-12) for c in centres])
+    heard = levels > 10 ** (-60 / 20)   # silence at the start or end is left silent
+    if not heard.any():
+        return music
+    target = np.median(levels[heard])
+    gain_db = np.where(heard, np.clip(20 * np.log10(target / levels), -most, most), 0.)
+    for _ in range(2):   # eased: no pumping from one half second to the next
+        gain_db = np.convolve(np.pad(gain_db, 1, mode='edge'), np.ones(3) / 3, mode='valid')
+    gain = np.interp(np.arange(n), centres, 10 ** (gain_db / 20)).astype(np.float32)
+    return (music * gain).astype(np.float32)
+
+
 def mix(voice, music, rate, words, duration, loudness, fade=None):
     """Voice with the music ducked under each spoken word (0.4 s either side), music faded out at the end, both
     brought to `loudness` LUFS. Planar float32 [2, n]."""
@@ -250,6 +273,7 @@ def mix(voice, music, rate, words, duration, loudness, fade=None):
             voice[:, stop:] = 0
     out[:, :min(n, voice.shape[1])] += voice[:, :n] * 1.4
     if music is not None:
+        music = even_music(music[:, :n], rate)
         level = np.full(n, MUSIC, np.float32)
         for word in words:
             level[max(0, int((word['start'] - .4) * rate)):int((word['end'] + .4) * rate)] = DUCK

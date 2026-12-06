@@ -446,8 +446,8 @@ def stray_music_way():
     return value if value in STRAY_MUSIC_WAYS else 'rebuild'
 
 
-def _rebuilt(path, copy_path, note, stamp, speaking):
-    """The 'rebuild' way: (the video to join, the finding)."""
+def _rebuilt(path, copy_path, note, stamp, speaking, certain=False):
+    """The 'rebuild' way: (the video to join, the finding). certain: room tone without asking score_like."""
     from .media import sound_from
     from ..stems.separate import read_audio, write_wav, SAMPLE_RATE
     import tempfile
@@ -456,7 +456,7 @@ def _rebuilt(path, copy_path, note, stamp, speaking):
         note.write_text(json.dumps(finding), encoding='utf-8')
         return path, finding
     audio = read_audio(path)[0]
-    found, numbers = score_like(audio, SAMPLE_RATE)
+    found, numbers = (True, dict(certain=True)) if certain else score_like(audio, SAMPLE_RATE)
     if found:
         with tempfile.TemporaryDirectory() as folder:
             room = Path(folder) / 'room.wav'
@@ -467,7 +467,7 @@ def _rebuilt(path, copy_path, note, stamp, speaking):
     return (copy_path if found else path), finding
 
 
-def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None, speaking=False, way=None):
+def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None, speaking=False, way=None, certain=False):
     """A film take whose shot asked for no music, without the score a video model added to it anyway: every shot gets a
     different made-up score, and a film's own music is then laid over all of them. The take's sound is separated, and
     when its music part is a sustained score (score_like) a copy carrying only the voice and background parts is written
@@ -486,13 +486,14 @@ def clip_without_music(jobs, row, path, *, poll=.5, service=None, supported=None
     way = way or stray_music_way()
     try:
         kept = json.loads(note.read_text(encoding='utf-8'))
-        if kept.get('take') == stamp and kept.get('way', 'separate') == way and (not kept.get('removed') or copy_path.exists()):
+        if kept.get('take') == stamp and kept.get('way', 'separate') == way and (not kept.get('removed') or copy_path.exists()) \
+                and not (certain and way == 'rebuild' and not kept.get('removed') and not speaking):
             return (copy_path if kept['removed'] else path), dict(kept, again=True)
     except (OSError, ValueError, AttributeError):
         pass
     if way == 'rebuild':
         try:
-            return _rebuilt(path, copy_path, note, stamp, speaking)
+            return _rebuilt(path, copy_path, note, stamp, speaking, certain)
         except Exception as error:   # the join goes ahead with the take as it is
             import logging
             logging.warning('[Eclipse] Music check of %s failed: %s', path.name, error)

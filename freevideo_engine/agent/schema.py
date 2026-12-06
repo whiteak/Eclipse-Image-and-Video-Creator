@@ -276,6 +276,7 @@ def assemble(*, local=False):
         master={'type': 'boolean', 'default': False, 'description': 'Save finer than usual, for a file that is finished (encoded) again afterwards'},
         speaking=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether somebody speaks in it. Clips nobody speaks in are then set under the level of the speech')),
         strip_music=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether a score heard in it is taken out (the clip was meant to have no music). Needs sound separation; without it the clips are joined as they are')),
+        room_tone=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: its sound is replaced with soft room tone without checking for music first (a clip with no lines under the film\'s own score)')),
         width=nullable(number(64, 4096, integer=True, multipleOf=2)), height=nullable(number(64, 4096, integer=True, multipleOf=2)),
         overlays=nullable(array(overlay(local=local), 0, 80, description=(
             'Pictures laid over clips, picture only, while the clip\'s sound plays on: an app screen recording, a picture '

@@ -1859,7 +1859,7 @@ class Productions:
                 if 'join' in action:
                     parts = item.get('pieces') or {}
                     shots = {t['job']: s['id'] for s in record['state']['shots'] for t in s['takes']}
-                    clips, speaking, strip = [], [], []
+                    clips, speaking, strip, room = [], [], [], []
                     # A film whose end card brings its own music has one score: a shot's own score goes too (it differs
                     # at every cut and would play under the film's). Music the words put in the room stays: a piano
                     # tune the script asked for was taken out (2 Dec 2026).
@@ -1867,6 +1867,7 @@ class Productions:
                     quiet = {s.get('id'): drama.no_music(s) or (scored and not drama.music_in_scene(s))
                              for s in record['state']['screenplay'].get('shots') or ()}
                     spoken = {s.get('id'): bool(s.get('lines')) for s in record['state']['screenplay'].get('shots') or ()}
+                    written_shots = {s.get('id'): s for s in record['state']['screenplay'].get('shots') or ()}
                     laid, clip_shots = laid_ids(record['state']), []
                     for r in item['takes']:
                         if shots.get(r) in laid:
@@ -1877,6 +1878,11 @@ class Productions:
                         clips += added
                         speaking += [spoken.get(shots.get(r), False)] * len(added)
                         strip += [quiet.get(shots.get(r), False)] * len(added)
+                        # Under the film's own score a shot with no lines and no music in its scene keeps only room
+                        # tone, without asking the detector: the arrival take's made-up music was missed and played under
+                        # the score (6 Dec 2026).
+                        room += [bool(scored and not spoken.get(shots.get(r)) and quiet.get(shots.get(r))
+                                      and not drama.music_in_scene(written_shots.get(shots.get(r)) or {}))] * len(added)
                         clip_shots += [shots.get(r)] * len(added)
                     laying = overlays(record['state'], item['takes'], clip_shots)
                     for row in laying:
@@ -1891,6 +1897,7 @@ class Productions:
                                 **({'speaking': speaking} if any(speaking) else {}),
                                 # Shots that asked for no music: a score the model added anyway is taken out.
                                 **({'strip_music': strip} if any(strip) else {}),
+                                **({'room_tone': room} if any(room) else {}),
                                 # A film with an end card is saved once more by the finisher, so its join is kept finer.
                                 master=isinstance(record['state']['screenplay'].get('brand'), str),
                                 # Screens and cutaways laid over their host shots, picture only (media.assemble).

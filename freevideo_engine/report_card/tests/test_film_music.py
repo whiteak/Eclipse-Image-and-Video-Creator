@@ -130,6 +130,16 @@ class Rebuild(unittest.TestCase):
             self.assertEqual((used, finding['removed']), (take, False))
             self.assertFalse(take.with_suffix('.unscored.mp4').exists())
 
+    def test_under_the_films_own_score_a_no_line_shot_gets_room_tone_without_asking(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as folder:
+            take = Path(folder) / 'video.mp4'
+            clip(take, .3)
+            with mock.patch.object(sound, 'score_like', return_value=(False, {})):
+                sound.clip_without_music(Jobs(), {}, take, way='rebuild')       # missed once, as in the 7 Sins arrival
+                used, finding = sound.clip_without_music(Jobs(), {}, take, way='rebuild', certain=True)
+            self.assertEqual((used, finding['removed']), (take.with_suffix('.unscored.mp4'), True))
+
 
 class Shots(unittest.TestCase):
     def test_which_shots_are_meant_to_have_no_music(self):
