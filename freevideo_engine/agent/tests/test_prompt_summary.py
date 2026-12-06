@@ -43,6 +43,15 @@ class NewVoice(unittest.TestCase):
         self.assertTrue(found['references'])
         self.assertNotIn({'file': 'old.wav'}, found['references'])
 
+    def test_someone_with_no_line_in_the_shot_carries_no_voice_clip(self):
+        card = {'id': 'c0123456789ab', 'revision': 1, 'name': 'James', 'description': 'A man.',
+                'images': [{'label': 'face', 'media': {'file': 'face.png'}}],
+                'voice': {'clip': {'file': 'old.wav'}, 'start': 0, 'end': 8}}
+        play = {'characters': {'james': {'name': 'James', 'card': 'c0123456789ab'}}}
+        found = drama.cast_references(play, {'action': 'James checks his phone.'}, {'c0123456789ab': card})
+        self.assertFalse(found['people'][0]['voice'])
+        self.assertTrue(found['references'])
+
 
 if __name__ == '__main__':
     unittest.main()
