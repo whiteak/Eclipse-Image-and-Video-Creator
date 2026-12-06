@@ -28,5 +28,21 @@ class Summary(unittest.TestCase):
             self.assertEqual(speech.spoken_lines(Path(folder)), [LINE])
 
 
+class NewVoice(unittest.TestCase):
+    def test_card_voice_false_keeps_the_pictures_but_not_the_old_voice(self):
+        card = {'id': 'c0123456789ab', 'revision': 1, 'name': 'James', 'description': 'A man.',
+                'images': [{'label': 'face', 'media': {'file': 'face.png'}}],
+                'voice': {'clip': {'file': 'old.wav'}, 'start': 0, 'end': 8}}
+        shot = {'action': 'James speaks.', 'lines': [{'who': 'james', 'line': 'Hi.'}]}
+        play = {'characters': {'james': {'name': 'James', 'card': 'c0123456789ab'}}}
+        self.assertTrue(drama.cast_references(play, shot, {'c0123456789ab': card})['people'][0]['voice'])
+        play['characters']['james']['card_voice'] = False
+        drama.check(dict(play, title='Voice', shots=[dict(shot, id='voice', seconds=8)]))
+        found = drama.cast_references(play, shot, {'c0123456789ab': card})
+        self.assertFalse(found['people'][0]['voice'])
+        self.assertTrue(found['references'])
+        self.assertNotIn({'file': 'old.wav'}, found['references'])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -111,6 +111,8 @@ def check(play, single_seconds=BLOCK_SECONDS):
         for field in ('name', 'look', 'voice', 'language'):
             if field in person:
                 validate(specs._text, person[field], path + '/' + field, 20000, empty=True)
+        if 'card_voice' in person and type(person['card_voice']) is not bool:
+            problem(path + '/card_voice', 'must be true or false')
         if 'card' in person and (not isinstance(person['card'], str) or not CARD.fullmatch(person['card'])):
             problem(path + '/card', 'must be a cast card ID like c0123456789ab')
     for field in ('title', 'style', 'music', 'score', 'language'):
@@ -947,11 +949,13 @@ def cast_references(play, shot, cards, *, continues=False):
             else:
                 result['omitted'].append(key)
             continue
-        voice = card.get('voice') is not None and voices < MAX_VOICES
+        # card_voice false: the card's pictures without its voice clip (Make a new voice, so the old voice isn't copied).
+        carded = card.get('voice') is not None and characters[key].get('card_voice', True) is not False
+        voice = carded and voices < MAX_VOICES
         if offset + pictures + len(images) + voices + voice > MAX_REFERENCES:
             result['omitted'].append(key)
             continue
-        if card.get('voice') is not None and not voice:
+        if carded and not voice:
             result['voice_omitted'].append(key)  # shown, without the voice that did not fit
         pictures, voices = pictures + len(images), voices + voice
         chosen.append((key, card, images, voice))

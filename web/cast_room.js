@@ -224,15 +224,17 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
     // Make a voice films one short line of the character through the film pipeline (their LoRA and pictures, the
     // director keeps the take whose line is heard) and keeps that take's sound as the card's voice.
     const VOICE_FILM = 'fv-cast-voice-film:';
+    const VOICE_WORDS = 'fv-cast-voice-words:';   // "How they sound", kept so a new voice starts from the same words
     const VOICE_LINE = "Hi, it's really good to see you. I've been looking forward to this all week, so let's make tonight one to remember.";
     const voiceStatus = el('p', null, 'fv-cast-voice-status'); voiceStatus.setAttribute('role', 'status');
-    let voiceTimer = 0;
+    const voiceTimers = new Map();
     function voiceTools() {
-        clearTimeout(voiceTimer); voiceStatus.textContent = ''; voiceStatus.dataset.state = '';
+        voiceStatus.textContent = ''; voiceStatus.dataset.state = '';
         if (!card || card.kind !== 'character' || card.revision === undefined) return;
         const has = !!(card.voice?.clip?.file || card.voice?.clip?.url);
         if (!has) voiceBox.append(el('p', t('No voice yet. Without one, a film can give this character a different voice in each shot.', '还没有声音。没有声音时，影片的每个镜头可能给这个人物不同的声音。'), 'fv-cast-voice-none'));
         const sound = el('input', null, 'fv-cast-voice-sound'); sound.type = 'text'; sound.maxLength = 200;
+        try { sound.value = localStorage.getItem(VOICE_WORDS + card.id) || ''; } catch { /* not kept */ }
         sound.placeholder = t('How they sound, for example: deep, calm, unhurried', '声音特点，例如：低沉、平静、不急不慢');
         sound.setAttribute('aria-label', t('How they sound', '声音特点'));
         const row = el('div', null, 'fv-cast-voice-tools');
@@ -273,9 +275,12 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
     }
     async function makeVoice(words) {
         const identity = card.id, name = card.name || t('This character', '这个人物');
-        const how = [String(words || '').trim() || t('natural and warm', '自然、温暖'), t('neutral accent', '中性口音')].join(', ');
+        if (voiceTimers.has(identity)) { sayVoice(t('A voice is already being made for this character.', '已经在为这个人物生成声音。')); return; }
+        words = String(words || '').trim();
+        try { if (words) localStorage.setItem(VOICE_WORDS + identity, words); } catch { /* not kept */ }
+        const how = [words || t('natural and warm', '自然、温暖'), t('neutral accent', '中性口音')].join(', ');
         const screenplay = {title: t('Voice for {name}', '{name} 的声音', {name}), aspect: '16:9', master: 'off',
-            characters: {person: {name, card: identity, voice: how}},
+            characters: {person: {name, card: identity, voice: how, card_voice: false}},
             shots: [{id: 'voice', framing: 'close-up', seconds: 8,
                 action: t('{name} looks into the camera and speaks in an even, natural voice.', '{name} 看着镜头，用平稳自然的声音说话。', {name}),
                 lines: [{who: 'person', line: VOICE_LINE, how: 'says it warmly and clearly'}]}]};
@@ -286,26 +291,31 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
         try { localStorage.setItem(VOICE_FILM + identity, answer.id); } catch { /* followed while open */ }
         followVoice(identity, answer.id);
     }
+    // Followed per card and saved even while another card is open (a voice made then left on its own was never saved,
+    // 6 Dec 2026); the status line only shows for the open card. Reopening the page picks the film up again.
     function followVoice(identity, film) {
-        const forget = () => { try { localStorage.removeItem(VOICE_FILM + identity); } catch { /* nothing kept */ } };
+        if (voiceTimers.has(identity)) return;
+        voiceTimers.set(identity, 0);
+        const say = (text, state) => { if (selected === identity) sayVoice(text, state); };
+        const forget = () => { voiceTimers.delete(identity); try { localStorage.removeItem(VOICE_FILM + identity); } catch { /* nothing kept */ } };
         const tick = async () => {
-            if (disposed || selected !== identity) return;
+            if (disposed) return;
             const response = await agentGet(api, `/freevideo/agent/v1/drama/${encodeURIComponent(film)}`).catch(() => null);
-            if (response?.status === 404) { forget(); sayVoice(''); return; }
+            if (disposed) return;
+            if (response?.status === 404) { forget(); say(''); return; }
             const view = response?.ok ? await response.json().catch(() => null) : null;
-            if (disposed || selected !== identity) return;
             const output = (view?.outputs || []).at(-1);
             if (view?.status === 'finished' && output?.library_id) {
-                forget(); sayVoice(t('Saving the voice…', '正在保存声音…'));
-                try { await setVoice(identity, {library: output.library_id}, output.seconds); if (selected === identity) sayVoice(t('Voice made and saved. Play it above; make another if it is not right.', '声音已生成并保存。可在上方播放；不满意可以再生成一次。'), 'pass'); }
-                catch (error) { if (selected === identity) sayVoice(userMessage(error, t, t('Could not save the voice.', '没能保存声音。')), 'fail'); }
+                forget(); say(t('Saving the voice…', '正在保存声音…'));
+                try { await setVoice(identity, {library: output.library_id}, output.seconds); say(t('Voice made and saved. Play it above; make another if it is not right.', '声音已生成并保存。可在上方播放；不满意可以再生成一次。'), 'pass'); }
+                catch (error) { say(userMessage(error, t, t('Could not save the voice.', '没能保存声音。')), 'fail'); }
                 return;
             }
             if (['failed', 'cancelled'].includes(view?.status) || view?.error_en) {
-                forget(); sayVoice(view.error_en || t('The voice take could not be made. Try again.', '没能生成声音，请重试。'), 'fail'); return;
+                forget(); say(view.error_en || t('The voice take could not be made. Try again.', '没能生成声音，请重试。'), 'fail'); return;
             }
-            sayVoice(view?.paused ? t('Paused', '已暂停') : t('Filming a short line to hear the voice… this takes a few minutes.', '正在拍一句台词来生成声音……需要几分钟。'));
-            voiceTimer = setTimeout(tick, 5000);
+            say(view?.paused ? t('Paused', '已暂停') : t('Filming a short line to hear the voice… this takes a few minutes.', '正在拍一句台词来生成声音……需要几分钟。'));
+            voiceTimers.set(identity, setTimeout(tick, 5000));
         };
         void tick();
     }
@@ -348,6 +358,6 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
         element, refresh,
         // Escape: back from the detail on a narrow window first.
         cancel() { if (element.dataset.detail === 'true' && matchMedia('(max-width: 1180px)').matches) { element.dataset.detail = 'false'; return true; } return false; },
-        destroy() { disposed = true; clearTimeout(arm); clearTimeout(voiceTimer); for (const off of offs) off(); for (const kind of KINDS) libraries[kind].destroy(); element.remove(); },
+        destroy() { disposed = true; clearTimeout(arm); for (const timer of voiceTimers.values()) clearTimeout(timer); for (const off of offs) off(); for (const kind of KINDS) libraries[kind].destroy(); element.remove(); },
     };
 }
