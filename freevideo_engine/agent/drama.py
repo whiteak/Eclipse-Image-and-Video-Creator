@@ -1041,6 +1041,9 @@ def ref2va(text, resolved):
 
     voiced = any(s.get('audio') for s in subjects)
     first = re.sub(r'\[Shot \d+\](?: At [\d:.]+,)?\s*', '', body.split('\n')[0]).strip()
+    # The summary never carries the spoken words: a long line cut at 240 left an open <d>, so the line check read the
+    # rest of the prompt as the line and failed every take, and a line written twice was said twice (6 Dec 2026).
+    first = re.sub(r'\s{2,}', ' ', re.sub(r'<d>.*?(?:</d>|$)', ' ', first, flags=re.S)).strip()
     if len(first) > 240:
         cut = first[:240]
         first = (cut[:cut.rfind('. ') + 1] if '. ' in cut else cut.rstrip()).strip()
