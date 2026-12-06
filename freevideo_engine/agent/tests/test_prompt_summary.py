@@ -81,5 +81,34 @@ class CameraBrief(unittest.TestCase):
         self.assertLess(prompt.index('85mm'), prompt.index('Ava waits'))   # said up front, before the action
 
 
+class CameraLook(unittest.TestCase):
+    def play(self, **extra):
+        return dict({'title': 'T', 'characters': {'a': {'name': 'Ava', 'look': 'x'}},
+                     'shots': [{'id': 's', 'seconds': 6, 'framing': 'close-up', 'camera': 'Still camera', 'action': 'Ava waits.'}]}, **extra)
+
+    def test_live_action_gets_the_digital_cinema_look_by_default(self):
+        play = self.play(style='Live-action commercial')
+        prompt = drama.prompt(play, play['shots'][0])
+        self.assertIn('large-sensor digital cinema camera', prompt)
+        self.assertIn('no film grain', prompt)
+        self.assertLess(prompt.index('digital cinema'), prompt.index('Ava waits'))
+        self.assertIn('f/1.8', prompt)
+
+    def test_off_custom_animated_and_accent(self):
+        self.assertEqual(drama.camera_look({'camera_look': 'off'}), '')
+        self.assertEqual(drama.camera_look({'camera_look': 'Shot on 16mm film.'}), 'Shot on 16mm film.')
+        self.assertEqual(drama.camera_look({'style': '2D cartoon, bright'}), '')
+        text = drama.camera_look({'accent': 'a slim strip of soft pink LED light'})
+        self.assertIn('digital cinema', text)
+        self.assertIn('Colour accent: a slim strip of soft pink LED light', text)
+        drama.check(self.play(camera_look='digital', accent='a slim strip of soft pink LED light'))
+
+    def test_cuts_say_the_look_once(self):
+        play = self.play()
+        play['shots'][0]['cuts'] = [{'at': 0, 'framing': 'close-up', 'action': 'Ava waits.'},
+                                    {'at': 3, 'framing': 'wide shot', 'action': 'Ava leaves.'}]
+        self.assertEqual(drama.prompt(play, play['shots'][0]).count('digital cinema camera'), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -118,6 +118,9 @@ def check(play, single_seconds=BLOCK_SECONDS):
     for field in ('title', 'style', 'music', 'score', 'language'):
         if field in play:
             validate(specs._text, play[field], '/' + field, 20000, empty=True)
+    for field in ('camera_look', 'accent'):
+        if field in play:
+            validate(specs._text, play[field], '/' + field, 1000, empty=True)
     if 'name' in play and (not isinstance(play['name'], str) or not specs.SLUG.fullmatch(play['name'])):
         problem('/name', 'must be a short project name')
     from .schema import LOOKS, TRANSITIONS
@@ -612,15 +615,15 @@ LENSES = (
     (re.compile(r'\bextreme close[- ]?up\b', re.I),
      'Shot on a 100mm lens at eye level: the frame holds only the eyes and mouth (or the one small object), very shallow depth of field.'),
     (re.compile(r'\b(medium close[- ]?up|chest[- ]?up)\b', re.I),
-     'Shot on an 85mm lens at eye level: the frame runs from mid-chest to just above the head, the eyes on the upper third, the background softly out of focus.'),
+     'Shot on an 85mm lens at f/1.8 at eye level: the frame runs from mid-chest to just above the head, the eyes on the upper third, the background softly out of focus.'),
     (re.compile(r'\b(close[- ]?up|head and shoulders|head-and-shoulders|tight shot)\b', re.I),
-     'Shot on an 85mm lens at eye level: the frame runs from just below the shoulders to just above the head, the eyes on the upper third, the background softly out of focus.'),
+     'Shot on an 85mm lens at f/1.8 at eye level: the frame runs from just below the shoulders to just above the head, the eyes on the upper third, the background softly out of focus.'),
     (re.compile(r'\b(medium full|knees[- ]?up|cowboy)\b', re.I),
-     'Shot on a 35mm lens at chest height: the frame runs from the knees to just above the head.'),
+     'Shot on a 35mm lens at f/2.8 at chest height: the frame runs from the knees to just above the head.'),
     (re.compile(r'\b(medium shot|medium two[- ]?shot|waist[- ]?up|mid shot)\b', re.I),
-     'Shot on a 50mm lens at chest height: the frame runs from the waist to just above the head.'),
+     'Shot on a 50mm lens at f/2 at chest height: the frame runs from the waist to just above the head.'),
     (re.compile(r'\b(wide|full[- ]?(body|length|shot)|establishing)\b', re.I),
-     'Shot on a 35mm lens at chest height: the whole body is in frame with room above the head and below the feet.'),
+     'Shot on a 24-35mm wide lens at f/2.8 at chest height: the whole body is in frame with room above the head and below the feet.'),
     (re.compile(r'\b(detail|insert)\b', re.I),
      'Shot on a 100mm macro lens: one object fills the frame, very shallow depth of field.'),
 )
@@ -634,6 +637,32 @@ MOVES = (
     (re.compile(r'\b(track(s|ing)?|follow(s|ing)?|dolly)\b', re.I),
      'The camera moves smoothly on a dolly, keeping the same framing all the way.'),
 )
+
+
+# The look of the picture (Jason's "D" camera briefing, 6 Dec 2026): a modern digital cinema image, said in every live-
+# action shot unless the script asks otherwise. Film grain, neon tubes and bulb-ringed mirrors read retro.
+CAMERA_LOOKS = {
+    'digital': ('Shot on a modern large-sensor digital cinema camera, clean crisp high-definition image with no film '
+                'grain, wide dynamic range with clean controlled highlights, neutral white balance and true-to-life skin '
+                'tones, rich but detailed shadows, soft diffused modern lighting from large sources.'),
+}
+CAMERA_LOOK = 'digital'
+NOT_LIVE = re.compile(r'\b(anim\w*|cartoon|anime|illustrat\w*|2d|3d render|pixar|claymation|stop[- ]motion|watercolou?r|'
+                      r'painted|sketch\w*|comic)\b', re.I)
+
+
+def camera_look(play):
+    """The picture look said in every shot: the script's camera_look ('digital', 'off' or its own words), else the default
+    for live action; nothing for an animated or drawn style. An accent (one small light colour) comes after it."""
+    chosen = play.get('camera_look')
+    if chosen is None:
+        chosen = '' if NOT_LIVE.search(play.get('style') or '') else CAMERA_LOOK
+    chosen = str(chosen or '').strip()
+    text = '' if chosen.lower() in ('', 'off', 'none') else CAMERA_LOOKS.get(chosen.lower(), chosen)
+    accent = str(play.get('accent') or '').strip().rstrip('.')
+    if accent:
+        text = (text + ' ' if text else '') + 'Colour accent: %s, kept small and soft in the background.' % accent
+    return text.strip()
 
 
 def camera_brief(framing, camera):
@@ -754,6 +783,8 @@ def prompt(play, shot):
             if cut.get('camera'):
                 row.append(cut['camera'])
             row.append(camera_brief(cut.get('framing') or (shot.get('framing') if number == 1 else ''), cut.get('camera')))
+            if number == 1:
+                row.append(camera_look(play))
             row += [say(line) for line in cut.get('lines', [])]
             if number == len(cuts) and isinstance(seconds, (int, float)) and not isinstance(seconds, bool):
                 row.append('The shot ends at %s.' % _stamp(seconds))
@@ -764,6 +795,7 @@ def prompt(play, shot):
         if shot.get('continue'):
             parts.append('Continuing from the opening frame, the scene keeps its exact layout, lighting and characters.')
         parts.append(camera_brief(shot.get('framing'), shot.get('camera')))
+        parts.append(camera_look(play))
         parts += looks() + continuity() + blocking()
         parts.append(named(play, people, small(shot.get('action', ''))))
         if shot.get('camera'):

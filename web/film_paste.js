@@ -22,6 +22,7 @@ Reply with the JSON only: no comments, no explanation.
   "aspect": "9:16",
   "quality": "medium",
   "style": "One line for the whole film: live-action or animated, era, place, light and colour",
+  "accent": "Optional: one small light colour seen in the background, e.g. a slim strip of soft pink LED light (no neon tubes or bulb-ringed mirrors, they read retro)",
   "characters": {
     "ava": {"name": "Ava", "look": "age, hair, face, exact clothes and colours", "voice": "warm, low", "height_cm": 168, "card": "Ava"}
   },
