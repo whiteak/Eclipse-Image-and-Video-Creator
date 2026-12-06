@@ -281,3 +281,15 @@ class FilmReach(unittest.TestCase):
                             dict(name='Bob', median=.55, bar=.72, passed=False)])
         self.assertEqual(fd.short_faces(faces, fd.FILM_REACH), ['Ann'])
         self.assertEqual(fd.short_faces(faces), ['Ann', 'Bob'])
+
+
+class FaceDetailSizeTest(unittest.TestCase):
+    def test_size_from_environment(self):
+        import os
+        from unittest import mock
+        from freevideo_engine import face_detail
+        with mock.patch.dict(os.environ, {'FREEVIDEO_FACE_DETAIL_SIZE': '1280x768'}):
+            self.assertEqual(face_detail._sizes(), dict(wide=(1280, 768), tall=(768, 1280)))
+        for bad in ('1281x768', 'big', '4096x2048', ''):
+            with mock.patch.dict(os.environ, {'FREEVIDEO_FACE_DETAIL_SIZE': bad}):
+                self.assertEqual(face_detail._sizes(), face_detail.SIZES)

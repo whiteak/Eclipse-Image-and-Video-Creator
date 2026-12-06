@@ -28,6 +28,20 @@ ORIGINAL = 'video.before-face.mp4'
 STATE = 'video.face-detail.json'
 STRENGTHS = ('detail', 'detail-strong')      # the node's Upscale size values (refine_schedule.DETAILS)
 SIZES = dict(wide=(896, 512), tall=(512, 896))   # what the clip is cut at; the pass returns it 1.5 times larger
+
+
+def _sizes():
+    """SIZES, or a larger window from FREEVIDEO_FACE_DETAIL_SIZE ("1280x768", the wide shape; multiples of 64): a rented
+    card with more memory redraws the face from more pixels (polish_pack.py)."""
+    import os
+    import re as _re
+    found = _re.fullmatch(r'\s*(\d+)\s*x\s*(\d+)\s*', os.environ.get('FREEVIDEO_FACE_DETAIL_SIZE', ''))
+    if not found:
+        return SIZES
+    long_, short = sorted((int(found.group(1)), int(found.group(2))), reverse=True)
+    if long_ % 64 or short % 64 or not 512 <= short <= long_ <= 2048:
+        return SIZES
+    return dict(wide=(long_, short), tall=(short, long_))
 FACE_SHARE = .42      # of the window's height the face fills: a close-up, where a LoRA holds a face best
 STEP = .25            # seconds between two readings of the faces
 KNOWN = .3            # report_card.SAME_PERSON: under this a face is someone else
@@ -99,7 +113,7 @@ def window(track, width, height):
     """(x, y, w, h, size): one steady window for the whole take, in the shape of SIZES (wide for a wide take), big
     enough for the face to fill FACE_SHARE of its height and to hold everywhere the face goes, inside the frame.
     `size` is the SIZES entry the window is scaled to."""
-    size = SIZES['wide' if width >= height else 'tall']
+    size = _sizes()['wide' if width >= height else 'tall']
     shape = size[0] / size[1]
     heights = sorted(box[3] - box[1] for _, box in track)
     face = heights[len(heights) // 2]
