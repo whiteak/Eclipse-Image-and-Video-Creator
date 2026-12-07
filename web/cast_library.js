@@ -312,34 +312,41 @@ export function createCastLibrary({api, text, viewURL, uploadOne, onChange = () 
         // saving it to disk and choosing it again. Shown once the card has a set.
         const fromSet = el('div', 'fv-cast-from-set'); fromSet.hidden = true;
         uploadPane.append(fromSet);
-        async function showSet(identity) {
-            fromSet.hidden = true; fromSet.replaceChildren();
-            let pictures = [];
-            try { const response = await api.fetchApi('/freevideo/lora-studio/api/card?' + new URLSearchParams({cast_id: identity}), {cache: 'no-store'}); pictures = response.ok ? (await response.json()).pictures || [] : []; }
-            catch { pictures = []; }
-            if (closed || !pictures.length) return;
+        // A strip of pictures to choose from; a tap puts the picture in the card's first empty place, as an upload would.
+        function pictureStrip(label, pictures) {
             const strip = el('div', 'fv-cast-from-set-strip');
-            for (const picture of pictures) {
+            for (const {url, full, name: fileName} of pictures) {
                 const take = button('fv-cast-from-set-pick', '', async () => {
                     const index = slots.findIndex((held, at) => !held && (at || scene || frontless));
                     const at = index < 0 ? slots.findIndex(held => !held) : index;
                     if (at < 0) { message(text('Take a picture out first, then choose one here.', '请先拿掉一张图片，再从这里选择。')); return; }
                     take.disabled = true;
                     try {
-                        const response = await fetch(viewURL(picture), {credentials: 'same-origin'});
+                        const response = await fetch(full || url, {credentials: 'same-origin'});
                         if (!response.ok) throw new Error('unreadable');
                         const blob = await response.blob();
-                        chooseFiles(at, [new File([blob], picture.split('/').pop(), {type: blob.type || 'image/png'})]);
+                        chooseFiles(at, [new File([blob], fileName, {type: blob.type || 'image/png'})]);
                     } catch { message(text('Could not use that picture. Try another.', '没能使用这张图片，请换一张。')); }
                     finally { take.disabled = false; }
                 });
-                const image = el('img'); image.alt = ''; image.loading = 'lazy'; image.src = viewURL(picture); take.append(image);
+                const image = el('img'); image.alt = ''; image.loading = 'lazy'; image.src = url; take.append(image);
                 take.setAttribute('aria-label', text('Use this picture', '使用这张图片'));
                 take.dataset.fvTipName = text('Use this picture', '使用这张图片'); take.dataset.fvTipUse = text('Puts it in the first empty place on the card', '放进卡片上第一个空位');
                 strip.append(take);
             }
-            fromSet.append(el('div', 'fv-cast-from-set-label', text('From its training set', '来自训练素材')), strip);
-            fromSet.hidden = false;
+            const box = el('div'); box.append(el('div', 'fv-cast-from-set-label', label), strip); return box;
+        }
+        async function showSet(identity) {
+            fromSet.hidden = true; fromSet.replaceChildren();
+            const read = async path => { try { const response = await api.fetchApi(path, {cache: 'no-store'}); return response.ok ? await response.json() : null; } catch { return null; } };
+            const [card, library] = await Promise.all([identity ? read('/freevideo/lora-studio/api/card?' + new URLSearchParams({cast_id: identity})) : null, import('./image_works.js').then(async works => ({works, rows: await works.listWorks()})).catch(() => null)]);
+            if (closed) return;
+            const fromStudio = (card?.pictures || []).map(file => ({url: viewURL(file), name: file.split('/').pop()}));
+            const made = (library?.rows || []).filter(row => typeof row?.file === 'string').slice(0, 30)
+                .map(row => ({url: library.works.worksThumbnailURL(row.file), full: library.works.worksPictureURL(row.file), name: row.file.split('/').pop()}));
+            if (fromStudio.length) fromSet.append(pictureStrip(text('From its training set', '来自训练素材'), fromStudio));
+            if (made.length) fromSet.append(pictureStrip(text('From your pictures', '来自你的图片'), made));
+            fromSet.hidden = !fromSet.childElementCount;
         }
         function resetDelete() {
             clearTimeout(deleteTimer); deleteTimer = null; confirming = false;
@@ -449,6 +456,7 @@ export function createCastLibrary({api, text, viewURL, uploadOne, onChange = () 
         current = {element: dialog, message, close};
         name.value = ''; select('upload'); document.body.append(dialog); dialog.showModal(); name.focus();
         if (id) load().catch(error => message(userMessage(error, text, text('Could not open it. Try again.', '没能打开，请重试。'))));
+        else void showSet(null);
         // A scene has one set of pictures: the chosen option takes the first place, where the Upload tab shows it.
         const pick = file => { if (closed || !scene) return; slots[0] = {media: file, label: 'other'}; pickedLoras = generator?.getLoras?.() ?? null; paint(0); };
         // Scenes and props: the description's candidates. Characters: the four views from each source.
