@@ -650,9 +650,76 @@ CAMERA_LOOKS = {
                 'grain, wide dynamic range with clean controlled highlights, neutral white balance and true-to-life skin '
                 'tones, rich but detailed shadows, soft diffused modern lighting from large sources.'),
 }
+# Look presets (Jason, 7 Dec 2026: "presets are fine, but they should be options not defaults"): chosen per film as
+# camera_look '<key>', never on by itself. Each is the words said in every shot (and in the storyboard pictures,
+# web/look_presets.js holds the same words), the light grade the joined film gets unless a film look is picked
+# (film_look.PRESETS), and a music style the page offers for the film score.
+LOOK_PRESETS = {
+    'commercial': dict(
+        name='Clean commercial', grade='modern', music='modern, bright and confident, light electronic pulse',
+        words=('Clean modern commercial look: shot on a large-sensor digital cinema camera, crisp high-definition '
+               'detail, bright soft light from large sources, neutral white balance, true-to-life colours and skin '
+               'tones, clean controlled highlights.')),
+    'night': dict(
+        name='Premium night', grade='night', music='sleek late-night electronic, deep bass, slow groove',
+        words=('Premium night look: low-key lighting from the scene\'s own lamps, screens and city glow, deep true blacks '
+               'with pools of shadow, controlled highlights, rich but natural colour, faces lit softly and clearly.')),
+    'luxury': dict(
+        name='Luxury', grade='luxury', music='elegant and minimal, soft piano and strings, slow tempo',
+        words=('Luxury look: high-contrast, glossy image with rich deep blacks, a sculpted soft key light shaping the face '
+               'from one side, polished reflective surfaces, a refined muted colour palette, immaculate detail.')),
+    'lifestyle': dict(
+        name='Warm lifestyle', grade='lifestyle', music='warm acoustic guitar and light percussion, easy and upbeat',
+        words=('Warm lifestyle look: soft golden natural daylight, warm and inviting colour, glowing true-to-life skin, '
+               'gentle contrast, airy bright shadows, a relaxed and welcoming feel.')),
+    'documentary': dict(
+        name='Natural documentary', grade='none', music='soft ambient piano, understated and honest',
+        words=('Natural documentary look: available natural light, true-to-life colour and skin, gentle contrast, a '
+               'slightly handheld camera with small natural movement, real and unpolished.')),
+    'social': dict(
+        name='Social phone style', grade='social', music='upbeat modern pop beat, punchy and short',
+        words=('Social phone look: a bright, clear image as if filmed on a modern smartphone, natural daylight or bright '
+               'room light, vivid true colour, close and personal, casual and authentic.')),
+    'classic': dict(
+        name='Classic film', grade='classic', music='warm orchestral strings, emotional and timeless',
+        words=('Classic film look: shot on 35mm motion picture film, soft highlight roll-off, gentle fine grain, rich '
+               'natural colour with a subtle warmth, a timeless feel.')),
+    'mono': dict(
+        name='Black and white', grade='mono', music='sparse solo piano, moody and dramatic',
+        words=('Black and white look: a monochrome image with deep blacks, bright clean whites and a full range of greys, '
+               'strong shaped light, timeless and dramatic.')),
+}
+CAMERA_LOOKS.update({key: preset['words'] for key, preset in LOOK_PRESETS.items()})
 # Off by default (Jason, 6 Dec 2026: "a clear start and let the prompt guide the look"): the script's own words set
-# the look; camera_look 'digital' (or own words) brings the D briefing back for a film.
+# the look; camera_look 'digital', a LOOK_PRESETS key or the script's own words bring one in for a film.
 CAMERA_LOOK = 'off'
+# A style that already says how the picture looks: a preset is then left out, so the two never fight (film_warnings).
+LOOK_WORDS = re.compile(r'\b(light\w*|lit|glow\w*|shadows?|colou?r\w*|grade[ds]?|grading|grain\w*|film|35 ?mm|16 ?mm|lens\w*|'
+                        r'camera|contrast\w*|warm\w*|cool|golden|amber|teal|neon|moody|monochrome|black and white|b&w|'
+                        r'sepia|saturat\w*|desaturat\w*|cinematic|glossy|matte|high[- ]key|low[- ]key|vintage|retro)\b', re.I)
+
+
+def preset_of(play):
+    """The look preset the film picked (a LOOK_PRESETS key), or None."""
+    chosen = str(play.get('camera_look') or '').strip().lower()
+    return chosen if chosen in LOOK_PRESETS else None
+
+
+def preset_skipped(play):
+    """Why the film's look preset is left out ('animated' or the style's own look words), or None when it is used."""
+    if preset_of(play) is None:
+        return None
+    style = play.get('style') or ''
+    if NOT_LIVE.search(style):
+        return 'animated'
+    words = list(dict.fromkeys(hit.group(0).lower() for hit in LOOK_WORDS.finditer(style)))
+    return ', '.join('"%s"' % w for w in words[:4]) if words else None
+
+
+def preset_grade(play):
+    """The film look the joined film gets when the script picks none: its look preset's grade, else 'none'."""
+    key = preset_of(play)
+    return LOOK_PRESETS[key]['grade'] if key and not preset_skipped(play) else 'none'
 # Night keeps its dark (the office of "Your Night, Handled" came out evenly lit like day): the even large-source light of
 # the digital look gives way to the scene's own sources.
 NIGHT = re.compile(r'\b(night\w*|dusk|after dark|midnight|evening|moonlit|candle\w*)\b', re.I)
@@ -669,11 +736,11 @@ def camera_look(play, shot=None):
     if chosen is None:
         chosen = '' if NOT_LIVE.search(play.get('style') or '') else CAMERA_LOOK
     chosen = str(chosen or '').strip()
-    text = '' if chosen.lower() in ('', 'off', 'none') else CAMERA_LOOKS.get(chosen.lower(), chosen)
+    text = '' if chosen.lower() in ('', 'off', 'none') or preset_skipped(play) else CAMERA_LOOKS.get(chosen.lower(), chosen)
     shot = shot or {}
     place = ' '.join(str(x or '') for x in (play.get('style'), shot.get('set'), (shot.get('continuity') or {}).get('set')
                                             if isinstance(shot.get('continuity'), dict) else '', shot.get('action')))
-    if text and NIGHT.search(place):
+    if text and NIGHT.search(place) and preset_of(play) != 'night':   # Premium night says its own night light
         text += ' ' + NIGHT_LIGHT
     accent = str(play.get('accent') or '').strip().rstrip('.')
     if accent:
@@ -1350,6 +1417,8 @@ def run(client, play, *, log=print):
     chosen = best(shots, takes, scores, parents)
     kind = play.get('transition', 'crossfade')
     finish = {k: play[k] for k in ('look', 'letterbox') if k in play}
+    if 'look' not in finish and preset_grade(play) != 'none':
+        finish['look'] = preset_grade(play)
     if kind not in ('cut', 'crossfade') and len(shots) > 1:
         finish['transitions'] = ['cut' if shot.get('continue') else kind for shot in shots[1:]]
     final = client.submit(dict(kind='assemble', clips=chosen, transition=kind, **finish,

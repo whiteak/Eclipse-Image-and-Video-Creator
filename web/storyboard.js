@@ -2,6 +2,7 @@
 // where the script says how the shot ends), drawn by the picture model with the cast's photos; the user redoes any,
 // then every shot starts from its picture (freevideo_engine/storyboard.py, drama shot "first" / "last").
 import { api } from '../../scripts/api.js';
+import { presetWords } from './look_presets.js';
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const library = {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'};
@@ -44,7 +45,7 @@ async function picture(prompt, images, [width, height], seed) {
 // A clear start (Jason, 6 Dec 2026: "let the prompt guide the look"): no look words of its own; the script's style sets it.
 const STILL = 'Photoreal frame.';
 function describe(play, shot, people, photos, {end = null, offset = 0, moment = null} = {}) {
-    const parts = [STILL];
+    const parts = [STILL, presetWords(play)].filter(Boolean);
     if (end) parts.push('The same place, camera position, framing and light as <Picture 1>.');
     if (shot.framing) parts.push(shot.framing + '.');
     if (play.style) parts.push(play.style + '.');
@@ -219,7 +220,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         // drawn into the set by the picture model, and the cast is placed beside them.
                         const extras = Object.keys(play.characters || {}).filter(key => typeof play.characters[key]?.card !== 'string'
                             && named(key, kind === 'start' && !arrival ? whole : moment));
-                        const parts = [extras.length ? STILL : STILL + ' A deserted place, before anyone arrives.'];
+                        const parts = [extras.length ? STILL : STILL + ' A deserted place, before anyone arrives.', presetWords(play)].filter(Boolean);
                         if (kind === 'end') parts.push('The same place, camera position, framing and light as <Picture 1>.');
                         if (camera) parts.push(camera + ' of the place.');
                         if (play.style) parts.push(play.style + '.');

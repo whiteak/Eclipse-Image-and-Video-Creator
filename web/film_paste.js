@@ -5,6 +5,7 @@ import { api } from '../../scripts/api.js';
 import { agentGet, agentPost } from './agent_session.js';
 import { ensureStyle } from './report_card.js';
 import { storyboard } from './storyboard.js';
+import { LOOK_PRESETS } from './look_presets.js';
 import { uploadMedia } from './media_upload.js';
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -161,16 +162,20 @@ export const FINISH_TRANSITIONS = [
     ['fade_black', 'Fade through black', '黑场过渡'], ['luma', 'Light dissolve', '亮部溶解'], ['whip', 'Whip pan', '甩镜'],
     ['zoom', 'Zoom punch', '推拉冲击'], ['flash', 'Flash', '闪白']];
 export const FINISH_LOOKS = [
-    ['none', 'None', '无'], ['modern', 'Modern (clean)', '现代（干净）'], ['cinema', 'Cinema', '电影感'], ['warm', 'Warm', '暖色'], ['cool', 'Cool', '冷色'],
-    ['noir', 'Black and white', '黑白'], ['vintage', 'Vintage', '复古'], ['dream', 'Dream', '梦幻']];
-// v2 (6 Dec 2026, a fresh baseline): picks saved before the clean defaults (a Cinema look) are not carried over.
-const FINISH_KEY = 'freevideo.film.finish.v2';
+    ['', 'Match the look (none without one)', '跟随风格预设（无预设则不调色）'], ['none', 'None', '无'], ['modern', 'Modern (clean)', '现代（干净）'],
+    ['night', 'Night', '夜景'], ['luxury', 'Luxury', '奢华'], ['lifestyle', 'Warm lifestyle', '暖调生活'], ['social', 'Social (vivid)', '社交（鲜艳）'],
+    ['classic', 'Classic film', '经典胶片'], ['mono', 'Black and white (clean)', '黑白（干净）'],
+    ['cinema', 'Cinema', '电影感'], ['warm', 'Warm', '暖色'], ['cool', 'Cool', '冷色'],
+    ['noir', 'Noir', '黑色电影'], ['vintage', 'Vintage', '复古'], ['dream', 'Dream', '梦幻']];
+// v3 (7 Dec 2026, look presets): picks saved before (a None that would keep a preset's grade off) are not carried over.
+const FINISH_KEY = 'freevideo.film.finish.v3';
 
 // Writes the picked finish into a screenplay: a transition only when one is picked (else the script's own stands).
 export function applyFinish(play, finish) {
     if (!play || !finish) return play;
     if (finish.transition) play.transition = finish.transition;
-    if (finish.look && finish.look !== 'none') play.look = finish.look; else delete play.look;
+    // '' leaves the grade to the look preset (none without one); 'none' is a picked None and keeps any preset's grade off.
+    if (finish.look) play.look = finish.look; else delete play.look;
     if (finish.letterbox) play.letterbox = true; else delete play.letterbox;
     // Options, never defaults (Jason, 7 Dec 2026): a camera look said in every shot, and skin colour evened out across shots.
     if (finish.camera) play.camera_look = finish.camera; else if (finish.camera === '') delete play.camera_look;
@@ -196,11 +201,13 @@ function finishPicker(t) {
     const transition = select(t('Between shots', '镜头之间'), FINISH_TRANSITIONS, saved.transition || '');
     transition.title = t('Styled moves (whip, zoom, flash, fade, light dissolve) go only where the story cuts; a shot that carries on from the one before joins it with a plain cut.',
         '风格化转场只用在剧情切换处；接上一镜的镜头直接相接。');
-    const look = select(t('Film look', '影片风格'), FINISH_LOOKS, saved.look || 'none');
-    look.title = t('A colour grade on every frame of the cut. Modern keeps the picture clean; the others add glow, film grain and vignette, which look older. The takes themselves stay as they are.',
+    const look = select(t('Film look', '影片风格'), FINISH_LOOKS, saved.look || '');
+    look.title = t('A colour grade on every frame of the cut. Match the look uses the look preset\'s light grade (none without a preset). Cinema, Warm, Cool, Noir, Vintage and Dream add glow, film grain and vignette, which look older. The takes themselves stay as they are.',
         '给成片每一帧加调色、柔光、胶片颗粒和暗角，原始镜头不变。');
-    const camera = select(t('Camera look', '镜头质感'), [['', 'None (as the script says)', '无（按剧本）'], ['digital', 'Modern digital cinema', '现代数字电影机']], saved.camera || '');
-    camera.title = t('Adds a camera look to every shot\'s words. None leaves the look to the script.', '在每个镜头的描述里加入镜头质感。选无则完全按剧本。');
+    const camera = select(t('Look', '风格预设'), [['', 'None (as the script says)', '无（按剧本）'],
+        ...Object.entries(LOOK_PRESETS).map(([key, p]) => [key, p.name, p.name]), ['digital', 'Modern digital cinema (D brief)', '现代数字电影机（D）']], saved.camera || '');
+    camera.title = t('A look preset: its words go into every shot and storyboard picture, with a light matching grade and a music suggestion. None leaves the look to the script. If the script\'s style already describes a look, the preset is left out and Check says so.',
+        '风格预设：写入每个镜头和分镜的描述，并配轻度调色和配乐建议。选无则完全按剧本。剧本风格里已写明画面风格时不使用预设。');
     const skinWrap = el('label'); skinWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
     const skin = el('input'); skin.type = 'checkbox'; skin.checked = !!saved.skin;
     skinWrap.title = t('Evens out skin colour between shots made separately (a small colour change per shot).', '让分别生成的镜头肤色一致（每个镜头做少量调色）。');
@@ -234,6 +241,9 @@ function finishPicker(t) {
     score.placeholder = t('Leave empty for the brand music, or describe it: warm jazz trio, late night', '留空则用品牌音乐，或描述配乐：温暖的爵士三重奏，深夜');
     scoreWrap.title = t('Eclipse composes music for this film, as long as the film, and plays it under the lines instead of the brand music.', 'Eclipse 会按影片长度作曲，并在台词下播放，替代品牌音乐。');
     scoreWrap.append(el('span', t('Film score', '影片配乐')), score); row.append(scoreWrap);
+    // The look preset's music style, offered as the score's example (typed words always win).
+    const hintScore = () => { const p = LOOK_PRESETS[camera.value]; score.placeholder = p ? t(`Leave empty for the brand music, or describe it, e.g. ${p.music}`, `留空则用品牌音乐，或描述配乐，例如：${p.music}`) : t('Leave empty for the brand music, or describe it: warm jazz trio, late night', '留空则用品牌音乐，或描述配乐：温暖的爵士三重奏，深夜'); };
+    camera.addEventListener('change', hintScore); hintScore();
     const syncScore = () => { scoreWrap.style.display = brandWrap.style.display !== 'none' && brand.value && brand.value !== '__new' ? 'flex' : 'none'; };
     brand.addEventListener('change', syncScore);
     const master = select(t('Master copy', '母版'), [['1080p', '1080p', '1080p'], ['4k', '4K', '4K'], ['off', 'None', '不做']], saved.master || 'off');

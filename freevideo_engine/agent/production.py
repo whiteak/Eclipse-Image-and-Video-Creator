@@ -816,7 +816,7 @@ def finish(state, *, by, transition=None, look=None, letterbox=None, pieces=None
     transition = transition if transition is not None else state['screenplay'].get('transition', 'cut')
     if transition not in TRANSITIONS:
         _invalid([dict(path='/transition', message='must be one of: %s' % ', '.join(TRANSITIONS))])
-    look = look if look is not None else state['screenplay'].get('look', 'none')
+    look = look if look is not None else state['screenplay'].get('look', drama.preset_grade(state['screenplay']))
     if look not in LOOKS:
         _invalid([dict(path='/look', message='must be one of: %s' % ', '.join(LOOKS))])
     letterbox = letterbox if letterbox is not None else state['screenplay'].get('letterbox', False)

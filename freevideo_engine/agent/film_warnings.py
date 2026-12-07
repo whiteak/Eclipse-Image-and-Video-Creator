@@ -61,6 +61,13 @@ def warnings(play, cards, *, faces=True, speech=True):
                      'Give the laugh to a close-up of one person instead.'
                      % ('One shot' if len(feeling) == 1 else '%d shots' % len(feeling),
                         'asks' if len(feeling) == 1 else 'ask', _list(feeling)))
+    # A look preset with a style that already says how the picture looks: the preset is left out (drama.preset_skipped).
+    skipped = drama.preset_skipped(play)
+    if skipped:
+        name = drama.LOOK_PRESETS[drama.preset_of(play)]['name']
+        found.append(('The style is animated or drawn, so the %s look is left out.' % name) if skipped == 'animated' else
+                     ('The script\'s style already describes the look (%s), so the %s look is left out and the script\'s '
+                      'own words set it. To use the preset, take those words out of "style".' % (skipped, name)))
     if not faces and carded:
         found.append('The face check is not working on this computer, so takes are not scored for likeness and the film '
                      'keeps takes without it. Settings, Page check says what is missing.')

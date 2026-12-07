@@ -16,7 +16,8 @@ import numpy as np
 # The ways one shot can hand over to the next. "cut" has no overlap; every other kind overlaps the two shots for
 # the transition's length.
 TRANSITIONS = ('cut', 'crossfade', 'fade_black', 'luma', 'whip', 'zoom', 'flash')
-LOOKS = ('none', 'modern', 'cinema', 'warm', 'cool', 'noir', 'vintage', 'dream')
+LOOKS = ('none', 'modern', 'cinema', 'warm', 'cool', 'noir', 'vintage', 'dream',
+         'night', 'luxury', 'lifestyle', 'social', 'classic', 'mono')
 WIDE = 2.39  # letterbox ratio: the bars only go on a picture wider than tall
 
 # lift/gain/gamma per channel, shadow and highlight tints, saturation, contrast, then the finishing passes.
@@ -42,6 +43,14 @@ PRESETS = {
     'vintage': {**_N, 'lift': (.05, .04, .02), 'gain': (1.02, .97, .86), 'hi': (.02, .01, -.02), 'sat': .82, 'con': .04,
                 'glow': .12, 'vignette': .32, 'grain': .045, 'chroma': .0018},
     # Soft bright glow and lifted shadows.
+    # The grades of the look presets (drama.LOOK_PRESETS, 7 Dec 2026): light touches that match each look's words, no
+    # glow or vignette; only Classic film has a little grain.
+    'night': {**_N, 'gamma': (1.04, 1.04, 1.04), 'con': .1},
+    'luxury': {**_N, 'con': .14, 'sat': .96},
+    'lifestyle': {**_N, 'gain': (1.03, 1.0, .96), 'sat': 1.04, 'con': .05},
+    'social': {**_N, 'sat': 1.08, 'con': .05},
+    'classic': {**_N, 'gain': (1.02, 1.0, .97), 'sat': .95, 'con': .08, 'glow': .06, 'grain': .012},
+    'mono': {**_N, 'mono': True, 'con': .15},
     'dream': {**_N, 'lift': (.03, .025, .035), 'gain': (1.02, 1.0, 1.02), 'hi': (.02, .0, .02), 'sat': 1.04,
               'glow': .38, 'glow_threshold': .55, 'glow_tint': (1.0, .85, .9), 'vignette': .15, 'grain': .012},
 }
