@@ -68,9 +68,47 @@ def card_photos(output_root, input_root, card_ids):
     return result
 
 
-def keep(output_root, input_root, file):
+# A chest-up crop around the one face: from this many face heights above the face's top to this many below its chin.
+# The picture model drew "chest-up" as hips- or thigh-up in all four tries (7 Dec 2026, faces 0.81-0.84), so the
+# chest-up start picture is cut from what it draws.
+CHEST_ABOVE, CHEST_BELOW = .45, 1.75
+CHEST_ENOUGH = .85   # a crop at least this share of the picture's height: it is chest-up already, left as drawn
+
+
+def chest_box(size, face):
+    """The (left, top, right, bottom) chest-up crop of a picture of `size` with the face box `face`, in the picture's
+    own shape; None when the picture is already that close."""
+    width, height = size
+    left, top, right, bottom = face
+    tall = max(1., bottom - top)
+    crop_h = (CHEST_ABOVE + 1 + CHEST_BELOW) * tall
+    if crop_h >= CHEST_ENOUGH * height:
+        return None
+    crop_w = crop_h * width / height
+    y = min(max(0., top - CHEST_ABOVE * tall), height - crop_h)
+    x = min(max(0., (left + right) / 2 - crop_w / 2), width - crop_w)
+    return tuple(int(round(v)) for v in (x, y, x + crop_w, y + crop_h))
+
+
+def chest_crop(path):
+    """Crops a picture in place to chest-up around its one face; True when it was cropped."""
+    from PIL import Image
+    face = one_face(path)
+    if face is None:
+        return False
+    with Image.open(path) as image:
+        box = chest_box(image.size, face)
+        if box is None:
+            return False
+        cut = image.convert('RGB').crop(box).resize(image.size, Image.LANCZOS)
+    cut.save(path)
+    return True
+
+
+def keep(output_root, input_root, file, crop=None):
     """Copies a picture the picture model made (output/freevideo-image/...) into the input folder for the film, and
-    into freevideo-image/ so an end picture can use it as a reference; returns both input names."""
+    into freevideo-image/ so an end picture can use it as a reference; returns both input names. crop 'chest' cuts
+    the kept picture to chest-up around its one face."""
     root = Path(output_root).resolve()
     source = (root / str(file)).resolve()
     if not source.is_relative_to(root / FOLDER) or not source.is_file():
@@ -79,10 +117,14 @@ def keep(output_root, input_root, file):
     kept = inputs / KEPT / source.name
     kept.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, kept)
+    cropped = crop == 'chest' and chest_crop(kept)
     reference = inputs / FOLDER / ('storyboard-' + source.name)
     reference.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source, reference)
-    return dict(frame='%s/%s' % (KEPT, source.name), reference='%s/%s' % (FOLDER, reference.name))
+    shutil.copyfile(kept if cropped else source, reference)
+    result = dict(frame='%s/%s' % (KEPT, source.name), reference='%s/%s' % (FOLDER, reference.name))
+    if crop == 'chest':
+        result['cropped'] = bool(cropped)
+    return result
 
 
 # Composite storyboard pictures (29 Nov 2026): a set drawn by the picture model with each cast member cut from their
@@ -724,7 +766,8 @@ def register():
         guarded(request)
         try:
             body = await request.json()
-            result = await asyncio.to_thread(keep, folder_paths.get_output_directory(), folder_paths.get_input_directory(), body.get('file'))
+            result = await asyncio.to_thread(keep, folder_paths.get_output_directory(), folder_paths.get_input_directory(), body.get('file'),
+                                             'chest' if body.get('crop') == 'chest' else None)
         except (ValueError, TypeError, OSError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})

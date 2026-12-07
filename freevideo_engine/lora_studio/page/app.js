@@ -284,7 +284,7 @@ function tile(item, {actions = [], extra = []} = {}) {
     if (item.drift?.score != null) badges.push(el('span', {class: 'badge ' + (item.drift.score >= state.info.drift_limit ? 'good' : 'bad'), title: item.drift.differences || '', text: `likeness ${item.drift.score}/10`}));
     if (item.quality?.blurry) badges.push(el('span', {class: 'badge warn', text: 'blurry'}));
     if (item.quality?.small) badges.push(el('span', {class: 'badge warn', text: 'small'}));
-    for (const note of item.notes || []) if (['several_people', 'no_face', 'duplicate'].includes(note)) badges.push(el('span', {class: 'badge warn', text: note.replace('_', ' ')}));
+    for (const note of item.notes || []) if (['several_people', 'no_face', 'duplicate', 'same_view'].includes(note)) badges.push(el('span', {class: 'badge warn', text: note === 'same_view' ? 'same view as the reference' : note.replace('_', ' '), title: note === 'same_view' ? 'The camera did not move. Try this slot again, or leave it out.' : ''}));
     if (item.excluded) badges.push(el('span', {class: 'badge bad', text: 'excluded'}));
     return el('div', {class: 'tile' + (item.id === ds.reference ? ' ref' : '') + (item.excluded ? ' ex' : '')},
         el('img', {src: view(item.input), alt: '', loading: 'lazy', onclick: () => viewer(item.input)}),
