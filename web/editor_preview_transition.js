@@ -2,6 +2,7 @@
 // over the shown part (with its own colour), and a dip is an overlay of black or white. Same rules as the export.
 import {transitionWindows, transitionAt, needsOther, otherFrame, dipAmount, wipeMask} from './editor_transition_fields.js';
 import {createColorFilter, colorFields} from './editor_color_fields.js';
+import {showMotion} from './editor_motion_fields.js';
 import {sourceKey, mediaURL} from './editor_store.js';
 
 export function createPreviewTransition(frame, {sources, api}) {
@@ -47,6 +48,7 @@ export function createPreviewTransition(frame, {sources, api}) {
             if (Math.abs(video.currentTime - target) > 1 / 48) video.currentTime = target;
         }
         const otherIsAfter = position < window.cut, color = colorFields(other.color);
+        showMotion(video, other.motion, other.frames, wanted - other.in);
         if (Object.keys(color).length) { filter.set(color, frame.clientWidth); video.style.filter = filter.url; } else video.style.filter = '';
         layer.style.opacity = window.kind === 'dissolve' ? String(otherIsAfter ? progress : 1 - progress) : '1';
         const mask = window.kind === 'wipe' ? wipeMask(progress, otherIsAfter) : '';
