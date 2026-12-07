@@ -23,6 +23,7 @@ import {createEditorTransport, registerEditorShortcuts} from './editor_transport
 import {createAdjustPanel} from './editor_adjust.js';
 import {createAdjustPicture} from './editor_adjust_picture.js';
 import {createAdjustColor} from './editor_adjust_color.js';
+import {createAdjustEffects} from './editor_adjust_effects.js';
 import {pictureSession} from './editor_picture_session.js';
 import {createPictureTools} from './editor_frame.js';
 import {openExportDialog} from './editor_export_dialog.js';
@@ -1967,6 +1968,7 @@ export function openEditor({api, app, from = null, panel = {}, components: given
     const notes = createBlockNotes({state, t, actions}); actions.blockNote = notes.decorate; actions.describedTrack = describedTrack;
     adjust.register('video', createAdjustPicture({state, sources: store.sources, t, player, notes}));
     adjust.register('color', createAdjustColor({state, t}));
+    adjust.register('effects', createAdjustEffects({state, t}));
     const toolbar = el('div', 'fv-ed-toolbar'); toolbar.setAttribute('role', 'toolbar'); toolbar.setAttribute('aria-label', t('Track tools', '轨道工具')); toolbar.inert = true; toolbar.classList.add('fv-ed-pending');
     const historyTools = el('div', 'fv-ed-tool-group'), editTools = el('div', 'fv-ed-tool-group');
     const toolButton = (label, path, action, cls, iconOnly = false) => {

@@ -2,12 +2,15 @@
 // The numbers and the order are freevideo_engine/editor_color.py's, so the preview shows what is exported:
 // one line per channel (balance, exposure, highlights, shadows, contrast), midtones, saturation, vignette, then the fade.
 export const COLOR_DEFAULTS = Object.freeze({exposure: 0, contrast: 0, midtones: 0, shadows: 0, highlights: 0, saturation: 1,
-    temperature: 0, tint: 0, vignette: 0});
+    temperature: 0, tint: 0, vignette: 0, blur: 0, sharpen: 0});
 export const COLOR_RANGES = Object.freeze({exposure: [-2, 2], contrast: [-1, 1], midtones: [-1, 1], shadows: [-1, 1], highlights: [-1, 1],
-    saturation: [0, 2], temperature: [-1, 1], tint: [-1, 1], vignette: [0, 1]});
+    saturation: [0, 2], temperature: [-1, 1], tint: [-1, 1], vignette: [0, 1], blur: [0, 1], sharpen: [0, 1]});
 export const FADE_FRAMES = 240;
 const LUMA = [.2126, .7152, .0722];
 const VIGNETTE_START = .4, VIGNETTE_DEPTH = .75;
+export const BLUR_SIZE = .01, SHARPEN_SIZE = .0015, SHARPEN_AMOUNT = 1.5;
+export const blurSigma = (color, width) => (color.blur || 0) * BLUR_SIZE * width;
+export const sharpenSigma = width => Math.max(.5, SHARPEN_SIZE * width);
 const round4 = value => Math.round(value * 10000) / 10000;
 
 export function colorFields(value) {
@@ -40,6 +43,8 @@ export function colorClipFields(item, kind, check) {
 }
 // A cut keeps the fade-in on the first half and the fade-out on the second.
 export function splitColorFields(left, right) {
+    // The transition is into the part's start, which the first half keeps.
+    delete right.transition;
     if (left.picture_fade) {
         const {out, ...rest} = left.picture_fade; left.picture_fade = fadeFields(rest);
         if (!Object.keys(left.picture_fade).length) delete left.picture_fade;
@@ -113,20 +118,42 @@ export function createColorFilter(host) {
     // sRGB: the numbers apply to the picture's own values, as the export's do (the default would be linear light).
     filter.setAttribute('color-interpolation-filters', 'sRGB');
     filter.setAttribute('x', '0'); filter.setAttribute('y', '0'); filter.setAttribute('width', '1'); filter.setAttribute('height', '1');
+    // Step 0: blur, then an unsharp mask (the sharpened picture minus a little of its own blur).
+    const blur = document.createElementNS(SVG, 'feGaussianBlur'), soft = document.createElementNS(SVG, 'feGaussianBlur');
+    const sharpen = document.createElementNS(SVG, 'feComposite');
+    // Near the frame's edge a blur takes in transparent pixels; making it opaque again divides them back out, so the
+    // edge keeps its own colour as the export's does, instead of darkening.
+    const opaque = result => {
+        const node = document.createElementNS(SVG, 'feComponentTransfer'), alpha = document.createElementNS(SVG, 'feFuncA');
+        alpha.setAttribute('type', 'linear'); alpha.setAttribute('slope', '0'); alpha.setAttribute('intercept', '1');
+        node.append(alpha); node.setAttribute('result', result); return node;
+    };
+    blur.setAttribute('in', 'SourceGraphic'); blur.setAttribute('result', 'blur0');
+    soft.setAttribute('in', 'blurred'); soft.setAttribute('result', 'soft0');
+    const blurred = opaque('blurred'), softened = opaque('soft');
+    for (const node of [blur, soft]) { node.setAttribute('edgeMode', 'duplicate'); node.setAttribute('stdDeviation', '0'); }
+    sharpen.setAttribute('in', 'blurred'); sharpen.setAttribute('in2', 'soft'); sharpen.setAttribute('operator', 'arithmetic');
+    sharpen.setAttribute('k1', '0'); sharpen.setAttribute('k4', '0'); sharpen.setAttribute('result', 'detail');
     const transfer = document.createElementNS(SVG, 'feComponentTransfer'), curve = document.createElementNS(SVG, 'feComponentTransfer');
     const funcs = ['R', 'G', 'B'].map(c => { const f = document.createElementNS(SVG, `feFunc${c}`); f.setAttribute('type', 'linear'); transfer.append(f); return f; });
     const gammas = ['R', 'G', 'B'].map(c => { const f = document.createElementNS(SVG, `feFunc${c}`); f.setAttribute('type', 'gamma'); f.setAttribute('amplitude', '1'); f.setAttribute('offset', '0'); curve.append(f); return f; });
     const matrix = document.createElementNS(SVG, 'feColorMatrix'); matrix.setAttribute('type', 'matrix');
-    filter.append(transfer, curve, matrix); svg.append(filter); host.append(svg);
+    transfer.setAttribute('in', 'detail');
+    filter.append(blur, blurred, soft, softened, sharpen, transfer, curve, matrix); svg.append(filter); host.append(svg);
     let signature = null;
     return {
         url: `url(#${id})`,
-        set(color) {
-            const key = JSON.stringify(color || {});
+        // width: the shown frame's width in CSS pixels, which sizes the blur as the export's frame width does.
+        set(color, width = 0) {
+            const key = JSON.stringify([color || {}, Math.round(width)]);
             if (key === signature) return; signature = key;
             const {slopes, intercept} = lines(color || {}), p = exponent(color || {});
             funcs.forEach((f, i) => { f.setAttribute('slope', String(slopes[i])); f.setAttribute('intercept', String(intercept)); });
             gammas.forEach(f => f.setAttribute('exponent', String(p)));
+            blur.setAttribute('stdDeviation', String(blurSigma(color || {}, width)));
+            const a = (color?.sharpen || 0) * SHARPEN_AMOUNT;
+            soft.setAttribute('stdDeviation', String(a ? sharpenSigma(width) : 0));
+            sharpen.setAttribute('k2', String(1 + a)); sharpen.setAttribute('k3', String(-a));
             const m = saturationMatrix(color || {});
             matrix.setAttribute('values', [...m.flatMap(row => [...row, 0, 0]), 0, 0, 0, 1, 0].join(' '));
         },

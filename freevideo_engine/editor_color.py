@@ -3,6 +3,7 @@
 The page draws the same thing with an SVG filter and two overlays (web/editor_color_fields.js); both follow the
 order below, so what is seen while editing is what is exported:
 
+0. blur, then sharpen (an unsharp mask), sized by the frame's width
 1. one straight line per channel: white balance, exposure, highlights, shadows (lift), contrast; kept within 0..1
 2. midtones as a power curve; kept within 0..1
 3. saturation with Rec. 709 weights; kept within 0..1
@@ -14,9 +15,10 @@ Nothing here is applied unless the part carries the field: no part ever gets a l
 import math
 
 COLOR_DEFAULTS = dict(exposure=0, contrast=0, midtones=0, shadows=0, highlights=0, saturation=1,
-                      temperature=0, tint=0, vignette=0)
+                      temperature=0, tint=0, vignette=0, blur=0, sharpen=0)
 COLOR_RANGES = dict(exposure=(-2, 2), contrast=(-1, 1), midtones=(-1, 1), shadows=(-1, 1), highlights=(-1, 1),
-                    saturation=(0, 2), temperature=(-1, 1), tint=(-1, 1), vignette=(0, 1))
+                    saturation=(0, 2), temperature=(-1, 1), tint=(-1, 1), vignette=(0, 1),
+                    blur=(0, 1), sharpen=(0, 1))
 FADE_FRAMES = 240
 FADE_TO = ('black', 'white')
 LUMA = (.2126, .7152, .0722)
@@ -113,6 +115,50 @@ def fade_amount(fade, frames, local):
     return amount
 
 
+BLUR_SIZE, SHARPEN_SIZE, SHARPEN_AMOUNT = .01, .0015, 1.5
+
+
+def blur_sigma(color, width):
+    """The blur's standard deviation in pixels of a frame `width` wide."""
+    return color.get('blur', 0) * BLUR_SIZE * width
+
+
+def sharpen_sigma(width):
+    return max(.5, SHARPEN_SIZE * width)
+
+
+def _gaussian(pixels, sigma):
+    import numpy as np
+    from PIL import Image, ImageFilter
+    return np.asarray(Image.fromarray(np.ascontiguousarray(pixels)).filter(ImageFilter.GaussianBlur(sigma)))
+
+
+def _small_gaussian(image, sigma):
+    """An exact Gaussian with edges extended (Pillow's box steps are rough below a few pixels)."""
+    import numpy as np
+    radius = max(1, math.ceil(3 * sigma))
+    taps = np.exp(-.5 * (np.arange(-radius, radius + 1) / sigma) ** 2).astype(np.float32)
+    taps /= taps.sum()
+    for axis in (0, 1):
+        padded = np.pad(image, [(radius, radius) if a == axis else (0, 0) for a in range(3)], mode='edge')
+        size = image.shape[axis]
+        image = sum(t * padded.take(range(k, k + size), axis=axis) for k, t in enumerate(taps))
+    return image
+
+
+def _detail(pixels, color):
+    """Step 0 on 8-bit pixels: the blur, then the unsharp mask."""
+    import numpy as np
+    width = pixels.shape[1]
+    if color.get('blur'):
+        pixels = _gaussian(pixels, blur_sigma(color, width))
+    if color.get('sharpen'):
+        soft = _small_gaussian(pixels.astype(np.float32), sharpen_sigma(width))
+        a = color['sharpen'] * SHARPEN_AMOUNT
+        pixels = (np.clip(pixels.astype(np.float32) * (1 + a) - soft * a, 0, 255) + .5).astype(np.uint8)
+    return pixels
+
+
 def active(clip):
     return bool(clip.get('color') or clip.get('picture_fade'))
 
@@ -154,6 +200,8 @@ def apply(pixels, clip, local):
     if not color and not amount:
         return pixels
     image = pixels.astype(np.float32) * (1 / 255.)
+    if color.get('blur') or color.get('sharpen'):
+        pixels = _detail(pixels, color)
     if color:
         table = _table(color)
         image = np.stack([table[pixels[..., c], c] for c in range(3)], axis=2)

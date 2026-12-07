@@ -153,5 +153,101 @@ class Export(unittest.TestCase):
             self.assertAlmostEqual(frames[12], 64, delta=4)
 
 
+
+def two_parts(transition, **after):
+    first = dict(id='c1', start=0, frames=24, **{'in': 0}, length=48, source={'kind': 'import', 'id': 'red'},
+                 link=None, text='', extend=True, versions=[])
+    second = dict(id='c2', start=24, frames=24, **{'in': 12}, length=48, source={'kind': 'import', 'id': 'blue'},
+                  link=None, text='', extend=True, versions=[], transition=transition, **after)
+    return dict(version=1, id=None, revision=0, serial=2, fps=24, width=64, height=36, name='x', settings=None,
+                tracks=[dict(id='v1', kind='video', clips=[first, second]), dict(id='a1', kind='audio', clips=[])])
+
+
+class Transitions(unittest.TestCase):
+    def test_fields(self):
+        from freevideo_engine import editor_transition as tr
+        self.assertEqual(tr.fields({'kind': 'dissolve', 'frames': 12}), {'kind': 'dissolve', 'frames': 12})
+        self.assertEqual(tr.fields({'kind': 'spin', 'frames': 12}), {})
+        self.assertEqual(tr.fields({'kind': 'wipe', 'frames': 1}), {})
+        kept = validate(two_parts({'kind': 'dip_black', 'frames': 12}))['tracks'][0]['clips'][1]
+        self.assertEqual(kept['transition'], {'kind': 'dip_black', 'frames': 12})
+        with self.assertRaises(ValueError):
+            tr.clip_fields({'transition': {'kind': 'dissolve', 'frames': 4}}, 'audio')
+
+    def test_windows_are_centred_and_need_touching_parts(self):
+        from freevideo_engine import editor_transition as tr
+        clips = two_parts({'kind': 'dissolve', 'frames': 12})['tracks'][0]['clips']
+        [window] = tr.windows(clips)
+        self.assertEqual((window['start'], window['cut'], window['end']), (18, 24, 30))
+        self.assertEqual(tr.other_frame(window, 18)[1], 12 - 6)      # the next part's frames before its start
+        self.assertEqual(tr.other_frame(window, 29)[1], 24 + 5)      # the part before plays on past its end
+        clips[1]['start'] = 30
+        self.assertEqual(tr.windows(clips), [])
+        clips[1]['start'] = 24; clips[0]['speed'] = 2
+        self.assertEqual(tr.windows(clips), [])
+        clips[1]['transition'] = {'kind': 'dip_white', 'frames': 12}
+        self.assertEqual(len(tr.windows(clips)), 1)  # a dip needs no handles
+
+    def test_dip_reaches_full_black_at_the_cut(self):
+        from freevideo_engine import editor_transition as tr
+        self.assertAlmostEqual(tr.dip_amount(.5), 1)
+        self.assertAlmostEqual(tr.dip_amount(0), 0)
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg makes the test clips')
+    def test_export_dissolve_and_dip(self):
+        from freevideo_engine import editor_export
+        import av
+        with tempfile.TemporaryDirectory() as folder:
+            paths = {}
+            for name, colour in (('red', '0xff0000'), ('blue', '0x0000ff')):
+                paths[name] = Path(folder) / f'{name}.mp4'
+                subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'color=c={colour}:s=64x36:r=24:d=2',
+                                '-pix_fmt', 'yuv420p', str(paths[name])], check=True)
+            resolve = lambda key: {'video': paths[key.split(':')[1]]}
+            project = two_parts({'kind': 'dissolve', 'frames': 12})
+            middle = editor_export.render_frame(project, resolve, 24).astype(int)   # at the cut, a little past half
+            self.assertTrue(80 < middle[..., 0].mean() < 170 and 80 < middle[..., 2].mean() < 170, middle.mean(axis=(0, 1)))
+            before = editor_export.render_frame(project, resolve, 10).astype(int)
+            self.assertGreater(before[..., 0].mean(), 200)
+            target = Path(folder) / 'out.mp4'
+            editor_export.render(project, resolve, target)
+            with av.open(str(target)) as video:
+                frames = [f.to_ndarray(format='rgb24').astype(int).mean(axis=(0, 1)) for f in video.decode(video=0)]
+            self.assertGreater(frames[10][0], 200)
+            self.assertTrue(60 < frames[21][0] < 200 and 30 < frames[21][2] < 170, frames[21])
+            self.assertGreater(frames[40][2], 200)
+            dip = two_parts({'kind': 'dip_black', 'frames': 12})
+            self.assertLess(editor_export.render_frame(dip, resolve, 23).mean(), 40)
+            self.assertLess(editor_export.render_frame(dip, resolve, 24).mean(), 40)
+
+    @unittest.skipUnless(shutil.which('node'), 'node is needed to read the page module')
+    def test_page_rules_match(self):
+        from freevideo_engine import editor_transition as tr
+        project = two_parts({'kind': 'wipe', 'frames': 13})
+        script = ("import * as x from './editor_transition_fields.js'; import * as m from './editor_model.js';"
+                  f"const r={json.dumps(project)}; const p=m.parse(r); const w=x.transitionWindows(p.tracks[0].clips);"
+                  "const at=[17,18,23,24,30,31].map(n=>{const a=x.transitionAt(w,n);return a.window?[a.progress,x.otherFrame(a.window,n).frame]:null;});"
+                  "const q=m.setTransition(p,'c2',{}); const s=m.split(p,'c2',30);"
+                  "console.log(JSON.stringify({w:w.map(v=>[v.start,v.cut,v.end,v.kind]),at,dip:[0,.25,.5,.9].map(x.dipAmount),"
+                  "cleared:q.tracks[0].clips[1].transition??null,halves:s.tracks[0].clips.map(c=>c.transition??null),"
+                  "edge:[0,.3,1].map(x.wipeEdge)}))")
+        out = subprocess.run(['node', '--input-type=module', '-e', script], cwd=WEB, capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        page = json.loads(out.stdout)
+        found = tr.windows(validate(project)['tracks'][0]['clips'])
+        self.assertEqual(page['w'], [[w['start'], w['cut'], w['end'], w['kind']] for w in found])
+        for n, got in zip([17, 18, 23, 24, 30, 31], page['at']):
+            window, progress = tr.at(found, n)
+            if window is None:
+                self.assertIsNone(got)
+            else:
+                self.assertAlmostEqual(got[0], progress, 9)
+                self.assertEqual(got[1], tr.other_frame(window, n)[1])
+        np.testing.assert_allclose(page['dip'], [tr.dip_amount(p) for p in (0, .25, .5, .9)])
+        np.testing.assert_allclose(page['edge'], [p * (1 + 2 * tr.WIPE_SOFT) - tr.WIPE_SOFT for p in (0, .3, 1)])
+        self.assertIsNone(page['cleared'])
+        self.assertEqual(page['halves'], [None, {'kind': 'wipe', 'frames': 13}, None])
+
+
 if __name__ == '__main__':
     unittest.main()
