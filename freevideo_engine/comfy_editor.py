@@ -1768,6 +1768,31 @@ def register():
         found = await asyncio.to_thread(editor_lut.path, request.query.get('id'), root())
         return web.FileResponse(found, headers={'Content-Type': 'text/plain; charset=utf-8', **_HEADERS})
 
+    @endpoint('post', '/freevideo/editor/picture')
+    async def import_picture(request):
+        from . import editor_still
+        if request.content_length is not None and request.content_length > editor_still.MOST_BYTES:
+            raise TooLarge('Picture is too large')
+        data = bytearray()
+        async for chunk in request.content.iter_chunked(256 * 1024):
+            data.extend(chunk)
+            if len(data) > editor_still.MOST_BYTES:
+                raise TooLarge('Picture is too large')
+        value = await asyncio.to_thread(editor_still.save, request.query.get('name', ''), bytes(data), root())
+        return web.json_response(dict(picture=value), headers=_HEADERS)
+
+    @endpoint('get', '/freevideo/editor/pictures')
+    async def pictures(request):
+        from . import editor_still
+        return web.json_response(dict(items=await asyncio.to_thread(editor_still.listed, root())), headers=_HEADERS)
+
+    @endpoint('get', '/freevideo/editor/picture')
+    async def picture_file(request):
+        from . import editor_still
+        found = await asyncio.to_thread(editor_still.path, request.query.get('id'), root())
+        return web.FileResponse(found, headers={'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=31536000, immutable',
+                                                **{k: v for k, v in _HEADERS.items() if k.lower() != 'cache-control'}})
+
     @endpoint('post', '/freevideo/editor/voice-clean')
     async def voice_clean(request):
         from . import editor_voice_clean

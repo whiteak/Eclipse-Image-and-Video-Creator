@@ -341,6 +341,8 @@ class _LayerPictures:
                 self.close()
             return pixels
         local, layer = number - clip['start'], editor_layer.fields(clip)
+        if clip.get('picture'):
+            return self._still(pixels, clip, layer, number)
         if clip['id'] != self.key:
             self.close()
             self.key = clip['id']
@@ -366,6 +368,20 @@ class _LayerPictures:
         if picture is None:
             return pixels
         return editor_layer.composite(pixels, picture, *self.place, editor_layer.strength(layer, clip, number))
+
+    def _still(self, pixels, clip, layer, number):
+        """A still picture (a logo), laid through its own see-through parts; resized once per part."""
+        from . import editor_still
+        if clip['id'] != self.key:
+            self.close()
+            self.key = clip['id']
+            whole = editor_still.load(clip['picture'])
+            if whole is not None:
+                left, top, w, h = editor_layer.pixel_box(layer, whole.shape[1], whole.shape[0], self.width, self.height)
+                self.place, self.last = (left, top), editor_still.sized(clip['picture'], w, h)
+        if self.last is None:
+            return pixels
+        return editor_layer.composite(pixels, self.last, *self.place, editor_layer.strength(layer, clip, number))
 
 
 class _AudioReader:
@@ -919,6 +935,8 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
                     _media(resolved.__getitem__, clip, 'video' if kind == 'v1' else 'audio')
         layers = _layers(project) if settings.only != 'sound' else []
         for clip in layers:
+            if clip.get('picture'):
+                continue   # a still picture is read by the layer itself
             key = clip['source']['kind'] + ':' + clip['source']['id']
             if key not in resolved:
                 try:

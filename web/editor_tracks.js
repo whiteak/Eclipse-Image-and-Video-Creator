@@ -182,7 +182,8 @@ export function settle(node, dx, dy = 0, velocity = 0) {
     if (!motion || !node?.animate || reducedMotion()) return null;
     return node.animate([{transform: `translate(${dx}px, ${dy}px)`}, {transform: 'translate(0, 0)'}], {...motion, fill: 'none'});
 }
-const sourceKey = clip => clip.source ? `${clip.source.kind}:${clip.source.id}` : null;
+// A still picture on the layer track (a logo) is listed as picture:<id>.
+const sourceKey = clip => clip.source ? `${clip.source.kind}:${clip.source.id}` : typeof clip.picture === 'string' ? `picture:${clip.picture}` : null;
 const busy = clip => ['queued', 'running'].includes(clip.pending);
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const mountedStates = new WeakSet();
@@ -761,6 +762,9 @@ export function createTracks(host, {state, sources = {}, t = translatorFor(null,
                 } else if (track.kind === 'layer') {
                     const thumbnail = sourceInfo(key)?.thumbnail;
                     item.media.style.backgroundImage = thumbnail ? `url(${JSON.stringify(thumbnail)})` : '';
+                    // A logo is shown whole, repeated along the part.
+                    item.media.style.backgroundSize = typeof clip.picture === 'string' ? 'auto 100%' : '';
+                    item.media.style.backgroundRepeat = typeof clip.picture === 'string' ? 'repeat-x' : '';
                 } else if (isText(clip)) actions.textClip?.(item, record);
                 else { waveform(item, key); if (track.id === MUSIC_TRACK) loadBeats(key); }
                 updateProgress(item);

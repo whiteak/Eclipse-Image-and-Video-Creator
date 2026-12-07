@@ -25,6 +25,7 @@ import {createAdjustPicture} from './editor_adjust_picture.js';
 import {createAdjustColor} from './editor_adjust_color.js';
 import {createAdjustEffects} from './editor_adjust_effects.js';
 import {createAdjustLayer} from './editor_adjust_layer.js';
+import {addLayer, isStill} from './editor_layer_model.js';
 import {configureLuts} from './editor_lut.js';
 import {createMixer} from './editor_mixer.js';
 import {pictureSession} from './editor_picture_session.js';
@@ -725,7 +726,8 @@ export function openEditor({api, app, from = null, panel = {}, components: given
         } finally { startingHeld = false; }
     }
     function completeSources() {
-        return store.getSources(model.references(state.record).map(sourceKey)).then(() => { player.refresh(); tracks?.refresh?.(); sayMissing(); });
+        const stills = state.record.tracks.flatMap(track => track.clips).filter(isStill).map(clip => `picture:${clip.picture}`);
+        return store.getSources([...model.references(state.record).map(sourceKey), ...stills]).then(() => { player.refresh(); tracks?.refresh?.(); sayMissing(); });
     }
     // A picture whose file was moved or deleted stays on the timeline as a grey part; the notice bar says so once for each
     // such file, however the edit was opened (Iris 11-20). Moving a file is not a fault, so there is no report button.
@@ -1280,6 +1282,23 @@ export function openEditor({api, app, from = null, panel = {}, components: given
                 if (!(valueError instanceof model.EditError)) throw valueError;
                 valueError.displayFrame = value.at ?? model.duration(state.record); error(valueError, null, undefined, 'insert');
                 return {ok: false, reason: valueError.code};
+            }
+        },
+        // A still picture (a logo) goes on the layer track from the play position to the end, and is selected so the
+        // Layer tab can place it.
+        insertPicture({picture, width, height, at = state.playhead ?? 0}) {
+            try {
+                let made = null;
+                state.apply(t('Put picture on top', '叠加图片'), record => {
+                    const end = model.duration(record), start = Math.min(at, Math.max(0, end - 24));
+                    made = addLayer(record, {picture, at: start, frames: Math.max(24, end - start), width, height});
+                    return made.record;
+                });
+                if (made) state.select({kind: 'clip', ids: [made.id]});
+                return {ok: true};
+            } catch (valueError) {
+                if (!(valueError instanceof model.EditError)) throw valueError;
+                error(valueError, null, undefined, 'insert'); return {ok: false, reason: valueError.code};
             }
         },
         // Stopping a run asks first (the floating window's own question); without that module the press stops at once.

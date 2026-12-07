@@ -1,7 +1,8 @@
 """The layer track (v2): a picture over the main picture, such as a logo, a picture in picture or a cutaway.
 
 One track of its own, kept apart from the media tracks the way text is (web/editor_layer_model.js has the same
-rules). A layer part plays its source from `in` for `frames`; its sound is never used. `layer` holds where it sits:
+rules). A layer part plays its source from `in` for `frames`; its sound is never used. A still picture (a logo, with its
+see-through parts) names its file in `picture` instead (editor_still.py). `layer` holds where it sits:
 centre `x`, `y` (0..1 of the frame), `size` (its width as a share of the frame's width), `opacity`, fades in and out
 (frames) and `fill`, which covers the whole frame instead (a cutaway).
 """
@@ -13,6 +14,8 @@ SIZE = (.05, 1.)
 FADE_MOST = 120
 TRACK_ORDER = ('v1', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'v2', 't1', 's1')
 _ID = re.compile(r'c[1-9]\d{0,8}')
+PICTURE_ID = re.compile(r'[0-9a-f]{16}')
+STILL_LENGTH = 24 * 60 * 60 * 4      # a still picture can be stretched up to four hours
 
 
 def is_layer_track(track):
@@ -77,13 +80,20 @@ def validate_layer_project(raw, validate_media):
         _check(all(type(c.get(k)) is int and low <= c[k] <= 10**7 for k, low in (('start', 0), ('frames', 1), ('in', 0), ('length', 1))))
         _check(c['start'] >= end and c['in'] + c['frames'] <= c['length'])
         end = c['start'] + c['frames']
-        _check(set(c) <= {'id', 'start', 'frames', 'in', 'length', 'source', 'layer', 'text', 'link', 'part', 'pending', 'reason',
-                          'job', 'extend', 'versions'})
+        _check(set(c) <= {'id', 'start', 'frames', 'in', 'length', 'source', 'picture', 'layer', 'text', 'link', 'part', 'pending',
+                          'reason', 'job', 'extend', 'versions'})
+        # A still picture (a logo) names its file instead of a source, and can be any length.
+        still = c.get('picture') is not None
+        _check(not still or (isinstance(c['picture'], str) and PICTURE_ID.fullmatch(c['picture']) and c.get('source') is None
+                             and c['in'] == 0 and c['length'] == STILL_LENGTH))
         _check(all(c.get(k) is None for k in ('link', 'part', 'pending', 'reason', 'job')) and c.get('extend', False) is False
                and c.get('versions', []) == [] and c.get('text', '') == '')
-        clip = dict(id=identity, start=c['start'], frames=c['frames'], length=c['length'], source=_source(c.get('source')),
+        clip = dict(id=identity, start=c['start'], frames=c['frames'], length=c['length'],
+                    source=None if still else _source(c.get('source')),
                     link=None, text='', part=None, pending=None, reason=None, job=None, extend=False, versions=[],
                     layer=clean(c.get('layer', {})), **{'in': c['in']})
+        if still:
+            clip['picture'] = c['picture']
         row['clips'].append(clip)
     if row['clips']:
         result['tracks'].append(row)
@@ -124,7 +134,8 @@ def pixel_box(layer, source_width, source_height, width, height):
 
 
 def composite(pixels, picture, left, top, alpha):
-    """`picture` (h x w x 3) over `pixels` at (left, top), clipped to the frame, at `alpha`."""
+    """`picture` (h x w x 3, or x 4 with its own see-through parts) over `pixels` at (left, top), clipped to the
+    frame, at `alpha`."""
     import numpy as np
     if alpha <= 0:
         return pixels
@@ -135,6 +146,11 @@ def composite(pixels, picture, left, top, alpha):
         return pixels
     out = pixels.copy()
     part = picture[y0 - top:y1 - top, x0 - left:x1 - left]
+    if part.shape[2] == 4:
+        cover = part[..., 3:4].astype(np.float32) * (alpha / 255)
+        under = out[y0:y1, x0:x1].astype(np.float32)
+        out[y0:y1, x0:x1] = np.clip(under + (part[..., :3].astype(np.float32) - under) * cover + .5, 0, 255).astype(np.uint8)
+        return out
     if alpha >= 1:
         out[y0:y1, x0:x1] = part
     else:

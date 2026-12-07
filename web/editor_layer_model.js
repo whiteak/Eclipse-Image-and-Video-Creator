@@ -14,6 +14,10 @@ const whole = (v, low = 0) => Number.isSafeInteger(v) && v >= low && v <= 1e7;
 const number = (v, low, high) => typeof v === 'number' && Number.isFinite(v) && v >= low && v <= high;
 const freeze = value => { if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
 const SOURCE_KINDS = ['work', 'generated', 'import'];
+// A still picture (a logo) names its kept file in `picture` instead of a source and can be stretched up to four hours.
+export const STILL_LENGTH = 24 * 60 * 60 * 4;
+export const PICTURE_ID = /^[0-9a-f]{16}$/;
+export const isStill = clip => typeof clip?.picture === 'string';
 export function cleanLayer(raw = {}) {
     check(object(raw)); const result = {};
     for (const [key, value] of Object.entries(raw)) {
@@ -39,12 +43,15 @@ export function readLayerProject(raw, parseMedia) {
         check(object(c) && typeof c.id === 'string' && /^c[1-9]\d{0,8}$/.test(c.id) && !ids.has(c.id) && Number(c.id.slice(1)) <= raw.serial, 'id'); ids.add(c.id);
         check(whole(c.start) && whole(c.frames, 1) && whole(c.in) && whole(c.length, 1) && c.in + c.frames <= c.length, 'range');
         check(c.start >= end, 'overlap'); end = c.start + c.frames;
-        check(Object.keys(c).every(k => ['id', 'start', 'frames', 'in', 'length', 'source', 'layer', 'text', 'link', 'part', 'pending', 'reason', 'job', 'extend', 'versions'].includes(k)));
+        check(Object.keys(c).every(k => ['id', 'start', 'frames', 'in', 'length', 'source', 'picture', 'layer', 'text', 'link', 'part', 'pending', 'reason', 'job', 'extend', 'versions'].includes(k)));
         check(['link', 'part', 'pending', 'reason', 'job'].every(k => c[k] == null) && (c.extend ?? false) === false
             && (c.versions === undefined || (Array.isArray(c.versions) && !c.versions.length)) && (c.text ?? '') === '');
-        check(object(c.source) && SOURCE_KINDS.includes(c.source.kind) && typeof c.source.id === 'string' && c.source.id.length > 0, 'invalid');
-        row.clips.push({id: c.id, start: c.start, frames: c.frames, in: c.in, length: c.length, source: {kind: c.source.kind, id: c.source.id},
-            link: null, text: '', part: null, pending: null, reason: null, job: null, extend: false, versions: [], layer: cleanLayer(c.layer)});
+        const still = c.picture != null;
+        if (still) check(typeof c.picture === 'string' && PICTURE_ID.test(c.picture) && c.source == null && c.in === 0 && c.length === STILL_LENGTH, 'invalid');
+        else check(object(c.source) && SOURCE_KINDS.includes(c.source.kind) && typeof c.source.id === 'string' && c.source.id.length > 0, 'invalid');
+        row.clips.push({id: c.id, start: c.start, frames: c.frames, in: c.in, length: c.length, source: still ? null : {kind: c.source.kind, id: c.source.id},
+            link: null, text: '', part: null, pending: null, reason: null, job: null, extend: false, versions: [], layer: cleanLayer(c.layer),
+            ...(still ? {picture: c.picture} : {})});
     }
     if (row.clips.length) result.tracks.push(row);
     result.tracks.sort((a, b) => TRACK_ORDER.indexOf(a.id) - TRACK_ORDER.indexOf(b.id));
@@ -59,17 +66,20 @@ export function cornerPlace(corner, size, sourceWidth, sourceHeight, width, heig
     const round = v => Math.round(Math.min(1, Math.max(0, v)) * 10000) / 10000;
     return {x: round(x), y: round(y)};
 }
-export function addLayer(record, {source, at = 0, frames, length = frames, width, height}) {
-    check(object(source) && whole(at) && whole(frames, 1) && whole(length, 1), 'range');
+export function addLayer(record, {source, picture, at = 0, frames, length = frames, width, height}) {
+    if (picture) { check(PICTURE_ID.test(picture), 'invalid'); length = STILL_LENGTH; }
+    check((picture || object(source)) && whole(at) && whole(frames, 1) && whole(length, 1), 'range');
     const next = model.serialize(record); let row = next.tracks.find(isLayerTrack);
     if (!row) { row = {id: 'v2', kind: 'layer', clips: []}; next.tracks.push(row); }
     // Starts at `at` and runs to the next layer part, at most the whole source.
     const after = row.clips.filter(c => c.start + c.frames > at).sort((a, b) => a.start - b.start)[0];
     check(!after || after.start > at, 'overlap');
     const shown = Math.min(frames, length, after ? after.start - at : Infinity);
-    const size = LAYER_DEFAULTS.size, place = width && height ? cornerPlace('bottom right', size, width, height, record.width, record.height) : {};
+    // A logo starts smaller, in the top right corner.
+    const size = picture ? .2 : LAYER_DEFAULTS.size, corner = picture ? 'top right' : 'bottom right';
+    const place = width && height ? {...cornerPlace(corner, size, width, height, record.width, record.height), ...(picture ? {size} : {})} : {};
     const id = `c${++next.serial}`;
-    row.clips.push({id, start: at, frames: shown, in: 0, length, source: {kind: source.kind, id: source.id}, layer: cleanLayer(place)});
+    row.clips.push({id, start: at, frames: shown, in: 0, length, ...(picture ? {source: null, picture} : {source: {kind: source.kind, id: source.id}}), layer: cleanLayer(place)});
     row.clips.sort((a, b) => a.start - b.start);
     return {record: model.parse(next), id};
 }
@@ -82,6 +92,10 @@ export function changeLayer(record, id, changes) {
 export const setLayer = (record, ids, values) => ids.reduce((r, id) => changeLayer(r, id, {layer: cleanLayer({...model.find(r, id).layer, ...values})}), record);
 export function trimLayer(record, id, edge, frame) {
     const clip = model.find(record, id), end = clip.start + clip.frames, minimum = Math.min(12, clip.frames);
+    if (edge === 'start' && isStill(clip)) {
+        const start = Math.max(0, Math.min(end - minimum, frame));
+        return changeLayer(record, id, {start, frames: end - start});
+    }
     if (edge === 'start') {
         const start = Math.max(clip.start - clip.in, 0, Math.min(end - minimum, frame));
         return changeLayer(record, id, {start, in: clip.in + start - clip.start, frames: end - start});
