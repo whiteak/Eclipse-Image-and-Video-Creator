@@ -296,6 +296,11 @@ class Store:
                         row['excluded'] = True
                         row['replaced_by'] = item_id
             value['items'].append(item)
+            ref = next((r for r in value['items'] if r['id'] == value.get('reference')), None)
+            if (source == 'generated' and slot and slot != 'front' and value.get('kind') == 'object' and ref
+                    and images.distance(ref.get('hash'), fingerprint) <= images.SAME_VIEW_DISTANCE):
+                # The edit model kept the reference camera: flag it so the person can try again or leave it out.
+                item['notes'] = sorted(set(item['notes']) | {'same_view'})
             if value.get('reference') is None and source != 'reg':
                 value['reference'] = item_id
             return dict(item=dict(item, input=self.input_name(identity, item)), dataset=self._save(value))

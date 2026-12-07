@@ -327,6 +327,20 @@ class StoreTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.store.create(dict(name='x', **bad))
 
+    def test_building_plan_and_same_view_flag(self):
+        ids = [row['id'] for row in plans.BUILDING]
+        self.assertNotIn('corner_left', ids)
+        self.assertNotIn('corner_right', ids)
+        self.assertIn('outside the frame', plans.find('building', 'entrance')['prompt'])
+        bar = self.store.create(dict(name='Bar', kind='object', shape='building'))
+        from PIL import Image as _I
+        ref = _I.open(io.BytesIO(picture(3)))
+        self.store.add_image(bar['id'], ref, source='import')
+        near = self.store.add_image(bar['id'], ref.resize((790, 990)), source='generated', slot='window', dedupe=False)
+        self.assertIn('same_view', near['item']['notes'])
+        far = self.store.add_image(bar['id'], _I.open(io.BytesIO(picture(9))), source='generated', slot='dusk', dedupe=False)
+        self.assertNotIn('same_view', far['item']['notes'])
+
     def test_adopt_and_stage(self):
         ds = self.store.create(dict(name='Mug', kind='object'))
         made = Path(self.folders.get_input_directory()) / 'freevideo-image'

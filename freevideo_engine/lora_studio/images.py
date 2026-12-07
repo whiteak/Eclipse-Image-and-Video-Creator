@@ -9,6 +9,7 @@ MIN_SIDE = 384           # Below this a picture teaches the model blur.
 MAX_INPUT_PIXELS = 80_000_000
 BACKDROP = (236, 236, 236)  # The light grey of the engine's cast pictures.
 DUPLICATE_DISTANCE = 6   # dHash bits out of 64; 0-6 is the same picture resized, recompressed or lightly edited.
+SAME_VIEW_DISTANCE = 12   # A generated slot this close to the reference kept its camera (object sets).
 BLURRY = 60.0            # Variance of the Laplacian on a 512 px grey copy; sharp photos score in the hundreds.
 
 
