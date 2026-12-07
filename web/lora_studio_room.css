@@ -1,0 +1,9 @@
+/* LoRA Studio room: the studio page over the whole window, with a slim bar to go back. */
+dialog.fv-lora-room { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  background: var(--fv-bg, #0b0c10); color: var(--fv-text, #f4f1ea); display: grid; grid-template-rows: auto 1fr; }
+dialog.fv-lora-room:not([open]) { display: none; }
+dialog.fv-lora-room::backdrop { background: rgba(0, 0, 0, .6); }
+.fv-lora-room-bar { display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-bottom: 1px solid var(--fv-line, #2a2d36); }
+.fv-lora-room-note { color: var(--fv-muted, #a49f95); font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-lora-room-tab { font-size: 13px; color: var(--fv-muted, #a49f95); }
+.fv-lora-room-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--fv-bg, #0b0c10); }

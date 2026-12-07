@@ -298,8 +298,8 @@ export function builtinCommands() {
             keywords: ['report', 'bug', 'issue', 'fankui', 'fk'], run: async () => (await import('./feedback.js')).openFeedback(t)},
         {id: 'brand.open', scope: 'settings', group: G.works, icon: 'image', title: ['Brand: end card, music and look', '品牌：片尾卡、配乐和调色'], use: ['Make or see the brands that finish your videos', '创建或查看给成片收尾的品牌'],
             keywords: ['brand', 'end card', 'logo', 'outro', 'finish', 'pinpai', 'piantou', 'pp'], run: async () => (await import('./setup.js')).openSetup({section: 'brand'})},
-        {id: 'lora.studio', scope: 'settings', group: G.works, icon: 'image', title: ['LoRA Studio: train a character, object or style', 'LoRA 工作室：训练人物、物体或风格'], use: ['Opens in a new tab', '在新标签页打开'],
-            keywords: ['lora', 'train', 'training', 'studio', 'xunlian', 'lora gongzuoshi'], run: () => { window.open('/freevideo/lora-studio/', '_blank', 'noopener'); }},
+        {id: 'lora.studio', scope: 'settings', group: G.works, icon: 'image', title: ['LoRA Studio: train a character, object or style', 'LoRA 工作室：训练人物、物体或风格'], use: ['Opens over Eclipse', '在 Eclipse 中打开'],
+            keywords: ['lora', 'train', 'training', 'studio', 'xunlian', 'lora gongzuoshi'], run: () => { import('./lora_studio_room.js').then(({openLoraStudio}) => openLoraStudio()).catch(() => window.open('/freevideo/lora-studio/', '_blank', 'noopener')); }},
         {id: 'settings.open', scope: 'settings', group: G.help, icon: 'gear', title: ['Settings', '设置'], use: ['Models, storage, network and more', '模型、存储、网络等设置'],
             keywords: ['preferences', 'options', 'shezhi', 'sz'], run: async () => (await import('./setup.js')).openSetup()},
     ];

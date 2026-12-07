@@ -46,7 +46,9 @@ const ERRORS = {
     busy: 'The model is busy with another job; trying again shortly.', busy_video: 'A video is being made; pictures wait until it ends.',
     model_missing: 'The prompt model is not installed. Install it in Eclipse (Create → Enhance prompt) first.',
     lora_not_found: 'That LoRA file is not in ComfyUI\'s LoRA list.', unknown_checkpoint: 'That checkpoint is gone.',
-    unknown_card: 'That cast card no longer exists.', invalid_kind: 'Only characters, props and scenes can have a LoRA made from their card.',
+    unknown_card: 'That cast card no longer exists.', invalid_token: 'That doesn\'t look like a Hugging Face token (it starts with hf_).',
+    hf_login_failed: 'Hugging Face did not accept that token. Make a new Read token and try again.', setup_missing: 'The trainer installer is missing from the Eclipse folder.',
+    training_running: 'A LoRA is training; wait until it ends.', invalid_kind: 'Only characters, props and scenes can have a LoRA made from their card.',
 };
 const message = error => ERRORS[error?.code] || error?.message || String(error);
 class Failure extends Error { constructor(code, detail = {}) { super(code); this.code = code; Object.assign(this, detail); } }
@@ -236,7 +238,7 @@ async function refreshList() {
         list.append(el('div', {class: 'ds-row' + (state.ds?.id === row.id ? ' on' : ''), onclick: () => openDataset(row.id)},
             row.cover ? el('img', {src: view(row.cover), alt: '', loading: 'lazy'}) : el('div', {class: 'ph'}),
             el('div', {class: 'grow', style: 'min-width:0'}, el('div', {class: 't', text: row.name}),
-                el('div', {class: 's', text: `${kindWord(row)} · ${row.count} pictures${row.lora ? ' · trained' : ''}`}))));
+                el('div', {class: 's', text: `${kindWord(row)} · ${row.count} pictures${row.lora?.name ? ' · trained' : ''}`}))));
     }
     if (!state.datasets.length) list.append(el('div', {class: 'muted', text: 'No LoRA sets yet.'}));
 }
@@ -255,7 +257,7 @@ function setDataset(value) {
 function renderHead() {
     const ds = state.ds; const kept = ds.items.filter(i => i.source !== 'reg' && !i.excluded);
     $('#ds-title').textContent = ds.name;
-    $('#ds-sub').textContent = `${kindWord(ds)} · trigger "${ds.trigger}"${ds.class_word ? ` · class "${ds.class_word}"` : ''} · ${kept.length} pictures` + (ds.lora ? ` · LoRA: ${ds.lora.name}` : '');
+    $('#ds-sub').textContent = `${kindWord(ds)} · trigger "${ds.trigger}"${ds.class_word ? ` · class "${ds.class_word}"` : ''} · ${kept.length} pictures` + (ds.lora?.name ? ` · LoRA: ${ds.lora.name}` : ds.lora?.cast_id ? ' · links to its cast card when trained' : '');
 }
 function renderTab() {
     for (const button of document.querySelectorAll('#tabs button')) button.classList.toggle('on', button.dataset.tab === state.tab);
@@ -541,6 +543,8 @@ async function renderTrain() {
     const trainer = state.info.trainer;
     const folder = el('input', {type: 'text', value: trainer.folder, placeholder: 'C:\\Projects\\ai-toolkit', style: 'width:100%'});
     const python = el('input', {type: 'text', value: trainer.python, placeholder: '(found in the folder\'s venv)', style: 'width:100%'});
+    // Set up the trainer from here: the installer runs on its own and its last lines show; then the Hugging Face login.
+    const setupBox = el('div', {style: 'margin-top:12px'});
     const models = el('input', {type: 'text', value: trainer.models_dir, placeholder: 'Where the H3 training files go (about 40 GB), e.g. D:\\h3-train-models', style: 'width:100%'});
     host.replaceChildren(
         el('div', {class: 'card'}, el('h2', {text: 'Training settings'}), form,
@@ -559,7 +563,9 @@ async function renderTrain() {
             el('div', {class: 'row'}, act('Save trainer setup', async () => {
                 const result = await studio('settings', {ai_toolkit_dir: folder.value.trim(), ai_toolkit_python: python.value.trim(), models_dir: models.value.trim()});
                 state.info.trainer = result.trainer; toast(result.trainer.ready ? 'Trainer found.' : 'Saved, but run.py or its Python was not found there.', !result.trainer.ready); renderTrain();
-            }), el('span', {class: 'pill ' + (trainer.ready ? 'good' : 'warn'), text: trainer.ready ? (trainer.h3 ? 'ai-toolkit ready, H3 support found' : 'ai-toolkit found; update it for H3 support') : 'Trainer not found'}))));
+            }), el('span', {class: 'pill ' + (trainer.ready ? 'good' : 'warn'), text: trainer.ready ? (trainer.h3 ? 'ai-toolkit ready, H3 support found' : 'ai-toolkit found; update it for H3 support') : 'Trainer not found'})),
+            setupBox));
+    void followSetup(setupBox, true);
     try {
         const plan = await studio('train-plan', {dataset: ds.id});
         planBox.replaceChildren(
@@ -575,6 +581,29 @@ async function renderTrain() {
         pollTraining(progressBox, true);
     } catch (error) { planBox.textContent = message(error); }
 }
+async function followSetup(box, first = false) {
+    let status;
+    try { status = await studio('trainer-install-status'); } catch { return; }
+    const trainer = status.trainer;
+    const token = el('input', {type: 'password', placeholder: 'hf_… (a Read token from huggingface.co/settings/tokens)', style: 'width:100%', autocomplete: 'off'});
+    box.replaceChildren(
+        el('div', {class: 'row'},
+            el('button', {class: 'btn ' + (trainer.ready ? '' : 'primary'), text: status.phase === 'running' ? 'Setting up…' : trainer.ready ? 'Update the trainer' : 'Set up the trainer', disabled: status.phase === 'running', onclick: async event => {
+                event.currentTarget.disabled = true;
+                try { await studio('trainer-install'); toast('Setting up the trainer. It downloads a few GB and takes 10 to 30 minutes.'); followSetup(box); }
+                catch (error) { toast(error.code === 'setup_windows_only' ? 'Set up from here works on Windows. Elsewhere, install ai-toolkit by hand and set its folder above.' : message(error), true); event.currentTarget.disabled = false; }
+            }}),
+            el('span', {class: 'muted', text: 'Installs ai-toolkit in its own Python (needs git and Python 3.10 or newer). The H3 training files, about 40 GB, download on the first training.'})),
+        status.phase !== 'idle' ? el('pre', {class: 'log', text: status.tail || '…'}) : null,
+        status.phase === 'done' ? el('p', {style: 'color:var(--good)', text: 'The trainer is set up.'}) : status.phase === 'failed' ? el('p', {style: 'color:var(--bad)', text: 'Setup stopped; the last lines above say why.'}) : null,
+        trainer.ready ? el('div', {style: 'margin-top:10px'},
+            el('label', {class: 'f'}, 'Hugging Face login (once, if the first training is refused the H3 download)', token),
+            el('p', {class: 'muted', style: 'margin:4px 0'}, 'Accept the licence at ', el('a', {href: 'https://huggingface.co/Comfy-Org/MiniMax-H3', target: '_blank', rel: 'noopener', text: 'Comfy-Org/MiniMax-H3'}), ' first. The token goes to Hugging Face\'s own login; Eclipse does not keep it.'),
+            act('Log in', async () => { await studio('hf-login', {token: token.value.trim()}); token.value = ''; toast('Logged in to Hugging Face.'); })) : null);
+    if (status.phase === 'running') setTimeout(() => { if (box.isConnected) followSetup(box); }, 4000);
+    else if (status.phase === 'done' && !first && !state.info.trainer.ready) { state.info.trainer = trainer; if (state.tab === 'train') renderTrain(); }
+}
+
 async function pollTraining(box, once = false) {
     clearTimeout(state.trainTimer);
     let status;
@@ -606,7 +635,7 @@ async function checkpointList() {
     return el('div', {style: 'margin-top:10px'}, el('div', {class: 'muted', text: 'Checkpoints from the last run (an earlier one is often more flexible):'}),
         el('div', {class: 'row'}, list.map(c => act(c.final ? 'Use final' : `Use step ${c.step}`, async () => {
             const result = await studio('promote', {dataset: state.ds.id, checkpoint: c.name}); setDataset(result.dataset); toast(`Now using ${result.lora.name}`);
-        }, state.ds.lora?.step === c.step || (c.final && state.ds.lora && state.ds.lora.step == null) ? 'primary' : ''))));
+        }, state.ds.lora?.step === c.step || (c.final && state.ds.lora?.name && state.ds.lora.step == null) ? 'primary' : ''))));
 }
 
 // The face score of a test video against the set's person, written under the video; null when it cannot be scored.
@@ -621,7 +650,7 @@ async function likenessLine(holder, video) {
 
 // ── 5 · Use & test ─────────────────────────────────────────────────────────────────────────────────────────────
 async function renderUse() {
-    const ds = state.ds, host = $('#tab-use'), lora = ds.lora;
+    const ds = state.ds, host = $('#tab-use'), lora = ds.lora?.name ? ds.lora : null;   // a set from a card holds only its card until trained
     const strength = el('input', {type: 'number', min: 0, max: 2, step: 0.05, value: lora?.strength ?? 1});
     const cardBox = el('div', {class: 'muted', text: ds.kind === 'style' ? 'A style LoRA has no cast card: pick it in the creation panel\'s LoRA list; its trigger word is added for you.' : 'Loading cast cards…'});
     const otherLora = el('input', {type: 'text', placeholder: 'lora-studio/name.safetensors', size: 34});
@@ -772,7 +801,7 @@ async function renderCast(box) {
         el('div', {class: 'row'}, el('label', {class: 'f'}, 'Linked card', pick),
             act('Link', async () => { setDataset(await studio('link', {dataset: ds.id, cast_id: pick.value || null})); toast(pick.value ? 'Linked.' : 'Unlinked.'); renderUse(); }),
             act(`Make a new ${{prop: 'prop', setting: 'scene'}[kind] || 'character'} card from this set`, async () => {
-                if (!lora) throw new Failure('no_lora');
+                if (!lora?.name) throw new Failure('no_lora');
                 const ref = reference();
                 const pictures = [ref, ...items().filter(i => !i.excluded && i.id !== ref?.id && ['face_front', 'three_quarter_left', 'profile_left', 'back', 'front', 'three_quarter', 'left'].includes(i.slot))].filter(Boolean).slice(0, 4);
                 const labels = {front: 'front', face_front: 'face', three_quarter_left: 'three_quarter', three_quarter: 'three_quarter', profile_left: 'side', left: 'side', back: 'back'};
@@ -780,7 +809,7 @@ async function renderCast(box) {
                     images: pictures.map((p, i) => ({media: p.input, label: i === 0 ? 'front' : labels[p.slot] || 'other'}))});
                 setDataset(await studio('link', {dataset: ds.id, cast_id: card.id}));
                 toast(`Made the card "${card.name}" and linked it. Write @${card.name} in a prompt.`); renderUse();
-            }, lora ? 'primary' : '')),   // gold once there is a LoRA to put on the card
+            }, lora?.name ? 'primary' : '')),   // gold once there is a LoRA to put on the card
         ...(linked ? [el('p', {}, 'Linked to ', el('b', {text: linked.name}), `. Write @${linked.name} in the creation panel's prompt.`)] : []));
 }
 
@@ -818,7 +847,23 @@ function datasetDialog(existing = null) {
         const go = act('Start from this card', async () => { dialog.close(); await startFromCard(pick.value); }, 'primary');
         fromCard.replaceChildren(el('b', {text: 'Start from a cast card'}), el('div', {class: 'muted', style: 'margin:4px 0 8px', text: 'Its name, description and pictures come in, and the finished LoRA links to the card by itself.'}), el('div', {class: 'row'}, pick, go));
     }).catch(() => { fromCard.remove(); });
-    dialog.replaceChildren(el('h2', {style: 'margin-top:0', text: existing ? 'LoRA details' : 'New LoRA'}), fromCard, existing ? null : el('div', {class: 'muted', style: 'margin-bottom:6px', text: 'Or start from scratch:'}), kinds, shapeRow,
+    // A training folder made outside a set (an older export, or one trained by hand) can become a set, captions and all.
+    const fromFolder = existing ? null : el('div', {class: 'card', style: 'margin:0 0 12px'});
+    if (fromFolder) Promise.all([studio('outside-folders'), agent.cards('character').catch(() => []), agent.cards('prop').catch(() => [])]).then(([result, people, props]) => {
+        const folders = (result.folders || []).filter(row => !row.held);
+        if (!folders.length) { fromFolder.remove(); return; }
+        const pick = el('select', {}, folders.map(row => el('option', {value: row.name, text: `${row.name} (${row.pictures} pictures${row.trained ? ', trained' : ''})`})));
+        const card = el('select', {}, el('option', {value: '', text: '(no card)'}), [...people, ...props].map(c => el('option', {value: c.id, text: c.name})));
+        const go = act('Bring it in', async () => {
+            const made = await studio('import-folder', {folder: pick.value, ...(card.value ? {cast_id: card.value} : {})});
+            dialog.close(); await refreshList(); await openDataset(made.dataset.id);
+            toast(`Made "${made.dataset.name}" from ${made.added} pictures and their captions.${made.dataset.runs?.length ? ' Its trained files are on Use & test.' : ''}`);
+        });
+        fromFolder.replaceChildren(el('b', {text: 'Bring in a training folder'}),
+            el('div', {class: 'muted', style: 'margin:4px 0 8px', text: 'A folder of pictures and captions in Eclipse\'s output\\lora-studio that no set holds yet, like one trained by hand. Pick its card to link it.'}),
+            el('div', {class: 'row'}, pick, card, go));
+    }).catch(() => { fromFolder.remove(); });
+    dialog.replaceChildren(el('h2', {style: 'margin-top:0', text: existing ? 'LoRA details' : 'New LoRA'}), fromCard, fromFolder, existing ? null : el('div', {class: 'muted', style: 'margin-bottom:6px', text: 'Or start from scratch:'}), kinds, shapeRow,
         el('label', {class: 'f', style: 'margin-top:12px'}, 'Name', name),
         el('div', {class: 'row'}, el('label', {class: 'f'}, 'Trigger word', trigger), el('label', {class: 'f'}, 'Class word', cls)),
         el('label', {class: 'f', style: 'margin-top:10px'}, 'Description', description), letteringRow,
@@ -848,7 +893,10 @@ async function startFromCard(castId, newVersion = false) {
 }
 
 // ── Start ──────────────────────────────────────────────────────────────────────────────────────────────────────
+// Shown inside Eclipse's own window (web/lora_studio_room.js): Eclipse's bar goes back, so the page's link to it is left out.
+const EMBEDDED = new URLSearchParams(location.search).has('embedded');
 async function start() {
+    if (EMBEDDED) for (const link of document.querySelectorAll('.bar a[href="/"]')) link.style.display = 'none';
     try { state.info = await studioInfo(); } catch (error) { document.body.prepend(el('div', {class: 'card', style: 'margin:20px', text: 'LoRA Studio could not reach Eclipse: ' + message(error)})); return; }
     imageGen.load().catch(() => {});
     $('#new-btn').addEventListener('click', () => datasetDialog());
@@ -866,7 +914,7 @@ async function start() {
     if (query.get('card')) {
         // Opened from a card on Eclipse's Cast page: its set, made now when it has none.
         try { await startFromCard(query.get('card'), query.has('new')); } catch (error) { toast(message(error), true); }
-        history.replaceState(null, '', location.pathname);
+        history.replaceState(null, '', location.pathname + (EMBEDDED ? '?embedded=1' : ''));
     } else if (wanted && state.datasets.some(row => row.id === wanted)) openDataset(wanted);
     if (state.info.training?.phase === 'running') { const note = $('#gpu-note'); note.hidden = false; note.className = 'pill warn'; note.textContent = 'A LoRA is training: the GPU is busy'; }
 }

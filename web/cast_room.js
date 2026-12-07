@@ -230,7 +230,17 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
         const m = leaf.match(/^(.+?)_(?:step(\d+)|(\d{4,}))$/);
         return {base: m ? m[1] : leaf, step: m ? String(Number(m[2] || m[3])) : ''};
     };
-    let loraTimer = 0;
+    let loraTimer = 0, studioToken = '';
+    // Outfit words are part of the card's LoRA recipe in LoRA Studio; its writes carry the studio's page token.
+    async function saveOutfit(dataset, words) {
+        const post = () => api.fetchApi('/freevideo/lora-studio/api/recipe', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Lora': studioToken},
+            body: JSON.stringify({dataset, prompt_suffix: String(words || '').trim()})});
+        if (!studioToken) studioToken = (await (await api.fetchApi('/freevideo/lora-studio/api/info', {cache: 'no-store'})).json()).token || '';
+        let response = await post();
+        if (response.status === 403) { studioToken = (await (await api.fetchApi('/freevideo/lora-studio/api/info', {cache: 'no-store'})).json()).token || ''; response = await post(); }
+        if (!response.ok) throw new Error(t('Could not save the outfit. Try again.', '没能保存服装，请重试。'));
+        window.dispatchEvent(new CustomEvent('freevideo-cast-changed'));
+    }
     async function loraTools() {
         clearTimeout(loraTimer); loraBox.replaceChildren();
         if (!card || !KINDS.includes(card.kind) || card.revision === undefined) return;
@@ -241,8 +251,13 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
         if (disposed || selected !== identity) return;
         if (!info) return;   // LoRA Studio not available on this installation
         loraBox.replaceChildren(el('div', t('Trained look', '训练的外观'), 'fv-cast-voice-label'));
+        // LoRA Studio opens over Eclipse; closing it shows the card's trained look as it is now.
         const open = (label, query, use, primary = false) => {
-            const b = button(label, () => window.open(studioURL(query), '_blank', 'noopener'), primary ? 'fv-action fv-action-primary' : 'fv-action fv-action-secondary');
+            const b = button(label, async () => {
+                try { const {openLoraStudio} = await import('./lora_studio_room.js'); await openLoraStudio(t, query); }
+                catch { window.open(studioURL(query), '_blank', 'noopener'); return; }
+                if (selected === identity) void loraTools();
+            }, primary ? 'fv-action fv-action-primary' : 'fv-action fv-action-secondary');
             tip(b, label, use); return b;
         };
         const row = el('div', null, 'fv-cast-voice-tools');
@@ -257,11 +272,22 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
             const strength = Number(info.link.strength ?? 1);
             loraBox.append(el('p', [base, step ? t('step {step}', '第 {step} 步', {step}) : '', t('strength {value}', '强度 {value}', {value: strength.toFixed(2).replace(/0$/, '')})].filter(Boolean).join(' · '), 'fv-cast-voice-none'));
             loraBox.append(el('p', t('Typing @{name} brings this look into a shot: the face, build and outfit.', '输入 @{name} 会把这个外观带进镜头：脸、身材和服装。', {name: card.name}), 'fv-cast-hint'));
-            if (info.link.prompt_suffix) {
-                const words = el('details', null, 'fv-cast-lora-words');
-                words.append(el('summary', t('Outfit words added to every shot', '每个镜头加入的服装描述')), el('p', info.link.prompt_suffix));
-                loraBox.append(words);
-            }
+            // The outfit (and any look) words @Name adds to every shot: changed here, kept with the card's LoRA recipe.
+            const words = el('details', null, 'fv-cast-lora-words');
+            const field = el('textarea', null, 'fv-cast-lora-outfit'); field.rows = 4; field.maxLength = 600; field.value = info.link.prompt_suffix || '';
+            field.placeholder = t('What they wear in every shot, for example: a black three-piece suit, black shirt and slim black tie', '每个镜头里的穿着，例如：黑色三件套西装、黑衬衫、细黑领带');
+            field.setAttribute('aria-label', t('Outfit words', '服装描述'));
+            const said = el('span', null, 'fv-cast-lora-said'); said.setAttribute('role', 'status');
+            const keep = button(t('Save outfit', '保存服装'), async () => {
+                keep.disabled = true; said.textContent = '';
+                try { await saveOutfit(info.link.dataset, field.value); said.textContent = t('Saved. The next shot with @{name} uses it.', '已保存。下一个带 @{name} 的镜头会使用它。', {name: card.name}); }
+                catch (error) { said.textContent = userMessage(error, t, t('Could not save. Try again.', '没能保存，请重试。')); }
+                finally { keep.disabled = false; }
+            }, 'fv-action fv-action-secondary');
+            const summary = el('summary', info.link.prompt_suffix ? t('Outfit in every shot', '每个镜头的服装') : t('Outfit in every shot (none set)', '每个镜头的服装（未设置）'));
+            const tools = el('div', null, 'fv-cast-voice-tools'); tools.append(keep, said);
+            words.append(summary, field, tools);
+            loraBox.append(words);
             row.append(open(t('Open in LoRA Studio', '在 LoRA 工作室打开'), {dataset: info.link.dataset}, t('Compare checkpoints, strength and outfit words (new tab)', '比较检查点、强度和服装描述（新标签页）')),
                 open(t('Train a new version', '训练新版本'), {card: identity, new: '1'}, t('For a new outfit or a better set: starts from this card\'s pictures as they are now; this look stays until the new one is trained', '用于新服装或更好的素材：从这张卡片当前的图片开始；新版本训练好之前保留现在的外观')));
         } else {

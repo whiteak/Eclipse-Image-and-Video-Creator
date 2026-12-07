@@ -291,8 +291,161 @@ class Context:
                     front = result['item']['id']
         if front:
             self.store.update(value['id'], dict(reference=front))
-        self.store.set_lora(value['id'], dict(cast_id=card['id'], strength=1.0))
+        self.store.set_lora(value['id'], dict(cast_id=card['id'], strength=1.0, recipe=self.carried_recipe(card['id'])))
         return dict(dataset=self.store.get(value['id']), existing=False, added=added, missing=missing)
+
+    # Bring in a training folder made outside a set --------------------------------------------------------
+    PICTURE_TYPES = ('.png', '.jpg', '.jpeg', '.webp')
+
+    def outside_folders(self, body=None):
+        """Training folders (pictures with .txt captions) under <output>/lora-studio that no set holds: exports and
+        folders trained by hand. Scarlett v5-v6c were trained from such folders and no set knew of them (7 Dec 2026)."""
+        root = self.output_root()
+        rows = []
+        held = {export.safe_name(row.get('name') or '') + '-' for row in self.store.list()}
+        if root.is_dir():
+            for folder in sorted(p for p in root.iterdir() if p.is_dir()):
+                images_dir = folder / 'images' if (folder / 'images').is_dir() else folder
+                pictures = [p for p in images_dir.iterdir() if p.suffix.lower() in self.PICTURE_TYPES]
+                if not pictures:
+                    continue
+                captioned = sum(1 for p in pictures if p.with_suffix('.txt').is_file())
+                final = [r for r in training.checkpoints(folder / 'output') if r['final']] if (folder / 'output').is_dir() else []
+                rows.append(dict(name=folder.name, pictures=len(pictures), captioned=captioned,
+                                 held=any(folder.name.startswith(prefix) for prefix in held),
+                                 trained=bool(final), modified=max(p.stat().st_mtime for p in pictures)))
+        rows.sort(key=lambda row: row['modified'], reverse=True)
+        return dict(folders=rows)
+
+    def import_folder(self, body):
+        """A set made from a training folder under <output>/lora-studio: its pictures and captions (the trigger and
+        class word taken off the front, as a set keeps them), the trigger word the captions share, and the card to
+        link when one is given."""
+        name = body.get('folder')
+        root = self.output_root().resolve()
+        if not isinstance(name, str) or not name or '/' in name or '\\' in name or name in ('.', '..'):
+            raise ValueError('invalid_request')
+        folder = (root / name).resolve()
+        if folder.parent != root or not folder.is_dir():
+            raise ValueError('invalid_request')
+        images_dir = folder / 'images' if (folder / 'images').is_dir() else folder
+        pictures = sorted(p for p in images_dir.iterdir() if p.suffix.lower() in self.PICTURE_TYPES)
+        if not pictures:
+            raise ValueError('empty_dataset')
+        texts = {p: (p.with_suffix('.txt').read_text(encoding='utf-8', errors='replace').strip() if p.with_suffix('.txt').is_file() else '')
+                 for p in pictures}
+        leads = [t.split(',')[0].strip() for t in texts.values() if t]
+        lead = max(set(leads), key=leads.count) if leads else ''
+        words = lead.split()
+        trigger = words[0] if words and leads.count(lead) * 2 >= len(leads) else None
+        class_word = ' '.join(words[1:]) if trigger and len(words) > 1 else None
+        card = self.read_card(body['cast_id']) if body.get('cast_id') else None
+        kind = self.CARD_KINDS.get(card.get('kind'), 'character') if card else body.get('kind', 'character')
+        label = re.sub(r'-(ai-toolkit|musubi|kohya)$', '', name).replace('_', ' ').strip() or name
+        value = self.store.create(dict(kind=kind, name=label[:60], trigger=trigger, class_word=class_word,
+                                       description=(card or {}).get('description') or '',
+                                       **({'shape': 'building'} if card and card.get('kind') == 'setting' else {})))
+        added = 0
+        for path in pictures:
+            image, notes = images.prepare(path.read_bytes(), 'style', None, False)   # as it was trained: no new crop
+            result = self.store.add_image(value['id'], image, source='import', notes=tuple(notes) + ('from_folder',), dedupe=False)
+            item = result.get('item')
+            if not item:
+                continue
+            added += 1
+            caption = texts[path]
+            if lead and caption.startswith(lead):
+                caption = caption[len(lead):].lstrip(' ,')
+            if caption:
+                self.store.update_item(value['id'], item['id'], dict(caption=caption, edited=True))
+        settings = {}
+        config = folder / 'config.yaml'
+        if config.is_file():   # what it was trained with, so a retrain starts from the same recipe
+            text = config.read_text(encoding='utf-8', errors='replace')
+            for key, pattern in (('rank', r'\blinear:\s*(\d+)'), ('alpha', r'\blinear_alpha:\s*(\d+)'),
+                                 ('steps', r'\bsteps:\s*(\d+)'), ('resolution', r'resolution:\s*\[(\d+)')):
+                found = re.search(pattern, text)
+                if found:
+                    settings[key] = int(found.group(1))
+        if settings:
+            self.store.update(value['id'], dict(settings=settings))
+        if (folder / 'output').is_dir() and training.checkpoints(folder / 'output'):
+            # Its trained files count as the set's run, so Use & test can compare and use them.
+            self.store.record(value['id'], 'runs', dict(id='imported', phase='complete', ended_at=store_module.now(),
+                                                        output=str(folder / 'output'), steps=settings.get('steps')))
+        if card:
+            self.store.set_lora(value['id'], dict(cast_id=card['id'], strength=1.0, recipe=self.carried_recipe(card['id'])))
+        return dict(dataset=self.store.get(value['id']), added=added)
+
+    # Trainer setup from the page ----------------------------------------------------------------------------
+    def setup_log(self):
+        return self.store.root / 'trainer-setup.log'
+
+    def trainer_install(self, body):
+        """Install or update ai-toolkit with scripts/install-lora-trainer.ps1, as its own process; the page follows
+        the log. Windows only (the script is PowerShell)."""
+        if sys.platform != 'win32':
+            raise ValueError('setup_windows_only')
+        if getattr(self, 'setup', None) is not None and self.setup.poll() is None:
+            return self.trainer_install_status()
+        if self.runner.busy():
+            raise ValueError('training_running')
+        script = Path(__file__).resolve().parents[2] / 'scripts' / 'install-lora-trainer.ps1'
+        if not script.is_file():
+            raise ValueError('setup_missing')
+        target = self.trainer()['folder'] or 'C:\\Projects\\ai-toolkit'
+        self.store.root.mkdir(parents=True, exist_ok=True)
+        log_file = open(self.setup_log(), 'wb', buffering=0)
+        try:
+            self.setup = subprocess.Popen(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(script), '-Target', target],
+                                          stdout=log_file, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        finally:
+            log_file.close()
+        self.setup_target = target
+        return self.trainer_install_status()
+
+    def trainer_install_status(self, body=None):
+        process = getattr(self, 'setup', None)
+        try:
+            tail = self.setup_log().read_text(encoding='utf-8', errors='replace').splitlines()[-12:]
+        except OSError:
+            tail = []
+        phase = 'idle' if process is None else 'running' if process.poll() is None else 'done' if process.returncode == 0 else 'failed'
+        if phase == 'done' and not self.store.settings().get('ai_toolkit_dir') and getattr(self, 'setup_target', ''):
+            self.store.save_settings(dict(ai_toolkit_dir=self.setup_target))
+        return dict(phase=phase, tail='\n'.join(tail), trainer=self.trainer())
+
+    def hf_login(self, body):
+        """Log the trainer's Python in to Hugging Face with a Read token (the H3 files may need the licence accepted).
+        The token goes to Hugging Face's own login and is not kept by Eclipse."""
+        token = body.get('token')
+        if not isinstance(token, str) or not re.fullmatch(r'hf_[A-Za-z0-9]{20,80}', token.strip()):
+            raise ValueError('invalid_token')
+        python = self.trainer()['python']
+        if not python:
+            raise ValueError('trainer_missing')
+        done = subprocess.run([python, '-c', 'import sys; from huggingface_hub import login; login(token=sys.stdin.read().strip())'],
+                              input=token.strip(), capture_output=True, text=True, timeout=120,
+                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if done.returncode != 0:
+            raise ValueError('hf_login_failed')
+        return dict(ok=True)
+
+    def carried_recipe(self, cast_id):
+        """The card's current recipe (outfit words, size, first-frame stills) for a set that will take over the card,
+        so a new version or a brought-in folder keeps what @Name already brings."""
+        link = self.store.links().get(cast_id)
+        if not isinstance(link, dict):
+            return {}
+        recipe = {}
+        if link.get('prompt_suffix'):
+            recipe['prompt_suffix'] = link['prompt_suffix']
+        if isinstance(link.get('size'), list):
+            recipe['size'] = list(link['size'])
+        if isinstance(link.get('first_frames'), dict):
+            recipe['first_frames'] = dict(link['first_frames'])
+        return recipe
 
     def card_lora(self, body):
         """What the Cast page shows for a card: its LoRA, outfit words and set, and a run in progress."""
@@ -557,7 +710,9 @@ class Context:
             log.info('[Eclipse] LoRA Studio could not save the trigger words: %s', error)
         lora = dict(name=name, file=path, step=step, installed_at=store_module.now(),
                     strength=(dataset.get('lora') or {}).get('strength', 1.0),
-                    cast_id=(dataset.get('lora') or {}).get('cast_id'))
+                    cast_id=(dataset.get('lora') or {}).get('cast_id'),
+                    # The card's recipe stays: a promoted checkpoint or a retrain used to drop its stills and outfit words.
+                    **({'recipe': dataset['lora']['recipe']} if (dataset.get('lora') or {}).get('recipe') else {}))
         self.store.set_lora(dataset_id, lora)
         if lora.get('cast_id'):
             self.store.link(lora['cast_id'], self.link_entry(dataset, lora))
@@ -659,8 +814,10 @@ class Context:
                      trigger_words=self.trigger_words(dataset))
         recipe = lora.get('recipe') or {}
         items = {row['id']: row for row in dataset['items']}
-        frames = {shot: self.store.input_name(dataset['id'], items[item]) for shot, item in (recipe.get('first_frames') or {}).items()
-                  if item in items}
+        # A still is a picture of the set, or (carried over from the card's earlier LoRA) a file in the input folder.
+        frames = {shot: self.store.input_name(dataset['id'], items[item]) if item in items else item
+                  for shot, item in (recipe.get('first_frames') or {}).items()
+                  if item in items or (isinstance(item, str) and '/' in item and '..' not in item.split('/'))}
         if frames:
             entry['first_frames'] = frames
         if recipe.get('prompt_suffix'):
@@ -910,6 +1067,11 @@ def register():
     actions = {
         'list': lambda body: dict(datasets=context.store.list()),
         'from-card': context.from_card,
+        'outside-folders': context.outside_folders,
+        'import-folder': context.import_folder,
+        'trainer-install': context.trainer_install,
+        'trainer-install-status': context.trainer_install_status,
+        'hf-login': context.hf_login,
         'get': lambda body: context.store.get(body.get('dataset')),
         'create': lambda body: context.store.create(body),
         'update': lambda body: context.store.update(body.get('dataset'), {k: v for k, v in body.items() if k != 'dataset'}),
