@@ -30,3 +30,7 @@
 .fv-ed-audio-pointer-note[hidden]{display:none}
 .fv-ed-clip[data-replacing=true]{outline:2px dashed var(--fv-accent);outline-offset:-2px}
 .fv-ed-library[data-picking=true] .fv-ed-source:hover{outline:2px solid var(--fv-accent)}
+.fv-ed-voice-clean{display:grid;gap:6px;margin-top:6px;padding-top:8px;border-top:1px solid var(--fv-border)}
+.fv-ed-voice-clean[hidden]{display:none}
+.fv-ed-voice-buttons{display:flex;gap:6px;flex-wrap:wrap}
+.fv-ed-voice-original[hidden]{display:none}

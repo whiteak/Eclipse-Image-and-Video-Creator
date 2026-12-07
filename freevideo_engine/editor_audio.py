@@ -42,6 +42,17 @@ def clip_fields(raw, kind):
         if kind != 'audio' or type(value) not in (int, float) or not 0 <= value <= 2:
             raise ValueError('Invalid separated sound')
         result['stem_volume'] = value
+    # Clearer voice / less noise: the clip plays a cleaned copy; this keeps the original and the strengths.
+    if 'cleaned' in raw:
+        from .comfy_editor import _source
+        from .editor_voice_clean import amounts
+        value = raw['cleaned']
+        if kind != 'audio' or not isinstance(value, dict) or set(value) != {'source', 'clarity', 'denoise'}:
+            raise ValueError('Invalid voice clean-up')
+        clarity, denoise = amounts(value['clarity'], value['denoise'])
+        if (clarity, denoise) != (value['clarity'], value['denoise']):
+            raise ValueError('Invalid voice clean-up')
+        result['cleaned'] = dict(source=_source(value['source']), clarity=value['clarity'], denoise=value['denoise'])
     return result
 
 

@@ -579,6 +579,15 @@ export function createEditorStore(api, {t = en => en, notify = () => {}, onGener
             if (!response.ok) throw Object.assign(errorFor(response), {reason: value?.error});
             return value?.lut || null;
         },
+        // Clearer voice / less noise: the server cleans the source's sound once and answers with the cleaned file.
+        async cleanVoice(source, clarity, denoise) {
+            const response = await request('/freevideo/editor/voice-clean', post({source, clarity, denoise}));
+            const value = await response.json().catch(() => null);
+            if (!response.ok) throw Object.assign(errorFor(response), {reason: value?.error});
+            const match = /^generated:(.+)$/.exec(String(value?.source || ''));
+            if (!match) throw new Error('Invalid cleaned sound');
+            return {kind: 'generated', id: match[1]};
+        },
         async lutText(id) {
             const response = await request('/freevideo/editor/lut?' + new URLSearchParams({id}));
             if (!response.ok) throw errorFor(response);

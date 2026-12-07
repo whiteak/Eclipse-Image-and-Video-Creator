@@ -60,7 +60,7 @@ function jsonData(value, depth = 0) {
     if (Array.isArray(value)) return value.map(item => jsonData(item, depth + 1));
     return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, jsonData(item, depth + 1)]));
 }
-function sourceData(value) {
+export function sourceData(value) {
     check(object(value) && ['work', 'import', 'generated'].includes(value.kind), 'source');
     check(typeof value.id === 'string' && value.id.length > 0 && value.id.length <= 1024, 'source');
     if (value.kind === 'work') check(WORK.test(value.id), 'source');

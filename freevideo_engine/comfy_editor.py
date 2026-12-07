@@ -1768,6 +1768,16 @@ def register():
         found = await asyncio.to_thread(editor_lut.path, request.query.get('id'), root())
         return web.FileResponse(found, headers={'Content-Type': 'text/plain; charset=utf-8', **_HEADERS})
 
+    @endpoint('post', '/freevideo/editor/voice-clean')
+    async def voice_clean(request):
+        from . import editor_voice_clean
+        body = await _body(request)
+        source = _source(body.get('source'))
+        key = '%s:%s' % (source['kind'], source['id'])
+        async with previews:
+            made = await asyncio.to_thread(editor_voice_clean.clean, root(), key, body.get('clarity'), body.get('denoise'))
+        return web.json_response(dict(source=made), headers=_HEADERS)
+
     @endpoint('get', '/freevideo/editor/imports')
     async def imports(request):
         unreadable = []
