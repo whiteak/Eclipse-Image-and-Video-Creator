@@ -2,6 +2,7 @@ import { cutTip } from './cut_tip.js';
 import {editorIcon} from './editor_icons.js';
 import {pageRepair, repairButton} from './repair_hint.js';
 import {displayTracks, isText, isTextTrack, textDropLocked} from './editor_text_model.js';
+import {isLayer} from './editor_layer_model.js';
 // Pointer gestures translate coordinates into model calls; the model owns edits.
 // These exports deliberately have no DOM dependencies, so input arithmetic can
 // be checked in Node with the same code that runs in the browser.
@@ -201,6 +202,7 @@ const icon = kind => {
         // Track heads: text, subtitles, music, the recording; other sound tracks keep the speaker.
         : kind === 'text' ? 'M4 4h12 M10 4v12 M7 16h6'
         : kind === 'subtitle' ? 'M2 4h16v12H2z M5 9h4 M11 9h4 M5 12h7'
+        : kind === 'layer' ? 'M2 7h11v9H2z M7 4h11v9h-5'
         : kind === 'music' ? 'M8 15V4l9-2v11 M8 15a2.5 2.5 0 1 1-2.5-2.5A2.5 2.5 0 0 1 8 15z M17 13a2.5 2.5 0 1 1-2.5-2.5A2.5 2.5 0 0 1 17 13z'
         : kind === 'mic' ? 'M10 2a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z M4 10a6 6 0 0 0 12 0 M10 16v2'
             : 'M2 8h4l4-4v12l-4-4H2z M13 6c4 2 4 6 0 8 M13 9c1 1 1 1 0 2');
@@ -294,6 +296,7 @@ export function createTracks(host, {state, sources = {}, t = translatorFor(null,
     };
     const audioTargetAt = (source, event) => {
         const track = pointerTrackAt(event);
+        if (source.hasVideo && track === 'v2') return 'v2';
         return !source.hasVideo && source.hasAudio && ['a1', 'a2', 'a3'].includes(track) ? track : undefined;
     };
     const sourceInfo = key => typeof sources === 'function' ? sources(key) : sources.get?.(key) || sources[key];
@@ -664,7 +667,7 @@ export function createTracks(host, {state, sources = {}, t = translatorFor(null,
         let top = 24, parted = false;
         const order = [];
         for (const track of tracks) {
-            const name = track.kind === 'text' ? t('Text', '文字') : track.kind === 'subtitle' ? t('Subtitles', '字幕') : track.kind === 'video' ? t('Video', '画面') : track.stem ? STEM_NAMES[track.stem] : track.id === 'a3'
+            const name = track.kind === 'layer' ? t('Layer', '叠加') : track.kind === 'text' ? t('Text', '文字') : track.kind === 'subtitle' ? t('Subtitles', '字幕') : track.kind === 'video' ? t('Video', '画面') : track.stem ? STEM_NAMES[track.stem] : track.id === 'a3'
                 ? t('Voice', '录音') : twoAudio ? t('Audio {number}', '声音 {number}', { number: track.id.slice(1) }) : t('Audio', '声音');
             let row = rows.get(track.id);
             if (!row) {
@@ -753,6 +756,9 @@ export function createTracks(host, {state, sources = {}, t = translatorFor(null,
                 if (track.kind === 'video') {
                     updatePictureBadge(item.element, clip, record, clipPictureSize(clip, sources), t);
                     actions.blockNote?.(item, {noted, index, record});
+                    const thumbnail = sourceInfo(key)?.thumbnail;
+                    item.media.style.backgroundImage = thumbnail ? `url(${JSON.stringify(thumbnail)})` : '';
+                } else if (track.kind === 'layer') {
                     const thumbnail = sourceInfo(key)?.thumbnail;
                     item.media.style.backgroundImage = thumbnail ? `url(${JSON.stringify(thumbnail)})` : '';
                 } else if (isText(clip)) actions.textClip?.(item, record);
@@ -1053,7 +1059,7 @@ export function createTracks(host, {state, sources = {}, t = translatorFor(null,
                 && ['a1', 'a2', 'a3'].includes(pointedTrack) ? pointedTrack : undefined;
             gesture.result = result;
             const track = state.record.tracks.find(row => row.id === (result.targetTrack || gesture.track));
-            const drop = isText(gesture.clip) ? {hit: false} : insertionPoint(track.clips, result.frame, gesture.ids);
+            const drop = isText(gesture.clip) || isLayer(gesture.clip) ? {hit: false} : insertionPoint(track.clips, result.frame, gesture.ids);
             showInsertion(drop.hit ? drop.frame : null); showGuide(result.guide);
             for (const id of gesture.rightPreviewIds || []) {
                 const item = locate(id); if (item) position(item.element, item.clip.start, item.clip.frames);
@@ -1122,7 +1128,7 @@ export function createTracks(host, {state, sources = {}, t = translatorFor(null,
             } catch (error) {
                 if (!(error instanceof model.EditError)) throw error;
                 // A text part stays as it is while blocked; release flashes it red, with no words.
-                if (isText(gesture.clip)) { gesture.result = result; tooltip.hidden = true; return; }
+                if (isText(gesture.clip) || isLayer(gesture.clip)) { gesture.result = result; tooltip.hidden = true; return; }
                 // A blocked left edge keeps the part as it is while dragging; release reports why.
                 if (gesture.edge !== 'end') preview = state.record;
                 else {

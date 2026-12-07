@@ -26,6 +26,7 @@ from pathlib import Path
 from .editor_frames import display_frame, frame_not_after, last_frame_end
 from .comfy_continuation import audio_lead_in, apply_audio_lead_in
 from .editor_limits import PROJECT_BYTES
+from . import editor_layer
 from .editor_text import is_text_track, has_text_data, validate_text_project, paint_project, check_export_text, MissingGlyphs
 from .editor_color import clip_fields as color_clip_fields, active as color_active, apply as apply_color
 from . import editor_transition, editor_motion
@@ -113,10 +114,10 @@ def _layout(project):
     if any(not _whole(side, 2) or side > 8192 or side % 2 for side in (width, height)):
         raise ExportError()
     raw_tracks = project.get('tracks')
-    if has_text_data(project):
+    if has_text_data(project) or editor_layer.has_layer_data(project):
         from .comfy_editor import validate
         project = validate(project)
-        raw_tracks = [t for t in project['tracks'] if not is_text_track(t)]
+        raw_tracks = [t for t in project['tracks'] if not is_text_track(t) and not editor_layer.is_layer_track(t)]
     if not isinstance(raw_tracks, list) or [t.get('id') for t in raw_tracks if isinstance(t, dict)] not in (
             ['v1', 'a1'], ['v1', 'a1', 'a2'], ['v1', 'a1', 'a3'], ['v1', 'a1', 'a2', 'a3'], ['v1', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6']):
         raise ExportError()
@@ -309,6 +310,62 @@ class _TransitionPictures:
             if other is not None and color_active(other_clip):
                 other = apply_color(other, other_clip, local)
         return editor_transition.mix(window, progress, number, pixels, other)
+
+
+def _layers(project):
+    """The layer parts, checked by the same rules as a saved edit."""
+    if not editor_layer.has_layer_data(project):
+        return []
+    from .comfy_editor import validate
+    try:
+        return editor_layer.layer_clips(validate(project))
+    except ValueError:
+        raise ExportError() from None
+
+
+class _LayerPictures:
+    """The layer track over the picture: one reader for the part showing, its sound never used."""
+    def __init__(self, clips, resolve, width, height, cancelled):
+        self.clips, self.resolve, self.width, self.height, self.cancelled = clips, resolve, width, height, cancelled
+        self.reader = self.key = self.last = self.place = None
+
+    def close(self):
+        if self.reader is not None:
+            self.reader.close()
+        self.reader = self.key = self.last = self.place = None
+
+    def __call__(self, pixels, number):
+        clip = next((c for c in self.clips if c['start'] <= number < c['start'] + c['frames']), None)
+        if clip is None:
+            if self.reader is not None:
+                self.close()
+            return pixels
+        local, layer = number - clip['start'], editor_layer.fields(clip)
+        if clip['id'] != self.key:
+            self.close()
+            self.key = clip['id']
+            path = _media(self.resolve, clip, 'video')
+            if path is None:
+                return pixels
+            from .comfy_editor import probe
+            try:
+                media = probe(path)
+            except Exception:
+                raise ExportError('unreadable') from None
+            if not media['has_video']:
+                return pixels
+            left, top, w, h = editor_layer.pixel_box(layer, media['width'], media['height'], self.width, self.height)
+            self.place = left, top
+            self.reader = _VideoReader(path, clip['in'] + local, w, h, self.cancelled)
+        if self.reader is None:
+            return pixels
+        try:
+            picture = self.last = self.reader.pixels(clip['in'] + local)
+        except ExportError:
+            picture = self.last  # past the source's last readable frame: hold the one before
+        if picture is None:
+            return pixels
+        return editor_layer.composite(pixels, picture, *self.place, editor_layer.strength(layer, clip, number))
 
 
 class _AudioReader:
@@ -860,6 +917,15 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
                         except (FileNotFoundError, KeyError):
                             raise ExportError('source_missing') from None
                     _media(resolved.__getitem__, clip, 'video' if kind == 'v1' else 'audio')
+        layers = _layers(project) if settings.only != 'sound' else []
+        for clip in layers:
+            key = clip['source']['kind'] + ':' + clip['source']['id']
+            if key not in resolved:
+                try:
+                    resolved[key] = resolve(key)
+                except (FileNotFoundError, KeyError):
+                    raise ExportError('source_missing') from None
+            _media(resolved.__getitem__, clip, 'video')
         audio_tracks = {track['id']: track for track in project['tracks'] if track['kind'] == 'audio'}
         envelopes = {key: _CrossfadeReads(track, resolved.__getitem__, cancelled)
                      for key, track in audio_tracks.items()}
@@ -907,6 +973,8 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
             black = np.zeros((height, width, 3), dtype=np.uint8) if video is not None else None
             transitions = _TransitionPictures(tracks.get('v1', []), resolved.__getitem__, width, height, cancelled)
             readers.callback(transitions.close)
+            layered = _LayerPictures(layers, resolved.__getitem__, width, height, cancelled)
+            readers.callback(layered.close)
             written = 0
 
             def encode_sound(block, number):
@@ -970,6 +1038,8 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
                         pixels = apply_color(pixels, clip, number - clip['start'])
                     if clip is not None and 'v1' in decoders and transitions.found:
                         pixels = transitions(pixels, clip, number)
+                    if layers:
+                        pixels = layered(pixels, number)
                     # Text is placed on the timeline frame; its layout is proportional to the output size.
                     pixels = paint_project(pixels, _without_subtitles(project, settings), number, width, height)
                     frame = av.VideoFrame.from_ndarray(pixels, format='rgb24')
@@ -1207,6 +1277,11 @@ def render_frame(project, resolve, number, *, cancelled=None):
             pixels = transitions(pixels, clip, number)
         finally:
             transitions.close()
+        layered = _LayerPictures(_layers(project), resolve, width, height, cancelled)
+        try:
+            pixels = layered(pixels, number)
+        finally:
+            layered.close()
         return paint_project(pixels, project, number, width, height)
     finally:
         reader.close()

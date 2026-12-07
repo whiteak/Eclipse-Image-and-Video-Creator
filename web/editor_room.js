@@ -1,6 +1,7 @@
 // Shared copy and placement rules; the model owns gap/suffix/rollback arithmetic.
 import * as model from './editor_model.js';
 import {isText, assertUnlocked} from './editor_text_model.js';
+import {isLayer, TRACK_ORDER} from './editor_layer_model.js';
 import {EditError, insertionAt, makeRoom} from './editor_model.js';
 
 const end = clip => clip.start + clip.frames;
@@ -97,10 +98,10 @@ export function pasteContent(record, content, at) {
         let track = next.tracks.find(track => track.id === item.track);
         if (!track) { track = {id: item.track, kind: item.kind, clips: []}; next.tracks.push(track); }
         assertUnlocked(next, track.clips.map(c => c.id));
-        if (isText(clip) && track.clips.some(other => other.start < end(clip) && end(other) > clip.start)) throw new EditError('overlap');
+        if ((isText(clip) || isLayer(clip)) && track.clips.some(other => other.start < end(clip) && end(other) > clip.start)) throw new EditError('overlap');
         track.clips.push(clip);
     }
-    next.tracks.sort((a,b) => ['v1','a1','a2','a3','a4','a5','a6','t1','s1'].indexOf(a.id) - ['v1','a1','a2','a3','a4','a5','a6','t1','s1'].indexOf(b.id));
+    next.tracks.sort((a,b) => TRACK_ORDER.indexOf(a.id) - TRACK_ORDER.indexOf(b.id));
     next.tracks.forEach(track => track.clips.sort((a, b) => a.start - b.start));
     return {record: model.parse(next), ids: [...ids.values()], end: Math.max(...entries.map(item => end(item.clip)))};
 }

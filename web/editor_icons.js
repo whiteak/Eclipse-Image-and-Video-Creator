@@ -5,6 +5,7 @@ const paths = {
     check: 'm3 8 3 3 7-7',
     trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.1a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.1M7 7v4M9 7v4',
     close: 'm4 4 8 8M12 4l-8 8',
+    layer: 'M1.5 6h8.5v7.5H1.5z M5.5 2.5h9v7.5h-4.5',
 };
 export function editorIcon(name) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

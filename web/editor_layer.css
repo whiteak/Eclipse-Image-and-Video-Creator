@@ -1,0 +1,7 @@
+/* The layer track: the "Put on top" key on a library video, beside its "＋" (editor_library.js). */
+.fv-editor .fv-ed-source-layer{position:absolute;top:4px;right:32px;display:flex;align-items:center;justify-content:center;width:24px;height:24px;min-height:24px;padding:0;border:0;border-radius:var(--fv-r-xs);background:#0009;color:#fff;opacity:0;pointer-events:none;cursor:pointer}
+.fv-editor .fv-ed-source-layer svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+.fv-ed-source-card:hover .fv-ed-source-layer,.fv-ed-source-card:focus-within .fv-ed-source-layer{opacity:1;pointer-events:auto}
+.fv-ed-source-card[data-asking] .fv-ed-source-layer{visibility:hidden}
+@media(hover:none){.fv-ed-source-card .fv-ed-source-layer{opacity:1;pointer-events:auto}}
+.fv-editor .fv-ed-adjust-layer .fv-ed-effects-kinds{grid-template-columns:repeat(3,1fr)}

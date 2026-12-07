@@ -1,4 +1,5 @@
 import {hasTextData, readTextProject, isText, trimText, assertUnlocked, changeText} from './editor_text_model.js';
+import {hasLayerData, readLayerProject, isLayer, trimLayer, changeLayer, addLayer} from './editor_layer_model.js';
 // Immutable editor records and frame arithmetic; usable without a browser.
 import {pictureFields, pictureEditor} from './editor_picture_fields.js';
 import {colorClipFields, colorEditor} from './editor_color_fields.js';
@@ -140,6 +141,7 @@ export function removeAudioTrack(record) {
 }
 export function parse(value) {
     check(object(value), 'invalid', 'not a project');
+    if (hasLayerData(value)) return readLayerProject(value, parse);
     if (hasTextData(value)) return readTextProject(value, parse);
     check(value.version === VERSION, 'version');
     check(value.id === null || (typeof value.id === 'string' && /^e-[0-9a-f]{32}$/.test(value.id)), 'id');
@@ -519,6 +521,8 @@ export function insertSource(record, {source, frames, hasVideo, hasAudio, width,
     const given = source; source = sourceData(source); check(whole(frames, 1) && whole(position), 'range');
     check(typeof hasVideo === 'boolean' && typeof hasAudio === 'boolean' && (hasVideo || hasAudio), 'source');
     check(TEXT_BY.includes(by), 'text');
+    // On the layer track: over the picture from the drop point, its sound left out.
+    if (targetTrack === 'v2') { check(hasVideo, 'source'); return addLayer(record, {source, at: position, frames, length: frames, width, height}).record; }
     const words = hasVideo && typeof text === 'string' && validText(text.trim()) ? text.trim() : '';
     // A take that is recorded again over an older one replaces what it covers, at the same place as the picture.
     if (replace && !hasVideo && targetTrack === 'a3' && record.tracks.some(row => row.id === 'a3')) record = clearStretch(record, 'a3', position, frames);
@@ -583,6 +587,7 @@ export function replaceSource(record, id, source) {
 }
 export function move(record, id, start, {targetTrack} = {}) {
     if (isText(find(record, id))) return changeText(record, id, {start});
+    if (isLayer(find(record, id))) { check(whole(start), 'range'); return changeLayer(record, id, {start}); }
     check(whole(start), 'range'); const selected = pair(record, id); check(selected.length, 'missing'); busy(selected);
     const next = copy(record), ids = new Set(selected.map(clip => clip.id));
     const clips = all(next).filter(clip => ids.has(clip.id)), primary = clips[0];
@@ -638,6 +643,7 @@ function detachAttempt(record, ids) {
 }
 export function trim(record, id, edge, frame, {minimumFrames = FPS, by = 'user'} = {}) {
     if (isText(find(record, id))) { check(['start', 'end'].includes(edge) && whole(frame), 'range'); return trimText(record, id, edge, frame); }
+    if (isLayer(find(record, id))) { check(['start', 'end'].includes(edge) && whole(frame), 'range'); return trimLayer(record, id, edge, frame); }
     check(['start', 'end'].includes(edge) && whole(frame) && whole(minimumFrames, 1) && TEXT_BY.includes(by), 'range');
     if (speedEdited(find(record, id))) return trimSpeed(record, id, edge, frame, by);
     const clips = pair(record, id); check(clips.length, 'missing'); busy(clips);

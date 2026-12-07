@@ -71,15 +71,15 @@ export function createEditorLibrary(host, {store, t, actions, state}) {
     }
     // The "＋" puts a video after the last picture and a sound at the play position;
     // a double click leaves the place to the page, which appends.
-    async function add(row, kind, plus = false, {queued = false, project = actions.projectToken?.()} = {}) {
+    async function add(row, kind, plus = false, {queued = false, project = actions.projectToken?.(), layer = false} = {}) {
         const source = {kind, id: row.id}, key = sourceKey(source), playhead = state?.playhead;
         await store.getSources([key]);
         if (disposed || project != null && project !== actions.projectToken?.()) return;
         const value = store.sources.get(key), fallback = metadata(row, kind), hasVideo = value?.has_video ?? fallback.hasVideo;
         const pictures = state?.record.tracks.find(track => track.id === 'v1')?.clips || [];
-        const at = !plus || !state ? undefined : hasVideo ? Math.max(0, ...pictures.map(clip => clip.start + clip.frames)) : playhead;
+        const at = layer ? playhead ?? 0 : !plus || !state ? undefined : hasVideo ? Math.max(0, ...pictures.map(clip => clip.start + clip.frames)) : playhead;
         const result = await actions.insertSource({source, at, frames: value?.frames || fallback.frames,
-            hasVideo, hasAudio: value?.has_audio ?? fallback.hasAudio});
+            hasVideo, hasAudio: value?.has_audio ?? fallback.hasAudio, ...(layer ? {targetTrack: 'v2'} : {})});
         if (queued && !disposed && result?.ok !== false) actions.notify?.(t('Added to the timeline.', '已放到时间线上。'));
     }
     function requestAdd(row, kind, plus = false) {
@@ -165,6 +165,15 @@ export function createEditorLibrary(host, {store, t, actions, state}) {
         plus.ondblclick = event => { event.preventDefault(); event.stopPropagation(); };
         plus.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') insert(event); };
         container.append(button, plus);
+        // A video can also go over the picture, on the layer track, from the play position: a logo, a picture in picture or a cutaway.
+        if (ready && (kind === 'work' || row.kind === 'video')) {
+            const over = el('button', 'fv-ed-source-layer'); over.type = 'button'; over.append(editorIcon('layer'));
+            over.setAttribute('aria-label', `${t('Put on top', '叠加到画面上')}: ${label}`);
+            tip(over, {name: t('Put on top', '叠加到画面上'), use: t('Over the picture from the playhead: a logo, picture in picture or cutaway', '从播放头处叠在画面上：标志、画中画或插入镜头')});
+            over.onclick = event => { event.preventDefault(); event.stopPropagation(); add(row, kind, true, {layer: true}).catch(actions.error); };
+            over.ondblclick = event => { event.preventDefault(); event.stopPropagation(); };
+            container.append(over);
+        }
         if (kind === 'import' && (row.state === 'ready' || row.state === 'failed')) {
             const remove = el('button', 'fv-ed-source-remove'); remove.type = 'button'; remove.append(editorIcon('trash'));
             remove.setAttribute('aria-label', `${t('Delete', '删除')}: ${label}`);

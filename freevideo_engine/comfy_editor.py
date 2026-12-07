@@ -144,9 +144,12 @@ def _key(key):
 
 
 from .editor_text import has_text_data, validate_text_project
+from .editor_layer import has_layer_data, validate_layer_project
 
 
 def validate(record):
+    if has_layer_data(record):
+        return validate_layer_project(record, validate)
     if has_text_data(record):
         return validate_text_project(record, validate)
     """Bound the wire format; editing and generation policy belongs to the model."""

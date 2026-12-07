@@ -4,6 +4,7 @@ import {pictureSession} from './editor_picture_session.js';
 import {createPreviewPicture} from './editor_preview_picture.js';
 import {createPreviewColor} from './editor_preview_color.js';
 import {createPreviewTransition} from './editor_preview_transition.js';
+import {createPreviewLayer} from './editor_preview_layer.js';
 import {sourceKey, mediaURL} from './editor_store.js';
 import {clipPictureSize, createPictureGuide} from './editor_frame.js';
 import {createPlaybackClock} from './editor_transport_model.js';
@@ -58,6 +59,7 @@ export function createEditorPlayer(host, transport, {state, sources, api, t, err
     const picturePreview = createPreviewPicture(host, frame, {state, t});
     const colorPreview = createPreviewColor(frame, {state});
     const transitionPreview = createPreviewTransition(frame, {sources, api});
+    const layerPreview = createPreviewLayer(frame, {sources, api, state});
     const playButton = el('button', 'fv-ed-play'); playButton.type = 'button';
     const time = el('span', 'fv-ed-time'); time.setAttribute('aria-live', 'off'); transport.append(playButton, time);
     let active = 0, clipId = null, silenced = false, playing = false, disposed = false, raf = null, clockStart = 0, frameStart = 0, ticking = false, preview = null, previewSize = null, previewProject = null;
@@ -270,6 +272,8 @@ export function createEditorPlayer(host, transport, {state, sources, api, t, err
             if (!row) continue;
             const track = row.track?.id || row.track || row.trackId;
             const clip = row.clip || (row.id ? row : null);
+            // The layer track draws itself (editor_preview_layer.js) and is never heard.
+            if (track === 'v2') continue;
             if (clip) result.set(track, {clip, frame: row.frame ?? row.sourceFrame ?? clip.in + position - clip.start});
         }
         return result;
@@ -287,6 +291,7 @@ export function createEditorPlayer(host, transport, {state, sources, api, t, err
         // The other picture slot never keeps a move from an earlier part.
         videos.forEach(value => { if (value !== video && value.style.scale) { value.style.scale = ''; value.style.translate = ''; } });
         transitionPreview.update({record: state.record, position: state.playhead, playing, rate: playback.rate, preview: !!picture.preview || !picture.clip});
+        layerPreview.update({record: state.record, position: state.playhead, playing, rate: playback.rate, preview: !!picture.preview});
     }
     function render() {
         if (disposed) return;
@@ -539,6 +544,6 @@ export function createEditorPlayer(host, transport, {state, sources, api, t, err
             preview.src = mediaURL(api, metadata.video || metadata.audio); frame.append(preview); previewBar = createPlayBar(preview, t); previewBar.bar.classList.add('fv-player-over'); frame.append(previewBar.bar); closePreview.hidden = false; render(); preview.play().catch(() => {});
         },
         dispose() { disposed = true; playing = false; centring?.disconnect(); opening?.disconnect(); if (typeof window !== 'undefined') window.removeEventListener?.('resize', centre); chainRequest?.abort(); removeChains(); cancelAnimationFrame(raf); unsubscribe(); stopPictureEdit(); clearPreview(); audioPreview.dispose();
-            allMedia().forEach(media => { media.pause(); media.onloadedmetadata = media.onerror = null; media.removeAttribute('src'); delete media.dataset.source; media.load(); media.remove(); }); playButton.onclick = closePreview.onclick = null; picturePreview.dispose(); colorPreview.dispose(); transitionPreview.dispose(); pictureGuide.dispose(); audioContext?.close().catch(() => {}); },
+            allMedia().forEach(media => { media.pause(); media.onloadedmetadata = media.onerror = null; media.removeAttribute('src'); delete media.dataset.source; media.load(); media.remove(); }); playButton.onclick = closePreview.onclick = null; picturePreview.dispose(); colorPreview.dispose(); transitionPreview.dispose(); layerPreview.dispose(); pictureGuide.dispose(); audioContext?.close().catch(() => {}); },
     };
 }
