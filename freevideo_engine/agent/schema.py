@@ -275,6 +275,7 @@ def assemble(*, local=False):
         look=enum(LOOKS, default='none'), letterbox={'type': 'boolean', 'default': False},
         match_skin={'type': 'boolean', 'default': False, 'description': 'Clips of one film: bring skin colour that is stronger or paler than the rest to the film\'s middle (a small saturation change per clip)'},
         skin_shine={'type': 'boolean', 'default': False, 'description': 'Roll off bright shine on skin only (an option, never a default)'},
+        skin_shine_clips=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip, with skin_shine: whether that clip has its shine rolled off (chest-up close-ups keep their skin texture)')),
         master={'type': 'boolean', 'default': False, 'description': 'Save finer than usual, for a file that is finished (encoded) again afterwards'},
         speaking=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether somebody speaks in it. Clips nobody speaks in are then set under the level of the speech')),
         strip_music=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether a score heard in it is taken out (the clip was meant to have no music). Needs sound separation; without it the clips are joined as they are')),

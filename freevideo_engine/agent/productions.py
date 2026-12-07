@@ -1898,7 +1898,10 @@ class Productions:
                                 # An option, not a default (Jason, 7 Dec 2026): skin colour evened out across the shots only when the film asks.
                                 match_skin=record['state']['screenplay'].get('match_skin') is True,
                                 # Also an option (Jason, 7 Dec 2026: "How do we fix the shiny skin?"): shine on skin rolled off.
-                                **({'skin_shine': True} if record['state']['screenplay'].get('skin_shine') is True else {}),
+                                # Chest-up close-ups are left out: there it barely lowered the shine and flattened the skin
+                                # texture, likeness -0.01 to -0.04, while waist-up and wider kept likeness (8 Dec 2026).
+                                **({'skin_shine': True, 'skin_shine_clips': [not drama.close_framed(written_shots.get(s) or {}) for s in clip_shots]}
+                                   if record['state']['screenplay'].get('skin_shine') is True else {}),
                                 # Which clips have lines: room tone is set under the dialogue, not beside or over it.
                                 **({'speaking': speaking} if any(speaking) else {}),
                                 # Shots that asked for no music: a score the model added anyway is taken out.

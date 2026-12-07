@@ -216,7 +216,7 @@ function finishPicker(t) {
     // An option, not remembered between films (Jason, 7 Dec 2026: "How do we fix the shiny skin?").
     const shineWrap = el('label'); shineWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
     const shine = el('input'); shine.type = 'checkbox'; shine.checked = false;
-    shineWrap.title = t('Tones down bright, oily-looking shine on skin only; the rest of the picture stays as filmed.', '只减弱皮肤上的油光高光，画面其他部分不变。');
+    shineWrap.title = t('Tones down bright, oily-looking shine on skin only, in waist-up and wider shots; chest-up close-ups and the rest of the picture stay as filmed.', '只在腰部以上及更宽的镜头中减弱皮肤油光；胸部以上特写和画面其他部分不变。');
     shineWrap.append(shine, el('span', t('Soften skin shine', '减弱皮肤油光'))); row.append(shineWrap);
     const barsWrap = el('label'); barsWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
     const bars = el('input'); bars.type = 'checkbox'; bars.checked = !!saved.letterbox;
