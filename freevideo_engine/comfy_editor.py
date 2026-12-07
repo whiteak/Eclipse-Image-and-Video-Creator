@@ -1741,6 +1741,33 @@ def register():
         await asyncio.to_thread(delete_import, root(), body.get('id'), body.get('confirm') is True)
         return web.json_response(dict(deleted=True), headers=_HEADERS)
 
+    @endpoint('post', '/freevideo/editor/lut')
+    async def import_lut(request):
+        from . import editor_lut
+        if request.content_length is not None and request.content_length > editor_lut.MOST_BYTES + 4096:
+            raise TooLarge('LUT is too large')
+        data = bytearray()
+        async for chunk in request.content.iter_chunked(64 * 1024):
+            data.extend(chunk)
+            if len(data) > editor_lut.MOST_BYTES + 4096:
+                raise TooLarge('LUT is too large')
+        body = json.loads(data)
+        if not isinstance(body, dict):
+            raise ValueError('Invalid LUT request')
+        value = await asyncio.to_thread(editor_lut.save, body.get('name'), body.get('text'), root())
+        return web.json_response(dict(lut=value), headers=_HEADERS)
+
+    @endpoint('get', '/freevideo/editor/luts')
+    async def luts(request):
+        from . import editor_lut
+        return web.json_response(dict(items=await asyncio.to_thread(editor_lut.listed, root())), headers=_HEADERS)
+
+    @endpoint('get', '/freevideo/editor/lut')
+    async def lut_file(request):
+        from . import editor_lut
+        found = await asyncio.to_thread(editor_lut.path, request.query.get('id'), root())
+        return web.FileResponse(found, headers={'Content-Type': 'text/plain; charset=utf-8', **_HEADERS})
+
     @endpoint('get', '/freevideo/editor/imports')
     async def imports(request):
         unreadable = []

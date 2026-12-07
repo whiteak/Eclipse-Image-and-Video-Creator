@@ -25,6 +25,7 @@ import {createAdjustPicture} from './editor_adjust_picture.js';
 import {createAdjustColor} from './editor_adjust_color.js';
 import {createAdjustEffects} from './editor_adjust_effects.js';
 import {createAdjustLayer} from './editor_adjust_layer.js';
+import {configureLuts} from './editor_lut.js';
 import {createMixer} from './editor_mixer.js';
 import {pictureSession} from './editor_picture_session.js';
 import {createPictureTools} from './editor_frame.js';
@@ -1969,7 +1970,8 @@ export function openEditor({api, app, from = null, panel = {}, components: given
     const pictureEdit = pictureSession(state, t);
     const notes = createBlockNotes({state, t, actions}); actions.blockNote = notes.decorate; actions.describedTrack = describedTrack;
     adjust.register('video', createAdjustPicture({state, sources: store.sources, t, player, notes}));
-    adjust.register('color', createAdjustColor({state, t}));
+    configureLuts(id => store.lutText(id));
+    adjust.register('color', createAdjustColor({state, t, player, sources: store.sources, api, luts: {list: () => store.luts(), add: (name, text) => store.importLut(name, text)}}));
     adjust.register('effects', createAdjustEffects({state, t}));
     adjust.register('layer', createAdjustLayer({state, sources: store.sources, t}));
     const toolbar = el('div', 'fv-ed-toolbar'); toolbar.setAttribute('role', 'toolbar'); toolbar.setAttribute('aria-label', t('Track tools', '轨道工具')); toolbar.inert = true; toolbar.classList.add('fv-ed-pending');

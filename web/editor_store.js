@@ -571,6 +571,19 @@ export function createEditorStore(api, {t = en => en, notify = () => {}, onGener
         },
         watchExport(id, fn, lost) { return watch(async () => (await json('/freevideo/editor/export?' + new URLSearchParams({id})))?.export || null, fn, lost); },
         cancelExport: id => json('/freevideo/editor/export/cancel', post({id})),
+        // Imported LUTs (.cube) for the Colour tab: the list, a new one, and a file's text for the preview's fit.
+        async luts() { return (await json('/freevideo/editor/luts'))?.items || []; },
+        async importLut(name, text) {
+            const response = await request('/freevideo/editor/lut', post({name, text}));
+            const value = await response.json().catch(() => null);
+            if (!response.ok) throw Object.assign(errorFor(response), {reason: value?.error});
+            return value?.lut || null;
+        },
+        async lutText(id) {
+            const response = await request('/freevideo/editor/lut?' + new URLSearchParams({id}));
+            if (!response.ok) throw errorFor(response);
+            return response.text();
+        },
         // One frame of the saved project, as the export draws it, kept as a picture in the image history; null where the server is older.
         async saveFrame(id, revision, frame) {
             const response = await request('/freevideo/editor/frame', post({id, revision, frame}));

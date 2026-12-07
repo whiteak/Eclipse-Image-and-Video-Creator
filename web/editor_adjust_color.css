@@ -27,3 +27,11 @@
 .fv-ed-mixer .fv-ed-adjust-label{width:72px;font-size:12px}
 .fv-ed-mixer .fv-ed-adjust-slider output{min-width:52px}
 .fv-ed-mixer-note{grid-column:1/-1;margin:0;color:var(--fv-muted);font-size:12px}
+/* Scopes (editor_scopes.js) and Match colour on the Colour tab. */
+.fv-editor .fv-ed-adjust-color .fv-ed-scope-modes{grid-template-columns:repeat(4,1fr)}
+.fv-ed-adjust-color .fv-ed-scope{display:block;width:100%;aspect-ratio:2/1;height:auto;margin:6px 0 2px;border-radius:var(--fv-r-xs,4px);background:#000}
+.fv-ed-adjust-color .fv-ed-scope[hidden]{display:none}
+.fv-editor .fv-ed-adjust-color select.fv-ed-color-match{min-width:0;width:100%;height:32px;font-size:12.5px}
+.fv-ed-adjust-color .fv-ed-color-match-row{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center}
+.fv-ed-adjust-color .fv-ed-color-match-row>h4{grid-column:1/-1}
+.fv-ed-adjust-color .fv-ed-color-match-row[hidden]{display:none}
