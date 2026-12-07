@@ -635,6 +635,8 @@ class Context:
             warnings.append('%d pictures failed the likeness check; exclude or regenerate them first.' % len(drifted))
         if dataset['kind'] == 'character':
             warnings += captions.habits(kept)
+        if dataset['kind'] == 'character':
+            warnings += self.set_size_and_skin(dataset['id'], kept)
         if any(row.get('quality', {}).get('blurry') for row in kept):
             warnings.append('Some pictures look blurry; blur in the set becomes blur in the LoRA.')
         last = (dataset.get('runs') or [None])[-1] or {}
@@ -663,6 +665,33 @@ class Context:
         return dict(trainer=trainer, warnings=warnings, pictures=len(kept), own_only=own_only,
                     own=store_module.own_count(value), generated_left_out=generated_left_out, offload=offload, vram_gb=round(vram or 0, 1), reg=len(reg), estimate_hours=round(hours, 2),
                     config=config, gpu_busy=self.gpu_busy(), training=self.runner.status())
+
+    _shine_seen = {}
+
+    def set_size_and_skin(self, identity, kept):
+        """Work smarter: a set's own pictures are judged, not counted. Shiny AI skin in the pictures is learned and shows
+        in every video (Scarlett, 8 Dec 2026: a LoRA from shiny pictures filmed 0.24-0.27 shine, one from matte
+        close-ups 0.12); past about 45 pictures more adds time, not likeness."""
+        from . import deshine
+        found, shiny = [], 0
+        own = [row for row in kept if 'face_crop' not in (row.get('notes') or ())]
+        for row in own:
+            key = (identity, row['id'], row.get('hash'))
+            if key not in self._shine_seen:
+                try:
+                    image = images.open_image(self.store.item_path(identity, row).read_bytes())
+                    image.thumbnail((640, 640))
+                    self._shine_seen[key] = deshine.shine_share(image)
+                except Exception:
+                    self._shine_seen[key] = None
+            shiny += (self._shine_seen[key] or 0) > self.SHINY * 2
+        if shiny >= 3 and shiny > .2 * len(own):
+            found.append('%d of %d pictures have shiny, oily-looking skin: the LoRA will film that shine. Replace them '
+                         'with natural-skin pictures (a skin pass or other photos), or leave them out.' % (shiny, len(own)))
+        if len(own) > 45:
+            found.append('%d pictures: 20 to 40 varied, checked pictures usually train as well and faster. Leave out '
+                         'near-repeats and the weakest ones.' % len(own))
+        return found
 
     def train_start(self, body):
         dataset = self.store.get(body.get('dataset'))
