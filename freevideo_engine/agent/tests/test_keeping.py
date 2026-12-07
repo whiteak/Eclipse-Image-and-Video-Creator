@@ -47,6 +47,34 @@ class Backup(unittest.TestCase):
             self.assertEqual(json.loads((target / 'last-backup.json').read_text())['kept'], 1)
 
 
+class Restore(unittest.TestCase):
+    def test_a_backup_comes_back_without_replacing_newer_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            out, inp, target = Path(root) / 'out', Path(root) / 'in', Path(root) / 'backup'
+            cast = out / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
+            cast.mkdir(parents=True)
+            (cast / 'c1.json').write_text('{"rev": 1}')
+            (cast / 'c2.json').write_text('{"rev": 1}')
+            lora = Path(root) / 'loras'
+            lora.mkdir()
+            (lora / 'ann.safetensors').write_bytes(b'w')
+            with self.assertRaises(ValueError):
+                keeping.restore(out, inp, target)                       # no backup there yet
+            keeping.backup(out, inp, target, loras=[lora])
+            (cast / 'c1.json').unlink()                                 # lost here
+            (cast / 'c2.json').write_text('{"rev": 2}')                 # changed here after the backup
+            os.utime(cast / 'c2.json', (2e9, 2e9))
+            new_out, new_lora = Path(root) / 'pc2-out', Path(root) / 'pc2-loras'
+            done = keeping.restore(out, inp, target, loras=[lora])
+            self.assertEqual((done['copied'], done['kept']), (1, 2))
+            self.assertEqual((cast / 'c1.json').read_text(), '{"rev": 1}')
+            self.assertEqual((cast / 'c2.json').read_text(), '{"rev": 2}')
+            other = keeping.restore(new_out, Path(root) / 'pc2-in', target, loras=[new_lora])   # another computer
+            self.assertEqual(other['copied'], 3)
+            self.assertTrue((new_lora / 'ann.safetensors').is_file())
+            self.assertTrue((new_out / 'FreeVideo' / '.agent' / 'jobs' / 'cast' / 'c2.json').is_file())
+
+
 class Notices(unittest.TestCase):
     def setUp(self):
         self.helper = test_film_master.Master('test_a_joined_film_gets_one_1080p_master')

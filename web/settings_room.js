@@ -711,6 +711,9 @@ export async function openSetup(options) {
         const keepSave = button(t('Save', '保存'), {kind: 'fill'});
         const keepTest = button(t('Send a test notice', '发送测试通知'));
         const keepNow = button(t('Back up now', '立即备份'));
+        // Puts a backup back: on a new computer, type the backup's folder above, Save, then Restore.
+        const keepRestore = button(t('Restore from backup', '从备份恢复'));
+        keepRestore.title = t('Copies back what this computer lacks or has an older copy of. Nothing here is deleted or replaced by an older file.', '复制回本机缺少或较旧的文件，不会删除任何文件，也不会用旧文件替换新文件。');
         const lastLine = backup => backup ? t('Last backup {at}: {n} files copied.', '上次备份 {at}：复制了 {n} 个文件。').replace('{at}', backup.at).replace('{n}', backup.copied) : '';
         const load = async () => {
             const value = await send('/freevideo/keeping').then(r => r.json()).catch(() => null);
@@ -738,8 +741,16 @@ export async function openSetup(options) {
             told(response?.ok ? lastLine(answer) : (answer.error || t('Could not back up.', '没能备份。')), !response?.ok);
             keepNow.disabled = false;
         };
+        keepRestore.onclick = async () => {
+            keepRestore.disabled = true; told(t('Restoring…', '正在恢复…'));
+            const response = await send('/freevideo/keeping/restore', {}).catch(() => null);
+            const answer = response ? await response.json().catch(() => ({})) : {};
+            told(response?.ok ? t('Restored {n} files. Restart Eclipse to see them all.', '已恢复 {n} 个文件。重启 Eclipse 后即可全部看到。').replace('{n}', answer.copied)
+                : (answer.error || t('Could not restore.', '没能恢复。')), !response?.ok);
+            keepRestore.disabled = false;
+        };
         const keepButtons = el('div', 'st-acts'); keepButtons.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
-        keepButtons.append(keepSave, keepTest, keepNow);
+        keepButtons.append(keepSave, keepTest, keepNow, keepRestore);
         const keepBody = el('div'); keepBody.style.cssText = 'display:flex;flex-direction:column;gap:10px;padding:12px 14px';
         keepBody.append(notifyLabel, backupLabel, keepButtons, say);
         storage.append(groupHead(t('Keep work safe', '保护作品')), card(keepBody),

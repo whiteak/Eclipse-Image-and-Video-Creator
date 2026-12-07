@@ -130,6 +130,39 @@ def backup(output_root, input_root, folder, *, loras=None, stop=lambda: False):
     return result
 
 
+def restore(output_root, input_root, folder, *, loras=None, stop=lambda: False):
+    """Copies a backup back into Eclipse's folders: files this computer lacks, and files the backup holds a newer copy
+    of. Nothing here is deleted and a newer file here is kept, so it is safe on the PC that made the backup and is how
+    a new install (another PC) gets the cast, films, brands and LoRAs. Returns {copied, kept, bytes, seconds}."""
+    started, source = time.monotonic(), Path(folder).expanduser()
+    if not (source / 'last-backup.json').is_file():
+        raise ValueError('That folder holds no Eclipse backup')
+    copied = kept = size = 0
+    for name, target in sources(output_root, input_root, loras):
+        root = source / name
+        if not root.is_dir():
+            continue
+        for path in root.rglob('*'):
+            if stop():
+                raise InterruptedError('stopped')
+            if not path.is_file() or path.name.endswith('.copying'):
+                continue
+            out = target / path.relative_to(root)
+            try:
+                stat = path.stat()
+                if out.is_file() and int(out.stat().st_mtime) >= int(stat.st_mtime):
+                    kept += 1
+                    continue
+                out.parent.mkdir(parents=True, exist_ok=True)
+                partial = out.with_name(out.name + '.copying')
+                shutil.copy2(path, partial)
+                partial.replace(out)
+                copied, size = copied + 1, size + stat.st_size
+            except OSError as error:
+                logging.getLogger(__name__).warning('[Eclipse] Restore skipped %s (%s)', path.name, error)
+    return dict(copied=copied, kept=kept, bytes=size, seconds=round(time.monotonic() - started, 1))
+
+
 def last_backup():
     folder = settings().get('backup_folder')
     if not folder:
@@ -154,6 +187,18 @@ class Daily:
         try:
             output_root, input_root, loras = self.roots()
             return backup(output_root, input_root, folder, loras=loras, stop=self.stopped.is_set)
+        finally:
+            self.lock.release()
+
+    def restore_now(self):
+        folder = settings().get('backup_folder')
+        if not folder:
+            raise ValueError('Pick the backup folder first')
+        if not self.lock.acquire(blocking=False):
+            raise ValueError('A backup is already running')
+        try:
+            output_root, input_root, loras = self.roots()
+            return restore(output_root, input_root, folder, loras=loras, stop=self.stopped.is_set)
         finally:
             self.lock.release()
 
@@ -225,3 +270,13 @@ def register():
             return web.json_response(dict(error=str(error)), status=409)
         except OSError as error:
             return web.json_response(dict(error='Could not back up: %s' % error), status=409)
+
+    @server.routes.post('/freevideo/keeping/restore')
+    async def restore_route(request):
+        guard(request)
+        try:
+            return web.json_response(await asyncio.to_thread(daily.restore_now))
+        except ValueError as error:
+            return web.json_response(dict(error=str(error)), status=409)
+        except OSError as error:
+            return web.json_response(dict(error='Could not restore: %s' % error), status=409)
