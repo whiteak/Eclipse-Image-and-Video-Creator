@@ -162,7 +162,7 @@ VEHICLE = [
     _slot('front_three_quarter', 'angles', 'Front three-quarter', f'A photograph of {_V} from the front three-quarter angle, the whole vehicle in frame, on a quiet street, daylight.', '4:3'),
     _slot('side', 'angles', 'Side', f'A photograph of {_V} from exactly side-on, the whole length of the vehicle in frame, parked by a plain wall, daylight.', '16:9'),
     _slot('rear_three_quarter', 'angles', 'Rear three-quarter', f'A photograph of {_V} seen from behind and to one side: the camera stands at a rear corner, so the back of the vehicle with its tail lights and one full side are visible and the front is turned away. The whole vehicle in frame, on a quiet street, daylight.', '4:3'),
-    _slot('rear', 'angles', 'Rear', f'A photograph of the back of {_V}, the camera directly behind it at tail-light height: only the rear is visible, the tail lights, rear window, bumper and number-plate area square to the camera; no headlights and no side of the vehicle can be seen. Daylight.', '4:3'),
+    _slot('rear', 'angles', 'Rear', f'A photograph of the back of {_V}, the camera directly behind it at tail-light height: only the rear is visible, the tail lights, rear window, bumper and number-plate area square to the camera, the car perfectly symmetrical in frame; no headlights and no side of the vehicle can be seen. Only markings the vehicle already has. Daylight.', '4:3'),
     _slot('high', 'angles', 'From above', f'A photograph of {_V} seen from high above at an angle, the roof and bonnet visible, parked on a city street.', '4:3'),
     _slot('low', 'angles', 'Low angle', f'A low-angle hero photograph of {_V}, the camera near the ground at the front corner looking up, dramatic sky.', '16:9'),
     _slot('detail_front', 'details', 'Lights and grille', f'A close-up photograph of the headlights, grille and badge of {_V}.', '4:3'),
@@ -178,21 +178,21 @@ VEHICLE = [
     _slot('golden', 'light', 'Golden hour', f'A photograph of {_V} at golden hour, low warm sun on the paintwork, side three-quarter view.', '16:9'),
     _slot('rain', 'light', 'Rain', f'A photograph of {_V} in the rain, water beading on the paint, grey sky.', '4:3'),
     _slot('studio', 'light', 'Studio', f'A studio photograph of {_V} on a seamless grey floor with soft overhead light, front three-quarter view.', '16:9'),
-    _slot('with_person', 'in use', 'With a person', f'A photograph of a person opening the driver\'s door of {_V}, the whole vehicle in frame.', '16:9'),
+    _slot('with_person', 'in use', 'With a person', f'A photograph of a person opening the driver\'s door of {_V} on a real street, the whole vehicle in frame; a real place behind them, no studio and no white background.', '16:9'),
 ]
 
 # Buildings are photographed the way places are filmed: from the street, from across the road, from above and at the
 # door, by day and by night. The building is never moved somewhere else; only the camera and the light change.
 BUILDING = [
     _slot('front', 'angles', 'Front', f'A photograph of {_B} taken square-on to its main facade from directly across the street, the facade flat to the camera with no side wall visible, the whole building in frame, daylight.', '4:3'),
-    _slot('corner_left', 'angles', 'Corner, left', f'A photograph of {_B} with the camera moved well to its left, standing at the far end of the side street: the left side wall fills most of the frame in steep perspective and the main facade is seen edge-on at the right. The whole building in frame.', '4:3'),
-    _slot('corner_right', 'angles', 'Corner, right', f'A photograph of {_B} with the camera moved well to its right, standing far along the street: the main facade runs away from the camera in steep perspective towards the left of the frame. The whole building in frame.', '4:3'),
+    # No corner slots: on the 7 Dec PC retest both edit models kept the reference camera for 'camera moved round the
+    # corner' (four tries, all near-copies), and near-copies only over-weight one view. The video model turns corners.
     _slot('street_level', 'angles', 'Street level', f'A photograph of {_B} from the pavement right beside its wall, the camera low and tilted steeply up so the facade towers overhead and converges towards the sky; only the lower floors and the shopfront are fully seen.', '3:4'),
     _slot('aerial', 'angles', 'From above', f'An aerial drone photograph of {_B} and the streets around it, seen from above at an angle.', '16:9'),
     _slot('far', 'angles', 'From down the street', f'A photograph of {_B} from far down the street, the building among its neighbours.', '16:9'),
-    _slot('entrance', 'details', 'Entrance', f'A photograph of the main entrance of {_B}, the doors, steps and sign.', '3:4'),
-    _slot('window', 'details', 'Windows', f'A close-up photograph of the windows and wall material of {_B}.', '1:1'),
-    _slot('roofline', 'details', 'Roofline', f'A photograph of the roofline and top floors of {_B} against the sky.', '16:9'),
+    _slot('entrance', 'details', 'Entrance', f'Reframe as a close-up of the main entrance of {_B}: the camera walks up to the door, so the doors, the step and the sign above them fill the frame; the rest of the facade and the roof are outside the frame.', '3:4'),
+    _slot('window', 'details', 'Windows', f'Reframe as a tight close-up of one window of {_B}: the window frame and the wall material around it fill the whole picture; no roof, no sky and no other floors can be seen.', '1:1'),
+    _slot('roofline', 'details', 'Roofline', f'Reframe on the top of {_B}: the camera tilts up so only the top floor, the roof edge and the sky above it are in frame; the ground floor, the shopfront and the street are below the frame. A photograph, the building\'s real surroundings, no white background.', '16:9'),
     _slot('morning', 'light', 'Morning', f'A photograph of {_B} in soft early morning light, few people around.', '16:9'),
     _slot('noon', 'light', 'Bright day', f'A photograph of {_B} on a bright sunny day with a blue sky, hard shadows.', '16:9'),
     _slot('golden', 'light', 'Golden hour', f'A photograph of {_B} at golden hour, warm low sun on the facade.', '16:9'),
