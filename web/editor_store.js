@@ -175,6 +175,9 @@ export function createSaveQueue({write, read, onSaved = () => {}, onConflict = (
     };
 }
 
+export const pictureURL = id => '/freevideo/editor/picture?' + new URLSearchParams({id});
+// The media a layer part shows: its source, or its still picture.
+export const layerKey = clip => typeof clip?.picture === 'string' ? `picture:${clip.picture}` : sourceKey(clip?.source);
 export function mediaURL(api, value) {
     if (!value) return null;
     if (/^(?:https?:|blob:|data:|\/)/.test(value)) return api.apiURL?.(value) || value;
@@ -218,6 +221,14 @@ export function createEditorStore(api, {t = en => en, notify = () => {}, onGener
         if (response.status === 404) return fallback;
         if (!response.ok) throw errorFor(response);
         return response.json();
+    }
+    // The URL is resolved once (the page's own API prefix included); the timeline shows the picture as its thumbnail.
+    const stillEntry = item => { const url = mediaURL(api, pictureURL(item.id)); return {picture: url, thumbnail: url, width: item.width, height: item.height, name: item.name}; };
+    async function loadPictures() {
+        const value = await json('/freevideo/editor/pictures', undefined, {items: []});
+        const items = Array.isArray(value?.items) ? value.items : [];
+        for (const item of items) sources.set(`picture:${item.id}`, stillEntry(item));
+        return items;
     }
     function cache(values) {
         for (const [key, value] of Object.entries(values || {})) sources.set(key, value);
@@ -394,6 +405,13 @@ export function createEditorStore(api, {t = en => en, notify = () => {}, onGener
             return queue;
         },
         async getSources(keys, {refresh = false} = {}) {
+            // Still pictures for the layer track (picture:<id>) come from the kept pictures list.
+            const stills = keys.filter(key => typeof key === 'string' && key.startsWith('picture:'));
+            if (stills.length) {
+                if (stills.some(key => refresh || !sources.has(key))) await loadPictures();
+                for (const key of stills) if (!sources.has(key)) sources.set(key, {missing: true});
+                keys = keys.filter(key => !stills.includes(key));
+            }
             const missing = [...new Set(keys)].filter(key => refresh || !sources.has(key) || sources.get(key)._fallback);
             if (!missing.length) return sources;
             const signature = missing.slice().sort().join('\n');
@@ -578,6 +596,25 @@ export function createEditorStore(api, {t = en => en, notify = () => {}, onGener
             const value = await response.json().catch(() => null);
             if (!response.ok) throw Object.assign(errorFor(response), {reason: value?.error});
             return value?.lut || null;
+        },
+        // Clearer voice / less noise: the server cleans the source's sound once and answers with the cleaned file.
+        async cleanVoice(source, clarity, denoise) {
+            const response = await request('/freevideo/editor/voice-clean', post({source, clarity, denoise}));
+            const value = await response.json().catch(() => null);
+            if (!response.ok) throw Object.assign(errorFor(response), {reason: value?.error});
+            const match = /^generated:(.+)$/.exec(String(value?.source || ''));
+            if (!match) throw new Error('Invalid cleaned sound');
+            return {kind: 'generated', id: match[1]};
+        },
+        // Still pictures (logos) for the layer track; each is also kept in the sources map as picture:<id>.
+        pictures: () => loadPictures(),
+        async importPicture(file) {
+            const response = await request('/freevideo/editor/picture?' + new URLSearchParams({name: file.name || 'Picture'}), {method: 'POST', headers: {'Content-Type': file.type || 'application/octet-stream'}, body: file});
+            const value = await response.json().catch(() => null);
+            if (!response.ok || !value?.picture) throw Object.assign(errorFor(response), {reason: value?.error});
+            const item = value.picture;
+            sources.set(`picture:${item.id}`, stillEntry(item));
+            return item;
         },
         async lutText(id) {
             const response = await request('/freevideo/editor/lut?' + new URLSearchParams({id}));

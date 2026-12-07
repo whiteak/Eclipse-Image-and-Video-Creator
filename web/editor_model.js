@@ -60,7 +60,7 @@ function jsonData(value, depth = 0) {
     if (Array.isArray(value)) return value.map(item => jsonData(item, depth + 1));
     return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, jsonData(item, depth + 1)]));
 }
-function sourceData(value) {
+export function sourceData(value) {
     check(object(value) && ['work', 'import', 'generated'].includes(value.kind), 'source');
     check(typeof value.id === 'string' && value.id.length > 0 && value.id.length <= 1024, 'source');
     if (value.kind === 'work') check(WORK.test(value.id), 'source');
@@ -309,7 +309,7 @@ export function references(record) {
     return [...result.values()];
 }
 export const clipState = clip => ['queued', 'running'].includes(clip.pending) ? 'running'
-    : clip.pending === 'failed' ? 'failed' : clip.source || isText(clip) ? 'done' : 'planned';
+    : clip.pending === 'failed' ? 'failed' : clip.source || isText(clip) || typeof clip.picture === 'string' ? 'done' : 'planned';
 export const emptyFrames = record => duration(record) - trackBy(record, 'v1').clips.filter(clip => clip.source).reduce((sum, clip) => sum + clip.frames, 0);
 export const secondsLabel = frames => { check(whole(frames), 'range'); return String(Math.round(frames / FPS)); };
 const copy = record => JSON.parse(JSON.stringify(parse(record)));

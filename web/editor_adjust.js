@@ -37,7 +37,7 @@ function selectedContext(state, t, actions) {
     const clips = all.filter(clip => ids.has(clip.id));
     const seen = new Set(), parts = [];
     for (const clip of clips) {
-        if ((!clip.source && !isText(clip)) || seen.has(clip.id)) continue;
+        if ((!clip.source && !isText(clip) && typeof clip.picture !== 'string') || seen.has(clip.id)) continue;
         parts.push(clip); seen.add(clip.id); if (clip.link) seen.add(clip.link);
     }
     const busy = clips.some(clip => ['queued', 'running'].includes(clip.pending)) ||

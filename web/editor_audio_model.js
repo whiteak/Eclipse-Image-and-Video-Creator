@@ -7,6 +7,25 @@ export const trackOf = (record, id) => record.tracks.find(track => track.clips.s
 const end = clip => clip.start + clip.frames;
 const busy = clip => ['queued', 'running'].includes(clip.pending);
 const whole = value => Number.isSafeInteger(value) && value >= 0;
+const cleanStrength = value => typeof value === 'number' && value >= 0 && value <= 1 && Math.abs(Math.round(value * 20) / 20 - value) < 1e-9
+    && Number((Math.round(value * 20) / 20).toFixed(2)) === value;
+export const cleanStep = value => Number((Math.round(Math.max(0, Math.min(1, value)) * 20) / 20).toFixed(2));
+// The cleaned copy replaces the sound; the original is kept so it can be cleaned again or put back.
+export function cleanVoice(record, id, source, {clarity, denoise}) {
+    const clip = all(record).find(row => row.id === id);
+    if (!clip?.source) fail('missing');
+    const original = clip.cleaned?.source ?? clip.source;
+    const next = structuredClone(model.replaceSource(record, id, source)), changed = all(next).find(row => row.id === id);
+    changed.cleaned = {source: {...original}, clarity: cleanStep(clarity), denoise: cleanStep(denoise)};
+    return model.parse(next);
+}
+export function originalVoice(record, id) {
+    const clip = all(record).find(row => row.id === id);
+    if (!clip?.cleaned) fail('missing');
+    const next = structuredClone(model.replaceSource(record, id, clip.cleaned.source));
+    delete all(next).find(row => row.id === id).cleaned;
+    return model.parse(next);
+}
 export function audioClipFields(raw, kind) {
     const fields = {};
     for (const name of ['fade_in', 'fade_out', 'crossfade']) if (raw[name] !== undefined) {
@@ -36,6 +55,13 @@ export function audioClipFields(raw, kind) {
     if (raw.stem_volume !== undefined) {
         if (kind !== 'audio' || typeof raw.stem_volume !== 'number' || !(raw.stem_volume >= 0 && raw.stem_volume <= 2)) fail('stems');
         fields.stem_volume = raw.stem_volume;
+    }
+    // Clearer voice / less noise: the clip plays a cleaned copy; this keeps the original and the strengths.
+    if (raw.cleaned !== undefined) {
+        const value = raw.cleaned;
+        if (kind !== 'audio' || !value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join() !== 'clarity,denoise,source'
+            || ![value.clarity, value.denoise].every(cleanStrength) || !(value.clarity > 0 || value.denoise > 0)) fail('audio');
+        fields.cleaned = {source: model.sourceData(value.source), clarity: value.clarity, denoise: value.denoise};
     }
     return fields;
 }

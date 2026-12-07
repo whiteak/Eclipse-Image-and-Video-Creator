@@ -341,6 +341,8 @@ class _LayerPictures:
                 self.close()
             return pixels
         local, layer = number - clip['start'], editor_layer.fields(clip)
+        if clip.get('picture'):
+            return self._still(pixels, clip, layer, number)
         if clip['id'] != self.key:
             self.close()
             self.key = clip['id']
@@ -366,6 +368,20 @@ class _LayerPictures:
         if picture is None:
             return pixels
         return editor_layer.composite(pixels, picture, *self.place, editor_layer.strength(layer, clip, number))
+
+    def _still(self, pixels, clip, layer, number):
+        """A still picture (a logo), laid through its own see-through parts; resized once per part."""
+        from . import editor_still
+        if clip['id'] != self.key:
+            self.close()
+            self.key = clip['id']
+            whole = editor_still.load(clip['picture'])
+            if whole is not None:
+                left, top, w, h = editor_layer.pixel_box(layer, whole.shape[1], whole.shape[0], self.width, self.height)
+                self.place, self.last = (left, top), editor_still.sized(clip['picture'], w, h)
+        if self.last is None:
+            return pixels
+        return editor_layer.composite(pixels, self.last, *self.place, editor_layer.strength(layer, clip, number))
 
 
 class _AudioReader:
@@ -919,6 +935,8 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
                     _media(resolved.__getitem__, clip, 'video' if kind == 'v1' else 'audio')
         layers = _layers(project) if settings.only != 'sound' else []
         for clip in layers:
+            if clip.get('picture'):
+                continue   # a still picture is read by the layer itself
             key = clip['source']['kind'] + ':' + clip['source']['id']
             if key not in resolved:
                 try:
@@ -958,8 +976,8 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
                       for track, clips in tracks.items() if track != 'v1'}
             video = None
             if settings.only != 'sound':
-                video = output.add_stream('libx264', rate=FPS)
-                video.width, video.height, video.pix_fmt = width, height, 'yuv420p'
+                video = output.add_stream(settings.video_codec, rate=FPS)
+                video.width, video.height, video.pix_fmt = width, height, settings.pixel_format
                 # High preserves the original CRF 23 / medium / yuv420p encode.
                 video.options = settings.video_options
                 video.codec_context.thread_count = 2
@@ -1477,7 +1495,7 @@ class ExportQueue:
                     _check(job['stop'].is_set)
                     _checked_target(target, self.root)
                     _save_report(target, job['project'], time.monotonic() - started, options=job['options'])
-                    job.update(state='done', fraction=1., work=work if job['options'].only == 'video' and not job['options'].lossless else None,
+                    job.update(state='done', fraction=1., work=work if job['options'].only == 'video' and not job['options'].outside else None,
                                **editor_export_options.result_file(work, job['options']))
             except Exception as error:
                 # Only this job's UUID folder is owned by the worker.

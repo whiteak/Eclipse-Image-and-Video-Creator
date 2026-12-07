@@ -3,14 +3,14 @@
 import {row, slider, number, segmented} from './editor_adjust.js';
 import {LAYER_FADE_MOST, LAYER_SIZE, cornerPlace, isLayer, layerFields, setLayer} from './editor_layer_model.js';
 import {layerDraft} from './editor_preview_layer.js';
-import {sourceKey} from './editor_store.js';
+import {layerKey} from './editor_store.js';
 
 const CORNERS = ['top left', 'top right', 'middle', 'bottom left', 'bottom right'];
 export function createAdjustLayer({state, sources, t}) {
     const draft = layerDraft(state), widgets = [];
     let container, clip, ids = [], place, size, across, down, opacity, fadeIn, fadeOut;
     const keep = node => { widgets.push(node); return node; };
-    const dims = c => { const m = c && sources.get(sourceKey(c.source)); return [m?.width || 16, m?.height || 9]; };
+    const dims = c => { const m = c && sources.get(layerKey(c)); return [m?.width || 16, m?.height || 9]; };
     const apply = (label, values) => {
         draft.clear();
         if (!ids.length || container?.disabled) return;

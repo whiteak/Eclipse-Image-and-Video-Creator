@@ -10,6 +10,7 @@ import {noteAtPointer, startPointerNotes, seconds as secondsText} from './editor
 import {tip} from './editor_tips.js';
 import {sourceKey, mediaURL} from './editor_store.js';
 import {translatorFor} from './i18n.js';
+import {createVoiceClean} from './editor_voice_clean.js';
 const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text != null) node.textContent = text; return node; };
 let styled = false;
 function styles() {
@@ -51,7 +52,7 @@ export function createAudioIntegration({state, player, t, error, adjust, library
     const panels = new Set(), value = controller(state), mode = replaceMode(state);
     startPointerNotes();
     const integration = {actions: createAudioActions(state, {t, error}), createPanel(container, context) {
-        const panel = createAudioPanel(container, {state, player, t, error, context}); panels.add(panel); return panel;
+        const panel = createAudioPanel(container, {state, player, t, error, context, store}); panels.add(panel); return panel;
     }, dispose() { unsubscribe(); unregister?.(); unregisterMenu(); detachPicker?.(); value.listeners.delete(showJunction); panels.forEach(panel => panel.dispose()); panels.clear(); }};
     const unsubscribe = state.subscribe(event => { if (event.type === 'selection') { value.junction = null; announce(value); } });
     let panel, unregister, controls;
@@ -84,7 +85,7 @@ export function createAudioIntegration({state, player, t, error, adjust, library
     }
     return integration;
 }
-export function createAudioPanel(host, {state, player, t = translatorFor(null, false), error = () => {}, context}) {
+export function createAudioPanel(host, {state, player, t = translatorFor(null, false), error = () => {}, context, store = null}) {
     styles(); const value = controller(state), actions = createAudioActions(state, {t, error}), mode = replaceMode(state);
     const panel = el('div', 'fv-ed-audio-panel'), message = el('p', 'fv-ed-audio-message');
     const form = el('div', 'fv-ed-audio-form'), cross = el('div', 'fv-ed-audio-cross');
@@ -143,6 +144,7 @@ export function createAudioPanel(host, {state, player, t = translatorFor(null, f
     const fadeNote = el('p', 'fv-ed-audio-note'); fadeNote.hidden = true; form.append(fadeNote);
     const detach = el('button', 'fv-ed-audio-detach', t('Detach audio', '分离原声')); detach.type = 'button'; form.append(detach);
     const replace = el('button', 'fv-ed-audio-replace', t('Replace audio', '替换声音')); replace.type = 'button'; form.append(replace);
+    const voice = store?.cleanVoice ? createVoiceClean(form, {state, store, t, error}) : null;
     cross.append(el('p', '', t('Crossfade', '交叉淡化')));
     const limitNote = frames => noteAtPointer(t('At most {seconds} s', '最多 {seconds} 秒', { seconds: secondsText(frames) }), panel);
     const junctionLimit = () => { try { return sound.crossfadeLimit(state.record, value.junction); } catch { return null; } };
@@ -215,13 +217,14 @@ export function createAudioPanel(host, {state, player, t = translatorFor(null, f
         tip(replace, {name: replace.textContent, use: t('Then pick a sound in the library or drop one here', '然后在素材库里选一段声音，或拖到这里'),
             why: !replace.disabled ? '' : locked ? t('This track is locked; unlock it first', '这条轨道已锁定，先解锁') : t('Select one sound clip', '先选中一段声音')});
         replace.onclick = () => { if (target) mode.id === target.id ? mode.cancel() : mode.start(target.id); };
+        voice?.render(count === 1 ? clips : [], reason);
     }
     function apply(label, change) { try { state.apply(label, change); } catch (value) { error(value); return {ok: false, reason: value.code || 'audio'}; } finally { player?.clearVolumePreview(); render(); } }
     remove.onclick = () => { if (value.junction) actions.setCrossfade(value.junction, 0); value.junction = null; announce(value); };
     const unsubscribe = context ? () => {} : state.subscribe(event => { if (event.type === 'selection') value.junction = null; if (event.type === 'record' || event.type === 'selection') render(); });
     const refreshJunction = () => render(); value.listeners.add(refreshJunction); mode.listeners.add(refreshJunction); render();
     return {element: panel, refresh: render, dispose() { if (disposed) return; disposed = true; unsubscribe(); value.listeners.delete(refreshJunction); mode.listeners.delete(refreshJunction); player?.clearVolumePreview(); panel.remove();
-        controls.forEach(control => control.dispose()); detach.onclick = replace.onclick = remove.onclick = null; }};
+        controls.forEach(control => control.dispose()); voice?.dispose(); detach.onclick = replace.onclick = remove.onclick = null; }};
 }
 const paths = {muted: 'M2 6h3l4-3v10l-4-3H2zM12 5l3 6M15 5l-3 6', solo: 'M5 4h6M5 4v4h6v4H5', locked: 'M4 7h8v7H4zM5 7V4a3 3 0 0 1 6 0v3'};
 export function attachAudioTracks(element, {state, t = translatorFor(null, false), actions = {}}) {

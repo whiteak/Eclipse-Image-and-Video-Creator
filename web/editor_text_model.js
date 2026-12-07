@@ -186,3 +186,14 @@ export function addSubtitles(record, cues, {replace = false} = {}) {
     row.clips = all;
     return model.parse(next);
 }
+
+// The subtitle track as an .srt file's text (freevideo_engine/subtitle_cues.py writes the same), clipped to `range`
+// and timed from its start; '' when there is nothing to say.
+export function subtitleSRT(record, range = null) {
+    const start = range?.start ?? 0, stop = range ? range.start + range.frames : Infinity;
+    const stamp = frames => { const ms = Math.round(frames / 24 * 1000), h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, sec = Math.floor(ms / 1000) % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
+    const cues = record.tracks.filter(t => t.kind === 'subtitle' && !t.hidden).flatMap(t => t.clips)
+        .filter(c => c.text.trim()).map(c => [Math.max(start, c.start), Math.min(stop, c.start + c.frames), c.text.replace(/\r\n?/g, '\n').split('\n').filter(line => line.trim()).join('\n')]).filter(([a, b]) => b > a);
+    return cues.length ? '\ufeff' + cues.map(([a, b, text], i) => `${i + 1}\n${stamp(a - start)} --> ${stamp(b - start)}\n${text}\n`).join('\n') : '';
+}

@@ -7,7 +7,7 @@ import {setAttr, setData, setHidden} from './dom_quiet.js';
 const LIBRARY_ISSUE = ['Editor media library', '剪辑器素材库'];
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const stamp = frames => { const seconds = Math.floor((frames || 0) / 24); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`; };
-const FORMATS = 'MP4, MOV, WebM, MKV, M4V, WAV, MP3, FLAC, OGG, M4A, AAC, Opus';
+const FORMATS = 'MP4, MOV, WebM, MKV, M4V, WAV, MP3, FLAC, OGG, M4A, AAC, Opus, PNG, JPEG, WebP';
 // The first page of creations as last seen, by address only (id, file, thumbnail; never a prompt, name or date): the
 // next opening draws those cards at once, with blank captions of the final height, and the server's list fills them.
 // A work deleted anywhere on the page leaves this list at once.
@@ -44,12 +44,12 @@ export function createEditorLibrary(host, {store, t, actions, state}) {
     tip(imports, {name: t('Imported', '已导入'), use: t('Files added from this computer', '从电脑加入的文件')});
     const searchTools = el('div', 'fv-ed-library-tools'), importButton = el('button', 'fv-ed-library-import', t('Import', '导入'));
     importButton.type = 'button'; searchTools.append(search, importButton);
-    tip(importButton, {name: t('Import', '导入'), use: t('Add video or sound files from this computer', '从电脑加入视频或声音文件')});
+    tip(importButton, {name: t('Import', '导入'), use: t('Add video, sound or picture files from this computer. A picture (such as a PNG logo) goes on top of the video.', '从电脑加入视频、声音或图片。图片（例如 PNG 标志）会叠加在画面上。')});
     const grid = el('div', 'fv-ed-library-grid'); grid.setAttribute('role', 'tabpanel');
     const message = el('p', 'fv-ed-library-message'); message.setAttribute('role', 'status');
     const unreadable = el('p', 'fv-ed-unreadable');
     const file = el('input'); file.type = 'file'; file.multiple = true; file.hidden = true;
-    file.accept = '.mp4,.mov,.webm,.mkv,.m4v,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus';
+    file.accept = '.mp4,.mov,.webm,.mkv,.m4v,.wav,.mp3,.flac,.ogg,.m4a,.aac,.opus,.png,.jpg,.jpeg,.webp';
     importButton.onclick = () => file.click();
     host.append(tabs, searchTools, grid, message, unreadable, file);
     let tab = 'work', rows = cachedList(), imported = [], importUnread = 0, next = null, disposed = false, loading = false, listed = rows.length > 0;
@@ -395,7 +395,22 @@ export function createEditorLibrary(host, {store, t, actions, state}) {
             placed = placed.then(() => disposed ? null : actions.insertSource(insert, {loadMetadata: true})).catch(actions.error);
         }
     }
+    // A still picture (PNG, JPEG or WebP) is kept by the editor and goes straight on the layer track, its see-through parts kept.
+    const isPicture = value => /^image\/(png|jpeg|webp)$/.test(value.type || '') || /\.(png|jpe?g|webp)$/i.test(value.name || '');
+    async function importPictures(files, at) {
+        for (const value of files) {
+            if (disposed) break;
+            try {
+                const item = await store.importPicture(value);
+                if (item && !disposed) actions.insertPicture?.({picture: item.id, width: item.width, height: item.height, ...(Number.isSafeInteger(at) ? {at} : {})});
+            } catch (error) {
+                actions.notify(error?.status === 413 ? t('This picture is over 32 MB.', '图片超过 32 MB。') : t('This picture cannot be opened. Use a PNG, JPEG or WebP file.', '这张图片打不开。请使用 PNG、JPEG 或 WebP 文件。'));
+            }
+        }
+    }
     async function importFiles(files, {at, track, replace = false} = {}) {
+        const pictures = files.filter(isPicture);
+        if (pictures.length) { await importPictures(pictures, at); files = files.filter(value => !isPicture(value)); if (!files.length) return; }
         choose('import'); watchImports();
         const place = Number.isSafeInteger(at) && at >= 0 ? {at, ...(['a1', 'a2', 'a3'].includes(track) ? {track, replace} : {})} : null;
         for (const value of files) {

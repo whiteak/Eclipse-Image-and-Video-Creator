@@ -4,6 +4,7 @@ import {transportTime} from './editor_player.js';
 import {selectedRange} from './editor_transport_model.js';
 import {isolateDialogKeys, listenDialogKey, routeDialogKey} from './dialog_keys.js';
 import {translatorFor} from './i18n.js';
+import {subtitleSRT} from './editor_text_model.js';
 
 export const EXPORT_SETTINGS_KEY = 'freevideo.editor.export-settings';
 const defaults = {short: null, quality: 'high', range: 'whole', only: null, sound_format: 'm4a', fps: 24, audio: null, made_for: null, loudness: 'off'};
@@ -58,7 +59,8 @@ function settings(record, selection, value, {remembered = false, fps = true} = {
     value = value && typeof value === 'object' ? value : {};
     return {
         short: exportSizes(record).some(size => size.short === value.short) ? value.short : defaults.short,
-        quality: !remembered && ['high', 'standard', 'small'].includes(value.quality) ? value.quality : defaults.quality,
+        // A ProRes master is not remembered either: like lossless, it makes a .mov outside the library.
+        quality: !remembered && ['high', 'standard', 'small', 'master'].includes(value.quality) ? value.quality : defaults.quality,
         range: value.range === 'selected' && exportRange(record, selection) ? 'selected' : 'whole',
         only: !remembered && value.only === 'sound' ? 'sound' : null,
         sound_format: value.sound_format === 'wav' ? 'wav' : 'm4a',
@@ -78,8 +80,8 @@ export function exportOptions(record, selection, value) {
     else {
         if (clean.quality !== 'high') options.quality = clean.quality;
         if (clean.short != null) options.short = clean.short;
-        if (clean.fps !== defaults.fps) options.fps = clean.fps;
-        if (clean.audio === 'lossless' && hasSound(record, clean.range === 'selected' ? exportRange(record, selection) : null)) options.audio = 'lossless';
+        if (clean.fps !== defaults.fps && clean.quality !== 'master') options.fps = clean.fps;
+        if (clean.quality !== 'master' && clean.audio === 'lossless' && hasSound(record, clean.range === 'selected' ? exportRange(record, selection) : null)) options.audio = 'lossless';
         if (clean.made_for) options.aspect = MADE_FOR[clean.made_for].aspect;
     }
     if (clean.loudness !== 'off') options.loudness = clean.loudness;
@@ -146,13 +148,25 @@ export async function openExportDialog({parent, state, sources, t = translatorFo
         size.short == null ? t('Same as the edit', '与剪辑相同') : `${size.width} × ${size.height}`]));
     group('made_for', t('Made for', '用途'), [[null, t('Edit\'s shape', '原比例')], ['youtube', 'YouTube 16:9'], ['vertical', t('Reels / TikTok 9:16', '竖屏 9:16')],
         ['square', t('Square 1:1', '方形 1:1')], ['feed', t('Feed 4:5', '信息流 4:5')]]);
-    group('quality', t('Quality', '画质'), [['high', t('High', '高')], ['standard', t('Standard', '标准')], ['small', t('Small file', '省空间')]]);
+    group('quality', t('Quality', '画质'), [['high', t('High', '高')], ['standard', t('Standard', '标准')], ['small', t('Small file', '省空间')], ['master', t('Master (ProRes)', '母版 (ProRes)')]]);
     // Without a graphics card the group is left out, not shown greyed.
     if (fps) group('fps', t('Frame rate', '帧率'), FRAME_RATES.map(rate => [rate, String(rate)]));
     // Without sound in the range or with audio only the group is greyed, not hidden, so the window keeps its height.
     group('audio', t('Sound', '声音'), [[null, t('Compatible', '通用')], ['lossless', t('Lossless', '无损')]]);
     group('loudness', t('Loudness', '响度'), [['off', t('As mixed', '按混音')], ['online', t('Online −14 LUFS', '网络 −14 LUFS')], ['broadcast', t('TV −23 LUFS', '电视 −23 LUFS')]]);
     group('range', t('Range', '范围'), [['whole', t('Whole edit', '整条')], ['selected', t('Selected range', '选中的范围')]]);
+    // The subtitles as a file of their own (.srt), for YouTube and the like: saved straight away, for the chosen range.
+    const captionsRow = el('div', 'fv-ed-export-row'), captionsLabel = el('span', 'fv-ed-export-label', t('Captions', '字幕文件'));
+    const captionsControls = el('div', 'fv-ed-export-segments');
+    const captions = button(t('Save .srt file', '保存 .srt 文件'), () => {
+        const text = subtitleSRT(state.record, value.range === 'selected' ? exportRange(state.record, state.selection) : null);
+        if (!text) return;
+        const link = document.createElement('a'), url = URL.createObjectURL(new Blob([text], {type: 'application/x-subrip'}));
+        link.href = url; link.download = `${(state.record.name || 'captions').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'captions'}.srt`;
+        document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    captions.title = t('A separate captions file of the subtitle track, to upload beside the video', '字幕轨单独存成文件，可和视频一起上传');
+    captionsControls.append(captions); captionsRow.append(captionsLabel, captionsControls); rows.append(captionsRow);
     const contentRow = group('only', t('Content', '内容'), [[null, t('Video and audio', '画面和声音')], ['sound', t('Audio only', '只声音')]]);
     const formatRow = group('sound_format', t('Audio only', '只声音'), [['m4a', 'M4A'], ['wav', 'WAV']], contentRow);
     formatRow.classList.add('fv-ed-export-format'); formatRow.querySelector('.fv-ed-export-label').hidden = true;
@@ -181,6 +195,8 @@ export async function openExportDialog({parent, state, sources, t = translatorFo
         if (!exportRange(state.record, state.selection)) value.range = 'whole';
         const audible = hasSound(state.record, chosenRange());
         if (!audible) { value.only = null; value.audio = null; }
+        // A master is 24 fps and carries its own full-quality sound.
+        if (value.quality === 'master') { value.fps = 24; value.audio = null; }
         const sound = value.only === 'sound';
         for (const {name, controls, choices} of groups) [...controls.children].forEach((node, i) => {
             node.setAttribute('aria-pressed', String(value[name] === choices[i][0]));
@@ -188,9 +204,11 @@ export async function openExportDialog({parent, state, sources, t = translatorFo
                 || name === 'loudness' && !audible
                 || name === 'range' && choices[i][0] === 'selected' && !exportRange(state.record, state.selection)
                 || name === 'only' && choices[i][0] === 'sound' && !audible
-                || name === 'audio' && (sound || !audible);
+                || name === 'audio' && (sound || !audible || value.quality === 'master')
+                || name === 'fps' && value.quality === 'master' && choices[i][0] !== 24;
         });
         formatRow.hidden = !sound;
+        captionsRow.hidden = !subtitleSRT(state.record, chosenRange());
         // The sizes read in the chosen shape, so a tall or square video shows its real frame.
         const sizeGroup = groups.find(item => item.name === 'short');
         [...sizeGroup.controls.children].forEach((node, i) => {
@@ -209,7 +227,7 @@ export async function openExportDialog({parent, state, sources, t = translatorFo
         // Same rounding as the player's total, so one edit never reads 0:31 there and 0:32 here.
         const total = model.exportFrames(state.record), part = range && !(range.start === 0 && range.frames === total);
         const time = part ? `${transportTime(range.start)} – ${transportTime(range.start + range.frames)}` : transportTime(total);
-        summary.textContent = `${time} · ${sound ? value.sound_format.toUpperCase() : `${size.width} × ${size.height}`}${!sound && value.audio === 'lossless' ? ' · MOV' : ''}`;
+        summary.textContent = `${time} · ${sound ? value.sound_format.toUpperCase() : `${size.width} × ${size.height}`}${!sound && (value.audio === 'lossless' || value.quality === 'master') ? ' · MOV' : ''}`;
     }
     let closed = false;
     const cleanups = [];

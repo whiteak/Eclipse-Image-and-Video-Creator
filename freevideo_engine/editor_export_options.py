@@ -29,16 +29,33 @@ class ExportOptions:
 
     @property
     def filename(self):
-        return 'audio.' + self.sound_format if self.only == 'sound' else 'video.mov' if self.lossless else 'video.mp4'
+        return 'audio.' + self.sound_format if self.only == 'sound' else 'video.mov' if self.lossless or self.master else 'video.mp4'
 
     @property
     def lossless(self):
         return self.only == 'video' and self.audio == 'lossless'
 
     @property
+    def master(self):
+        """A ProRes 422 HQ master (.mov, 10-bit, 16-bit sound) for further work elsewhere; kept outside the library."""
+        return self.only == 'video' and self.quality == 'master' and not self.intermediate
+
+    @property
+    def outside(self):
+        return self.lossless or self.master
+
+    @property
+    def video_codec(self):
+        return 'prores_ks' if self.master else 'libx264'
+
+    @property
+    def pixel_format(self):
+        return 'yuv422p10le' if self.master else 'yuv420p'
+
+    @property
     def container(self):
         return ('wav' if self.only == 'sound' and self.sound_format == 'wav'
-                else 'mov' if self.lossless else 'mp4')
+                else 'mov' if self.lossless or self.master else 'mp4')
 
     @property
     def container_options(self):
@@ -50,11 +67,13 @@ class ExportOptions:
         if self.intermediate:
             # Near-lossless and quick: only the interpolation step reads it, then it is removed.
             return {'crf': '10', 'preset': 'veryfast'}
-        return {'crf': str({'high': 23, 'standard': 25, 'small': 30}[self.quality]), 'preset': 'medium'}
+        if self.master:
+            return {'profile': '3', 'vendor': 'apl0'}
+        return {'crf': str({'high': 23, 'standard': 25, 'master': 23, 'small': 30}[self.quality]), 'preset': 'medium'}
 
     @property
     def audio_codec(self):
-        return 'pcm_s16le' if self.container == 'wav' else 'alac' if self.lossless else 'aac'
+        return 'pcm_s16le' if self.container == 'wav' or self.master else 'alac' if self.lossless else 'aac'
 
     def status(self):
         return dict(width=self.width, height=self.height, frames=self.frames,
@@ -81,7 +100,7 @@ def validate(options, width, height, frames):
     if 'short' in options and (type(options['short']) is not int
                               or not 144 <= options['short'] <= 4320 or options['short'] % 2):
         raise ValueError('Invalid export short side')
-    for key, allowed in (('quality', ('high', 'standard', 'small')), ('only', ('sound',)),
+    for key, allowed in (('quality', ('high', 'standard', 'small', 'master')), ('only', ('sound',)),
                          ('sound_format', ('m4a', 'wav')), ('subtitles', ('burn', 'none')), ('audio', ('lossless',)),
                          ('loudness', tuple(LOUDNESS)), ('aspect', tuple(ASPECTS))):
         if key in options and (type(options[key]) is not str or options[key] not in allowed):
@@ -96,6 +115,8 @@ def validate(options, width, height, frames):
         start, count = span['start'], span['frames']
     if 'fps' in options and (type(options['fps']) is not int or options['fps'] not in FRAME_RATES):
         raise ValueError('Invalid export fps')
+    if options.get('quality') == 'master' and (options.get('fps', 24) != 24 or options.get('audio') == 'lossless'):
+        raise ValueError('A master is 24 fps with its own sound')
     loudness = options.get('loudness', 'off')
     if options.get('only') == 'sound':
         return ExportOptions(0, 0, start, count, only='sound', sound_format=options.get('sound_format', 'm4a'), loudness=loudness)
@@ -142,7 +163,7 @@ def sound_samples(mixed, options):
         return mixed, 'fltp'
     import numpy as np
     samples = np.clip(np.rint(mixed.T * 32768), -32768, 32767).astype(np.int16)
-    if options.container == 'mov':
+    if options.container == 'mov' and not options.master:
         return np.ascontiguousarray(samples.T), 's16p'  # ALAC takes planar 16-bit
     return np.ascontiguousarray(samples.reshape(1, -1)), 's16'
 
@@ -160,13 +181,15 @@ def report_values(report, options):
         report['geometry'].update(fps=options.fps, frames=-(-options.frames * options.fps // 24))
     if options.lossless:
         report['encoding'].update(audio_codec='alac', bits_per_sample=16)
+    if options.master:
+        report['encoding'].update(video_codec='prores_ks', profile='HQ', pixel_format='yuv422p10le', audio_codec='pcm_s16le', bits_per_sample=16)
     if options.only == 'sound':
         report.pop('video', None)
         report['audio'] = dict(format=options.sound_format)
         report['encoding'] = dict(audio_codec=options.audio_codec, sample_rate=48000, channels=2)
         if options.container == 'wav':
             report['encoding']['bits_per_sample'] = 16
-    else:
+    elif not options.master:
         report['encoding']['crf'] = int(options.video_options['crf'])
     report['editor_export'].update(options.status())
 
