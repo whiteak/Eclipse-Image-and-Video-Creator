@@ -46,7 +46,7 @@ const ERRORS = {
     busy: 'The model is busy with another job; trying again shortly.', busy_video: 'A video is being made; pictures wait until it ends.',
     model_missing: 'The prompt model is not installed. Install it in Eclipse (Create → Enhance prompt) first.',
     lora_not_found: 'That LoRA file is not in ComfyUI\'s LoRA list.', unknown_checkpoint: 'That checkpoint is gone.',
-    unknown_card: 'That cast card no longer exists.', invalid_kind: 'Only characters and props can have a LoRA made from their card.',
+    unknown_card: 'That cast card no longer exists.', invalid_kind: 'Only characters, props and scenes can have a LoRA made from their card.',
 };
 const message = error => ERRORS[error?.code] || error?.message || String(error);
 class Failure extends Error { constructor(code, detail = {}) { super(code); this.code = code; Object.assign(this, detail); } }
@@ -761,16 +761,17 @@ function recipeCard(ds) {
         }, 'primary')));
 }
 async function renderCast(box) {
-    const ds = state.ds, kind = ds.kind === 'object' ? 'prop' : 'character', lora = ds.lora;
+    // A building's LoRA belongs on a scene card (a place); other objects on prop cards.
+    const ds = state.ds, kind = ds.kind === 'object' ? (ds.shape === 'building' ? 'setting' : 'prop') : 'character', lora = ds.lora;
     let cards;
     try { cards = await agent.cards(kind); } catch (error) { box.textContent = message(error); return; }
     const linked = cards.find(card => card.id === lora?.cast_id);
     const pick = el('select', {}, el('option', {value: '', text: '(not linked)'}), cards.map(card => el('option', {value: card.id, text: card.name, selected: card.id === lora?.cast_id})));
     box.replaceChildren(
-        el('p', {class: 'muted', text: `When a ${kind === 'prop' ? 'prop' : 'character'} card linked here is mentioned with @ in the creation panel, its LoRA is added at the strength set for it here (and taken off when the mention goes).`}),
+        el('p', {class: 'muted', text: `When a ${{prop: 'prop', setting: 'scene'}[kind] || 'character'} card linked here is mentioned with @ in the creation panel, its LoRA is added at the strength set for it here (and taken off when the mention goes).`}),
         el('div', {class: 'row'}, el('label', {class: 'f'}, 'Linked card', pick),
             act('Link', async () => { setDataset(await studio('link', {dataset: ds.id, cast_id: pick.value || null})); toast(pick.value ? 'Linked.' : 'Unlinked.'); renderUse(); }),
-            act(`Make a new ${kind === 'prop' ? 'prop' : 'character'} card from this set`, async () => {
+            act(`Make a new ${{prop: 'prop', setting: 'scene'}[kind] || 'character'} card from this set`, async () => {
                 if (!lora) throw new Failure('no_lora');
                 const ref = reference();
                 const pictures = [ref, ...items().filter(i => !i.excluded && i.id !== ref?.id && ['face_front', 'three_quarter_left', 'profile_left', 'back', 'front', 'three_quarter', 'left'].includes(i.slot))].filter(Boolean).slice(0, 4);
@@ -810,10 +811,10 @@ function datasetDialog(existing = null) {
     const save = el('button', {class: 'btn primary', text: existing ? 'Save' : 'Create'});
     // A new set can start from a cast card: its name, description and pictures come in, and the trained LoRA links to it.
     const fromCard = existing ? null : el('div', {class: 'card', style: 'margin:0 0 12px'}, el('div', {class: 'muted', text: 'Loading cast cards…'}));
-    if (fromCard) Promise.all([agent.cards('character'), agent.cards('prop')]).then(([people, props]) => {
-        const cards = [...people, ...props];
+    if (fromCard) Promise.all([agent.cards('character'), agent.cards('prop'), agent.cards('setting')]).then(([people, props, places]) => {
+        const cards = [...people, ...props, ...places];
         if (!cards.length) { fromCard.replaceChildren(el('div', {class: 'muted', text: 'Tip: make a character in Eclipse\'s Cast first and you can start its LoRA from there, pictures and all.'})); return; }
-        const pick = el('select', {}, cards.map(card => el('option', {value: card.id, text: `${card.name} (${card.kind === 'prop' ? 'prop' : 'character'})`})));
+        const pick = el('select', {}, cards.map(card => el('option', {value: card.id, text: `${card.name} (${card.kind === 'prop' ? 'prop' : card.kind === 'setting' ? 'scene' : 'character'})`})));
         const go = act('Start from this card', async () => { dialog.close(); await startFromCard(pick.value); }, 'primary');
         fromCard.replaceChildren(el('b', {text: 'Start from a cast card'}), el('div', {class: 'muted', style: 'margin:4px 0 8px', text: 'Its name, description and pictures come in, and the finished LoRA links to the card by itself.'}), el('div', {class: 'row'}, pick, go));
     }).catch(() => { fromCard.remove(); });

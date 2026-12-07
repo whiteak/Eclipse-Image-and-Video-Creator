@@ -454,8 +454,8 @@ class OneStopTests(unittest.TestCase):
         again = self.context.from_card(dict(cast_id='c0000000000a1'))
         self.assertTrue(again['existing'])
         self.assertEqual(again['dataset']['id'], dataset['id'])
-        with self.assertRaises(ValueError):
-            self.context.from_card(dict(cast_id='c0000000000b2'))   # a scene has no LoRA of its own
+        place = self.context.from_card(dict(cast_id='c0000000000b2'))['dataset']   # a scene trains as a building
+        self.assertEqual((place['kind'], place['shape'], place['lora']['cast_id']), ('object', 'building', 'c0000000000b2'))
         with self.assertRaises(ValueError):
             self.context.from_card(dict(cast_id='../x'))
 

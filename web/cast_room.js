@@ -233,7 +233,7 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
     let loraTimer = 0;
     async function loraTools() {
         clearTimeout(loraTimer); loraBox.replaceChildren();
-        if (!card || !['character', 'prop'].includes(card.kind) || card.revision === undefined) return;
+        if (!card || !KINDS.includes(card.kind) || card.revision === undefined) return;
         const identity = card.id;
         let info = null;
         try { const response = await api.fetchApi('/freevideo/lora-studio/api/card?' + new URLSearchParams({cast_id: identity}), {cache: 'no-store'}); info = response.ok ? await response.json() : null; }

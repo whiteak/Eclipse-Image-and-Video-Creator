@@ -218,7 +218,8 @@ class Context:
         return settled
 
     # Start from a cast card ---------------------------------------------------------------------------------
-    CARD_KINDS = {'character': 'character', 'prop': 'object'}
+    # A scene card is a place: its set is an object set shaped as a building (streets, corners, by day and night).
+    CARD_KINDS = {'character': 'character', 'prop': 'object', 'setting': 'object'}
 
     def read_card(self, cast_id):
         """A cast card as the cast library keeps it (read only), or ValueError('unknown_card')."""
@@ -262,7 +263,7 @@ class Context:
         pattern = re.compile(r'^%s(?: v(\d+))?$' % re.escape(name), re.I)
         versions = [int(m.group(1) or 1) for m in (pattern.match(' '.join(row.get('name', '').split())) for row in rows) if m]
         description = body.get('description') if isinstance(body.get('description'), str) else card.get('description') or ''
-        value = self.store.create(dict(kind=kind, name='%s v%d' % (name, max(versions) + 1) if versions else name,
+        value = self.store.create(dict(kind=kind, **({'shape': 'building'} if card.get('kind') == 'setting' else {}), name='%s v%d' % (name, max(versions) + 1) if versions else name,
                                        description=description.strip()[:1000],
                                        # A new version keeps the card's trigger word, so prompts written for it still work.
                                        trigger=link.get('trigger') if body.get('new_version') else None,
