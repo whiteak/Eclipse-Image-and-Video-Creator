@@ -44,6 +44,9 @@ async function picture(prompt, images, [width, height], seed) {
 // looked 80s; "film still" pulled pictures toward an old print, and the video starts from these pictures).
 // A clear start (Jason, 6 Dec 2026: "let the prompt guide the look"): no look words of its own; the script's style sets it.
 const STILL = 'Photoreal frame.';
+// The same test as drama.close_framed: a close-up or chest-up framing, not a medium shot from the waist.
+export const closeFramed = framing => (/\b(extreme close[- ]?up|close[- ]?up|head and shoulders|head-and-shoulders|tight shot)\b/i.test(framing || '')
+    && !/medium shot/i.test(framing || '')) || /\b(medium close[- ]?up|chest[- ]?up)\b/i.test(framing || '');
 function describe(play, shot, people, photos, {end = null, offset = 0, moment = null} = {}) {
     const parts = [STILL, presetWords(play)].filter(Boolean);
     if (end) parts.push('The same place, camera position, framing and light as <Picture 1>.');
@@ -182,6 +185,36 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     // pictures went to the model that takes no LoRA, and in a wide doorway shot her face read as somebody
                     // else for 7 of 8 seconds (0.19-0.23); her own LoRA with no picture passed (0.72) (2 Dec 2026).
                     const lone = people.length === 1 && carded.length === 1;
+                    // A close or chest-up shot of one cast member starts from a chest-up picture of them in the place,
+                    // filmed with their LoRA and face picture (drama.cast_references first_lora; Jason chose this, 7 Dec
+                    // 2026): from words alone every chest-up test came out hips- or knees-up.
+                    if (lone && kind === 'start' && closeFramed(shot.framing)) {
+                        const key = carded[0], mine = castPhotos[play.characters[key].card] || {}, name = play.characters[key].name || key;
+                        const refs = (mine.photos || []).slice(0, 2);
+                        const parts = [STILL, presetWords(play), `${shot.framing}.`, 'The frame runs from mid-chest to just above the head; nothing below the chest is in the picture.'];
+                        if (play.style) parts.push(play.style + '.');
+                        if (setText) parts.push(`The place: ${setText}.`);
+                        parts.push(firstSentence(shot.action || shot.idea || shot.prompt), 'Show exactly this first moment.');
+                        if (refs.length) parts.push(refs.length > 1 ? `${name}: face exactly as in <Picture 1>; clothes as in <Picture 2>.` : `${name}: face exactly as in <Picture 1>.`);
+                        if (mine.wear) parts.push(`${name} wears ${mine.wear}`.replace(/\.?$/, '.'));
+                        parts.push('A calm, natural expression, mouth closed; the film plays any smile or laugh.');
+                        const file = await picture(parts.filter(Boolean).join(' '), refs, size, seed);
+                        const kept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file})})).json();
+                        if (!kept.frame) throw new Error(kept.error || 'The picture was not kept.');
+                        frames[i] = {...frames[i], start: kept};
+                        img.src = api.apiURL('/view?' + new URLSearchParams({filename: file.split('/').pop(), subfolder: file.split('/').slice(0, -1).join('/'), type: 'output'}));
+                        say.textContent = t(`Chest-up start, filmed with ${name}'s LoRA.`, `胸部以上开始画面，用${name}的LoRA拍摄。`);
+                        void inspect(kept.frame, [play.characters[key].card], 1);
+                        offer(kept.frame, [play.characters[key].card], 1, firstSentence(shot.action || shot.idea || shot.prompt));
+                        redo.disabled = false; seed += 1; check();
+                        return;
+                    }
+                    if (lone && kind === 'end' && closeFramed(shot.framing)) {
+                        frames[i] = {...frames[i], noEnd: true};   // the LoRA carries the shot on from its chest-up start
+                        say.textContent = t('No end picture: this shot is filmed from the LoRA look, which holds the face.', '不画结尾画面：此镜头用LoRA拍摄以保持人脸。');
+                        check();
+                        return;
+                    }
                     if (lone && castPhotos[play.characters[carded[0]].card]?.still) {
                         frames[i] = {own: true};
                         say.textContent = kind === 'start'
@@ -342,7 +375,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
         board.append(cell);
     });
     const check = () => {
-        const wanted = (play.shots || []).map((shot, i) => (shot.continue && !apart(i)) || frames[i]?.own ? true : Boolean(frames[i]?.start) && (!ends[i] || Boolean(frames[i]?.end)));
+        const wanted = (play.shots || []).map((shot, i) => (shot.continue && !apart(i)) || frames[i]?.own ? true : Boolean(frames[i]?.start) && (!ends[i] || Boolean(frames[i]?.end) || Boolean(frames[i]?.noEnd)));
         if (wanted.every(Boolean)) onReady(filmWith());
     };
     // The film: each shot starts (and ends) on its approved pictures; shots with two or more cast members get three

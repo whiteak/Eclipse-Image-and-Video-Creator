@@ -46,6 +46,22 @@ class CloseFraming(unittest.TestCase):
         self.assertEqual(drama.above_chest('Short grey hair, black suit, polished shoes'), 'Short grey hair, black suit')
         self.assertIsNone(drama.above_chest(None))
 
+    def test_close_shot_with_a_picture_keeps_the_lora_path(self):
+        film = solo('medium close-up, chest up')
+        shot = dict(film['shots'][0], first=dict(file='chest.png'))
+        found = drama.cast_references(film, shot, dict(ann=card('ann')))
+        self.assertTrue(found.get('first_lora'))
+        self.assertFalse(found['ensemble'])
+        self.assertEqual(found['references'], [dict(file='ann-face.png', cast=dict(id='ann'))])
+        self.assertIn('starts exactly on its opening frame', found['prefix'])
+
+    def test_wide_shot_with_a_picture_stays_on_the_ensemble_model(self):
+        film = solo('wide shot')
+        shot = dict(film['shots'][0], first=dict(file='wide.png'))
+        found = drama.cast_references(film, shot, dict(ann=card('ann')))
+        self.assertTrue(found['ensemble'])
+        self.assertFalse(found.get('first_lora'))
+
 
 if __name__ == '__main__':
     unittest.main()

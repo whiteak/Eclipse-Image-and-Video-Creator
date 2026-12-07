@@ -1121,10 +1121,16 @@ def cast_references(play, shot, cards, *, continues=False):
     # Carded people with a first frame (a storyboard picture): the Ensemble model takes the first frame and their pictures
     # together, so the first frame is Picture 1 (the shot's own picture) and the cards follow it. One person too: with the
     # first frame alone (no pictures, no LoRA) Scarlett's face came out 0.53-0.61 (1 Dec 2026).
-    first_and_cast = shot.get('first') is not None and own is None and len(keys) >= 1
+    # One cast member in a close or chest-up shot with a storyboard picture keeps their LoRA and face picture, and the
+    # picture is the opening frame (Jason chose this, 7 Dec 2026): from words alone H3 drew chest-up as hips- or
+    # knees-up in all seven tests, and the Ensemble model (no LoRA) lost a lone face before (0.19-0.61, 1-2 Dec 2026).
+    lone_card = cards.get(characters[keys[0]]['card']) if len(keys) == 1 else None
+    first_lora = (shot.get('first') is not None and own is None and lone_card is not None and not continues
+                  and close_framed(shot) and bool(close_pictures(lone_card)))
+    first_and_cast = shot.get('first') is not None and own is None and len(keys) >= 1 and not first_lora
     if first_and_cast:
         own = [dict(shot['first'])]
-    if shot.get('first') is not None and own is None:
+    if shot.get('first') is not None and own is None and not first_lora:
         # A first frame cannot travel with reference pictures; the people still get their written descriptions.
         subjects = []
         for key in keys:
@@ -1225,6 +1231,10 @@ def cast_references(play, shot, cards, *, continues=False):
     if subjects:
         result['prefix'] = subject_definitions(subjects)
         result['subjects'] = subjects
+    if first_lora and result['prefix']:
+        result['first_lora'] = True
+        result['prefix'] += (' The video starts exactly on its opening frame, with the same framing, set, light, clothes '
+                             'and face, and keeps that framing.')
     if first_and_cast:
         result['references'][:0] = own   # the first frame leads the pictures, as Picture 1
         result['prefix'] = (result['prefix'] or '') + (' <Picture 1> is the first frame: the video starts exactly on '
