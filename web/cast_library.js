@@ -308,6 +308,39 @@ export function createCastLibrary({api, text, viewURL, uploadOne, onChange = () 
             (index || scene ? views : uploadPane).append(slot); paint(index);
         }
         uploadPane.append(views);
+        // Pictures of the card's LoRA training set, to take one as a card picture (a new outfit's picture, say) without
+        // saving it to disk and choosing it again. Shown once the card has a set.
+        const fromSet = el('div', 'fv-cast-from-set'); fromSet.hidden = true;
+        uploadPane.append(fromSet);
+        async function showSet(identity) {
+            fromSet.hidden = true; fromSet.replaceChildren();
+            let pictures = [];
+            try { const response = await api.fetchApi('/freevideo/lora-studio/api/card?' + new URLSearchParams({cast_id: identity}), {cache: 'no-store'}); pictures = response.ok ? (await response.json()).pictures || [] : []; }
+            catch { pictures = []; }
+            if (closed || !pictures.length) return;
+            const strip = el('div', 'fv-cast-from-set-strip');
+            for (const picture of pictures) {
+                const take = button('fv-cast-from-set-pick', '', async () => {
+                    const index = slots.findIndex((held, at) => !held && (at || scene || frontless));
+                    const at = index < 0 ? slots.findIndex(held => !held) : index;
+                    if (at < 0) { message(text('Take a picture out first, then choose one here.', '请先拿掉一张图片，再从这里选择。')); return; }
+                    take.disabled = true;
+                    try {
+                        const response = await fetch(viewURL(picture), {credentials: 'same-origin'});
+                        if (!response.ok) throw new Error('unreadable');
+                        const blob = await response.blob();
+                        chooseFiles(at, [new File([blob], picture.split('/').pop(), {type: blob.type || 'image/png'})]);
+                    } catch { message(text('Could not use that picture. Try another.', '没能使用这张图片，请换一张。')); }
+                    finally { take.disabled = false; }
+                });
+                const image = el('img'); image.alt = ''; image.loading = 'lazy'; image.src = viewURL(picture); take.append(image);
+                take.setAttribute('aria-label', text('Use this picture', '使用这张图片'));
+                take.dataset.fvTipName = text('Use this picture', '使用这张图片'); take.dataset.fvTipUse = text('Puts it in the first empty place on the card', '放进卡片上第一个空位');
+                strip.append(take);
+            }
+            fromSet.append(el('div', 'fv-cast-from-set-label', text('From its training set', '来自训练素材')), strip);
+            fromSet.hidden = false;
+        }
         function resetDelete() {
             clearTimeout(deleteTimer); deleteTimer = null; confirming = false;
             remove.textContent = word(text('Delete character', '删除角色'), text('Delete scene', '删除场景'), text('Delete prop', '删除道具')); remove.classList.remove('fv-cast-confirm');
@@ -328,6 +361,7 @@ export function createCastLibrary({api, text, viewURL, uploadOne, onChange = () 
                 savedLoras = scene && Array.isArray(card.loras) ? card.loras : []; pickedLoras = null;
                 if (savedLoras.length) void generator?.setLoras?.(savedLoras);
                 slotUI.forEach((_, index) => paint(index));
+                void showSet(id);
                 generator?.cancel(); aiState = {busy: false, done: false}; select('upload'); resetDelete();
             } finally {
                 loading = false;

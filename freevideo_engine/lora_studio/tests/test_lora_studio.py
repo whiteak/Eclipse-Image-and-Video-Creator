@@ -413,6 +413,10 @@ class OneStopTests(unittest.TestCase):
         self.folders = Folders(self.tmp)
         self.context = Context(self.folders)
         self.store = self.context.store
+        # No test films anything: the comparison after training is run by hand where a test wants it.
+        starting = mock.patch.object(self.context.autocheck, 'start')
+        starting.start()
+        self.addCleanup(starting.stop)
         cast = Path(self.tmp) / 'output' / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
         cast.mkdir(parents=True)
         pictures = Path(self.tmp) / 'input' / 'freevideo' / 'agent' / 'c0000000000a1'
@@ -435,8 +439,11 @@ class OneStopTests(unittest.TestCase):
         output.mkdir(exist_ok=True)
         (output / ('%s_000000500.safetensors' % name)).write_bytes(b'1')
         (output / ('%s.safetensors' % name)).write_bytes(b'12')
-        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
-            return self.context.finished(dict(dataset=dataset['id'], id='r1', phase='complete', output=str(output), steps=1000))
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None), \
+                mock.patch.object(self.context.autocheck, 'start') as start:
+            result = self.context.finished(dict(dataset=dataset['id'], id='r1', phase='complete', output=str(output), steps=1000))
+        self.checked = start.called   # a character's checkpoints are compared next (that sends the notice)
+        return result
 
     def test_a_card_becomes_a_set_tied_to_it(self):
         with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
@@ -467,10 +474,13 @@ class OneStopTests(unittest.TestCase):
         self.assertEqual(result['phase'], 'complete')
         link = self.store.links()['c0000000000a1']
         self.assertEqual(link['dataset'], first['id'])
-        self.assertTrue(notify.called)
+        self.assertTrue(self.checked)
+        self.assertFalse(notify.called)
         shown = self.context.card_lora(dict(cast_id='c0000000000a1'))
         self.assertEqual(shown['link']['dataset'], first['id'])
         self.assertEqual([row['id'] for row in shown['sets']], [first['id']])
+        self.assertEqual(len(shown['pictures']), 3)
+        self.assertTrue(all(p.startswith('lora-studio/%s/img/' % first['id']) for p in shown['pictures']))
         # A new version: same trigger, the card keeps the first LoRA until the new one is installed.
         with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
             second = self.context.from_card(dict(cast_id='c0000000000a1', new_version=True))['dataset']
@@ -553,6 +563,43 @@ class OneStopTests(unittest.TestCase):
         for token in ('', 'abc', 'hf_short', 'hf_' + 'a' * 30 + '; rm'):
             with self.assertRaises(ValueError):
                 self.context.hf_login(dict(token=token))
+
+    def test_after_training_the_best_checkpoint_is_found_and_used(self):
+        from freevideo_engine.lora_studio import autocheck
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
+            dataset = self.context.from_card(dict(cast_id='c0000000000a1'))['dataset']
+        output = Path(self.tmp) / 'output' / 'run'
+        output.mkdir()
+        name = 'Maya_%s' % dataset['trigger']
+        for step in (250, 500, 750):
+            (output / ('%s_%09d.safetensors' % (name, step))).write_bytes(b'%d' % step)
+        (output / ('%s.safetensors' % name)).write_bytes(b'final')
+        scores = {250: (0.50, 0.45), 500: (0.71, 0.66), 750: (0.72, 0.40), None: (0.70, 0.64)}
+        films = []
+
+        def film(graph):
+            films.append(graph)
+            return dict(filename='test_%d.mp4' % len(films), subfolder='', type='output')
+
+        def score(body):
+            step = order[int(body['video']['filename'][5:-4]) - 1]
+            return dict(score=scores[step][0], worst=scores[step][1])
+        order = [250, 500, 750, None]
+        with mock.patch('freevideo_engine.keeping.notify'):
+            result = self.context.finished(dict(dataset=dataset['id'], id='r1', phase='complete', output=str(output), steps=1000))
+        self.assertTrue(self.context.auto_check_wanted(dataset['id'], result))
+        with mock.patch.object(self.context.autocheck, '_film', film), mock.patch.object(self.context, 'test_score', score), \
+                mock.patch('freevideo_engine.keeping.notify') as notify:
+            self.context.autocheck._run(dataset['id'])
+        state = self.context.autocheck.state(dataset['id'])
+        self.assertEqual(state['phase'], 'done', state)
+        self.assertEqual(len(films), 4)
+        self.assertEqual(state['chosen']['step'], 500)        # 750 scores higher but loses the face at its worst
+        self.assertEqual(self.store.get(dataset['id'])['lora']['step'], 500)
+        self.assertEqual(self.store.links()['c0000000000a1']['lora'].rsplit('_', 1)[-1], 'step500.safetensors')
+        self.assertIn('step 500', notify.call_args[0][1])
+        self.assertEqual(self.store.get(dataset['id'])['tests'][-1]['chosen'], state['chosen']['name'])
+        self.assertEqual([r['name'] for r in autocheck.pick([dict(name=str(i)) for i in range(12)])], ['0', '2', '4', '7', '9', '11'])
 
     def test_practice_pictures_stay_natural(self):
         words = ' '.join(row['prompt'] for row in plans.CHARACTER).lower()

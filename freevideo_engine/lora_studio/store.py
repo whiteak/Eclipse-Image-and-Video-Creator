@@ -35,6 +35,7 @@ DEFAULT_SETTINGS = dict(
     offload='auto',
     pictures='auto',           # train on 'mine' (own photos and crops of them), 'all', or 'auto'            # share of the H3 transformer kept in system memory while training, or 'auto'
     test_prompt='', test_strengths=[0.6, 0.8, 1.0, 1.2], test_seconds=3.0,
+    auto_pick=True,            # after a character trains, film each checkpoint, score the face and use the best
 )
 # What trained the working cast LoRAs on a 16 GB card (Scarlett v4-v6, James v1, Nov-Dec 2026): rank 32 at 768 px. Their
 # best checkpoints sat at steps 625-1000 and later ones only learned the training pictures harder, so a character set
@@ -230,7 +231,7 @@ class Store:
                 if type(item) not in (int, float) or not low <= item <= high:
                     raise ValueError('invalid_settings')
                 item = int(item) if isinstance(DEFAULT_SETTINGS[key], int) and not isinstance(DEFAULT_SETTINGS[key], bool) else float(item)
-            elif key in ('use_regularisation', 'vary_clothes'):
+            elif key in ('use_regularisation', 'vary_clothes', 'auto_pick'):
                 if type(item) is not bool:
                     raise ValueError('invalid_settings')
             elif key == 'offload':
