@@ -1,3 +1,4 @@
+import {splitColorFields} from './editor_color_fields.js';
 // Audio edits and sample envelopes shared by the panel, tracks and preview.
 import * as model from './editor_model.js';
 const fail = code => { throw new model.EditError(code); };
@@ -58,6 +59,7 @@ export function normalizeAudioEdits(record) {
 }
 export function splitAudioFields(left, right) {
     delete left.fade_out; delete right.fade_in; delete right.crossfade;
+    splitColorFields(left, right);
     // A new object cannot restore the original pair after a separate split.
     delete right.detached_from;
 }

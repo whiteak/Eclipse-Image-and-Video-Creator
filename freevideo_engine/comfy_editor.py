@@ -31,6 +31,7 @@ from .editor_limits import PROJECT_BYTES
 from .editor_speed import validate_clip, register_reverse
 from .editor_transport import marker_fields
 from .editor_audio import STEM_TRACKS, clip_fields, track_fields
+from .editor_color import clip_fields as color_clip_fields
 
 FPS = 24
 MAX_IMPORT_BYTES = 8 * 1024**3
@@ -313,6 +314,7 @@ def validate(record):
                 raise ValueError('Invalid clip versions')
             _made(raw, clip)
             clip.update(clip_fields(raw, kind))
+            clip.update(color_clip_fields(raw, kind))
             clips.append(clip)
             seen[identity] = (kind, clip)
         tracks.append(dict(id=track_id, kind=kind, clips=clips, **track_fields(raw_track)))

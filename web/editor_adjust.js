@@ -9,7 +9,7 @@ const el = (tag, cls, text) => {
     if (text != null) node.textContent = text;
     return node;
 };
-const kinds = ['video', 'audio', 'speed', 'text', 'subtitle'];
+const kinds = ['video', 'color', 'audio', 'speed', 'text', 'subtitle'];
 let serial = 0;
 
 // The existing editor action error and the adjustment controls share this copy.
@@ -66,10 +66,10 @@ export function createAdjustPanel(host, {state, t, actions}) {
     toggleButton.append(editorIcon('adjust')); toggleButton.setAttribute('aria-label', t('Adjust', '调整'));
     tip(toggleButton, {name: t('Adjust', '调整'), use: t('Volume, speed, picture and text of the selection', '调整选中片段的声音、速度、画面和文字')});
     toggleButton.classList.add('fv-ed-adjust-toggle'); toggleButton.dataset.tourToggle = 'editor-inspector'; toggleButton.setAttribute('aria-controls', uid);
-    const labels = {video: t('Video', '画面'), audio: t('Audio', '声音'), speed: t('Speed', '速度'), text: t('Text', '文字'), subtitle: t('Subtitles', '字幕')};
+    const labels = {video: t('Video', '画面'), color: t('Colour', '调色'), audio: t('Audio', '声音'), speed: t('Speed', '速度'), text: t('Text', '文字'), subtitle: t('Subtitles', '字幕')};
     for (const kind of kinds) {
         const tab = button(labels[kind], {onClick: () => activate(kind)});
-        tip(tab, {name: labels[kind], use: {video: t('Position, size and crop of the picture', '画面的位置、大小和裁切'), audio: t('Volume, fades and the sound of the part', '音量、淡入淡出和这一段的声音'),
+        tip(tab, {name: labels[kind], use: {video: t('Position, size and crop of the picture', '画面的位置、大小和裁切'), color: t('Colour, brightness, looks and fades of the picture', '画面的颜色、亮度、风格和淡入淡出'), audio: t('Volume, fades and the sound of the part', '音量、淡入淡出和这一段的声音'),
             speed: t('Play faster, slower or backward', '加速、减速或倒放'), text: t('Words, font and place of the text', '文字内容、字体和位置'), subtitle: t('Subtitle lines and their style', '字幕内容和样式')}[kind]});
         tab.id = `${uid}-${kind}-tab`; tab.dataset.adjustTab = kind;
         tab.setAttribute('role', 'tab'); tab.setAttribute('aria-controls', `${uid}-${kind}`);
@@ -96,7 +96,7 @@ export function createAdjustPanel(host, {state, t, actions}) {
         if (disposed) return;
         const textKind = context.clips.length && context.clips.every(isText) ? context.clips[0].text_kind : null;
         // Text and subtitle pages show alone for their own parts; the others only once registered.
-        const available = (textKind ? [textKind] : kinds.slice(0, 3)).filter(kind => entries.has(kind));
+        const available = (textKind ? [textKind] : kinds.slice(0, 4)).filter(kind => entries.has(kind));
         if (!available.includes(active)) active = available[0];
         if (!available.length) overlay = false;
         host.hidden = !available.length || (narrow && !overlay); toggleButton.hidden = !available.length || !narrow;
@@ -112,7 +112,7 @@ export function createAdjustPanel(host, {state, t, actions}) {
             tab.hidden = empty || !available.includes(kind);
             tab.setAttribute('aria-selected', String(kind === active)); tab.tabIndex = kind === active ? 0 : -1;
             pane.hidden = empty || kind !== active;
-            const reason = textKind ? (context.clips.some(c => c.track.locked) ? 'locked' : '') : disabledReason(context, {needs: kind === 'speed' ? undefined : kind});
+            const reason = textKind ? (context.clips.some(c => c.track.locked) ? 'locked' : '') : disabledReason(context, {needs: kind === 'speed' ? undefined : kind === 'color' ? 'video' : kind});
             controls.disabled = !!reason; controls.title = reason === 'locked' ? '' : reason;
             if (kind === active) shownReason = reason === 'locked' ? t('This track is locked. Unlock it to change this part.', '这条轨道已锁定，解锁后才能修改。') : reason;
         }

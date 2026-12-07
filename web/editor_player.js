@@ -2,6 +2,7 @@ import {isText} from './editor_text_model.js';
 import * as model from './editor_model.js';
 import {pictureSession} from './editor_picture_session.js';
 import {createPreviewPicture} from './editor_preview_picture.js';
+import {createPreviewColor} from './editor_preview_color.js';
 import {sourceKey, mediaURL} from './editor_store.js';
 import {clipPictureSize, createPictureGuide} from './editor_frame.js';
 import {createPlaybackClock} from './editor_transport_model.js';
@@ -54,6 +55,7 @@ export function createEditorPlayer(host, transport, {state, sources, api, t, err
     const pictureGuide = createPictureGuide(host, frame, {state, t});
     const pictureEdit = pictureSession(state, t);
     const picturePreview = createPreviewPicture(host, frame, {state, t});
+    const colorPreview = createPreviewColor(frame, {state});
     const playButton = el('button', 'fv-ed-play'); playButton.type = 'button';
     const time = el('span', 'fv-ed-time'); time.setAttribute('aria-live', 'off'); transport.append(playButton, time);
     let active = 0, clipId = null, silenced = false, playing = false, disposed = false, raf = null, clockStart = 0, frameStart = 0, ticking = false, preview = null, previewSize = null, previewProject = null;
@@ -279,6 +281,7 @@ export function createEditorPlayer(host, transport, {state, sources, api, t, err
         if (picture.clip && picture.playing && !picture.preview && (video.seeking || video.readyState < 3)) return;
         videos.forEach(value => value.classList.toggle('fv-ed-visible', !!picture.clip && value === video));
         picturePreview.update(picture);
+        colorPreview.update({clip: picture.clip, preview: picture.preview, position: state.playhead});
     }
     function render() {
         if (disposed) return;
@@ -531,6 +534,6 @@ export function createEditorPlayer(host, transport, {state, sources, api, t, err
             preview.src = mediaURL(api, metadata.video || metadata.audio); frame.append(preview); previewBar = createPlayBar(preview, t); previewBar.bar.classList.add('fv-player-over'); frame.append(previewBar.bar); closePreview.hidden = false; render(); preview.play().catch(() => {});
         },
         dispose() { disposed = true; playing = false; centring?.disconnect(); opening?.disconnect(); if (typeof window !== 'undefined') window.removeEventListener?.('resize', centre); chainRequest?.abort(); removeChains(); cancelAnimationFrame(raf); unsubscribe(); stopPictureEdit(); clearPreview(); audioPreview.dispose();
-            allMedia().forEach(media => { media.pause(); media.onloadedmetadata = media.onerror = null; media.removeAttribute('src'); delete media.dataset.source; media.load(); media.remove(); }); playButton.onclick = closePreview.onclick = null; picturePreview.dispose(); pictureGuide.dispose(); audioContext?.close().catch(() => {}); },
+            allMedia().forEach(media => { media.pause(); media.onloadedmetadata = media.onerror = null; media.removeAttribute('src'); delete media.dataset.source; media.load(); media.remove(); }); playButton.onclick = closePreview.onclick = null; picturePreview.dispose(); colorPreview.dispose(); pictureGuide.dispose(); audioContext?.close().catch(() => {}); },
     };
 }

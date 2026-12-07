@@ -643,3 +643,5 @@
 /* While a part is generating, the editor's Cancel (never its Continue, named by its tip) stands on the lent bar's greyed Generate key. On a row of its own under the bar it lay beneath the timeline toolbar, out of the mouse's reach. */
 @media(min-width:681px){.fv-ed-genbar-borrowed[data-mode=running][data-voice=false]>button:is([data-fv-tip-name="取消"],[data-fv-tip-name=Cancel]):not([hidden]){position:absolute;z-index:2;right:17px;top:var(--fv-ed-cancel-top,auto);bottom:var(--fv-ed-cancel-bottom,39px);width:140px;height:80px;background:var(--fv-ctl-solid,var(--fv-card));border:1px solid var(--fv-line2,var(--fv-border))}}
 [data-fv-locked]{opacity:.5}
+/* A part's colour (editor_preview_color.js): the same filter on the shown picture and on its blurred fill. */
+.fv-ed-picture>video.fv-ed-visible,.fv-ed-picture>.fv-ed-picture-bed{filter:var(--fv-ed-color-filter,none)}

@@ -27,6 +27,7 @@ from .editor_frames import display_frame, frame_not_after, last_frame_end
 from .comfy_continuation import audio_lead_in, apply_audio_lead_in
 from .editor_limits import PROJECT_BYTES
 from .editor_text import is_text_track, has_text_data, validate_text_project, paint_project, check_export_text, MissingGlyphs
+from .editor_color import clip_fields as color_clip_fields, active as color_active, apply as apply_color
 from . import editor_export_options
 from .audio_loudness import Limiter
 from .editor_speed import validate_clip, changed as speed_changed, audio_changed, independent_join, VideoReader, AudioReader
@@ -140,6 +141,7 @@ def _layout(project):
             validate_clip(clip, error=ExportError)
             try:
                 clip_fields(clip, raw['kind'])
+                color_clip_fields(clip, raw['kind'])
             except ValueError:
                 raise ExportError() from None
             if clip['start'] < end:
@@ -878,6 +880,9 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
                     clip = active.get('v1')
                     pixels = (decoders['v1'].pixels(clip['in'] + number - clip['start'])
                               if clip is not None and 'v1' in decoders else black)
+                    if clip is not None and 'v1' in decoders and color_active(clip):
+                        # The part's own colour and fade, on its placed picture and under the text.
+                        pixels = apply_color(pixels, clip, number - clip['start'])
                     # Text is placed on the timeline frame; its layout is proportional to the output size.
                     pixels = paint_project(pixels, _without_subtitles(project, settings), number, width, height)
                     frame = av.VideoFrame.from_ndarray(pixels, format='rgb24')
@@ -1104,6 +1109,8 @@ def render_frame(project, resolve, number, *, cancelled=None):
               else _VideoReader(path, wanted, width, height, cancelled, clip))
     try:
         pixels = reader.pixels(wanted)
+        if color_active(clip):
+            pixels = apply_color(pixels, clip, number - clip['start'])
         return paint_project(pixels, project, number, width, height)
     finally:
         reader.close()

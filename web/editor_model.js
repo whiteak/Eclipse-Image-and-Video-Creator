@@ -1,6 +1,7 @@
 import {hasTextData, readTextProject, isText, trimText, assertUnlocked, changeText} from './editor_text_model.js';
 // Immutable editor records and frame arithmetic; usable without a browser.
 import {pictureFields, pictureEditor} from './editor_picture_fields.js';
+import {colorClipFields, colorEditor} from './editor_color_fields.js';
 import {markerFields} from './editor_transport_model.js';
 import {audioClipFields, audioTrackFields, normalizeAudioEdits, splitAudioFields} from './editor_audio_model.js';
 import {speedRange, parseSpeedData, validateSpeedPair, sourceFrame, speedEdited, trimSpeed, splitSpeed, connectSpeedOperations} from './editor_speed_model.js';
@@ -201,6 +202,7 @@ export function parse(value) {
             if (item.follows !== undefined) { check(kind === 'video' && typeof item.follows === 'string' && ID.test(item.follows) && item.follows !== item.id, 'follows'); clip.follows = item.follows; }
             check(source !== null || (item.take === undefined && item.made_text === undefined), 'versions'); madeFields(item, clip);
             Object.assign(clip, audioClipFields(item, kind));
+            Object.assign(clip, colorClipFields(item, kind, check));
             Object.assign(clip, parseSpeedData(item, kind));
             return clip;
         });
@@ -739,6 +741,8 @@ export const rename = (record, name) => finish({...copy(record), name, ...(name 
 export const setPictureSize = (record, width, height, size_mode = 'fixed') => finish({...copy(record), width, height, size_mode,
     ...(width !== record.width || height !== record.height || size_mode !== record.size_mode ? {keep_empty: true} : {})});
 export const setPicture = pictureEditor({copy, trackBy, check, pictureFit, finish});
+// Colour and picture fades of one or more picture parts (Colour tab).
+export const setColor = colorEditor({copy, trackBy, check, finish});
 export const setPictureFit = (record, id, fit) => setPicture(record, id, {fit: pictureFit(fit)});
 
 // The fewest frames a continuing part of `seconds` whole seconds asks for (chain_plan.part_frames): below
