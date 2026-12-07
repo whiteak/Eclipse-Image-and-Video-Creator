@@ -180,6 +180,7 @@ export function applyFinish(play, finish) {
     // Options, never defaults (Jason, 7 Dec 2026): a camera look said in every shot, and skin colour evened out across shots.
     if (finish.camera) play.camera_look = finish.camera; else if (finish.camera === '') delete play.camera_look;
     if (finish.skin) play.match_skin = true; else delete play.match_skin;
+    if (finish.shine) play.skin_shine = true; else delete play.skin_shine;
     if (finish.brand) play.brand = finish.brand; else if (finish.brand === '') delete play.brand;   // undefined: the script's own stands
     if (finish.master) play.master = finish.master;
     if (finish.score) play.score = finish.score; else if (finish.score === '') delete play.score;
@@ -212,6 +213,11 @@ function finishPicker(t) {
     const skin = el('input'); skin.type = 'checkbox'; skin.checked = !!saved.skin;
     skinWrap.title = t('Evens out skin colour between shots made separately (a small colour change per shot).', '让分别生成的镜头肤色一致（每个镜头做少量调色）。');
     skinWrap.append(skin, el('span', t('Match skin colour', '统一肤色'))); row.append(skinWrap);
+    // An option, not remembered between films (Jason, 7 Dec 2026: "How do we fix the shiny skin?").
+    const shineWrap = el('label'); shineWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
+    const shine = el('input'); shine.type = 'checkbox'; shine.checked = false;
+    shineWrap.title = t('Tones down bright, oily-looking shine on skin only; the rest of the picture stays as filmed.', '只减弱皮肤上的油光高光，画面其他部分不变。');
+    shineWrap.append(shine, el('span', t('Soften skin shine', '减弱皮肤油光'))); row.append(shineWrap);
     const barsWrap = el('label'); barsWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
     const bars = el('input'); bars.type = 'checkbox'; bars.checked = !!saved.letterbox;
     barsWrap.title = t('Black bars top and bottom for a 2.39:1 cinema frame. Only on wide (16:9) films.', '上下黑边，2.39:1 电影画幅。仅用于横屏影片。');
@@ -255,19 +261,40 @@ function finishPicker(t) {
         brandWrap.style.display = 'flex'; syncScore();
     }).catch(() => { /* The brand list could not be read: the picker stays hidden. */ });
     const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked, master: master.value,
-        camera: camera.value, skin: skin.checked,
+        camera: camera.value, skin: skin.checked, shine: shine.checked,
         ...(brandWrap.style.display === 'none' || brand.value === '__new' ? {} : {brand: brand.value}),
         ...(scoreWrap.style.display === 'none' ? {} : {score: score.value.trim()})});
-    row.addEventListener('change', () => { try { localStorage.setItem(FINISH_KEY, JSON.stringify(value())); } catch { /* Not remembered. */ } });
+    row.addEventListener('change', () => { try { const {shine: _, ...kept} = value(); localStorage.setItem(FINISH_KEY, JSON.stringify(kept)); } catch { /* Not remembered. */ } });
     return {row, value};
 }
 
-// The shots of a finished film with every usable take: pick another take, film a shot again with a note, then join the
-// film again (a new cut; earlier cuts stay in Creations). again(): follow the film once it is filming or joining again.
+// The order of the shots as blocks that move together: a shot that carries on from the shot before it (filmed from its
+// last frame) stays with it, and a cutaway laid over a shot goes with that shot. view.order is the order the user last
+// joined; without it, as written. Exported for the page test.
+export function shotBlocks(view) {
+    const shots = view?.shots || [];
+    const byId = new Map(shots.map(shot => [shot.id, shot]));
+    const ids = Array.isArray(view?.order) && view.order.length === shots.length && view.order.every(id => byId.has(id))
+        ? view.order : shots.map(shot => shot.id);
+    const over = new Map((view?.screenplay?.shots || []).filter(s => s && s.over != null && byId.has(s.id) && byId.has(s.over)).map(s => [s.id, s.over]));
+    const blocks = [];
+    for (const id of ids) {
+        if (over.has(id)) continue;
+        const shot = byId.get(id);
+        if (shot.continues && blocks.length) blocks.at(-1).push(shot); else blocks.push([shot]);
+    }
+    for (const [id, hostId] of over) blocks.find(block => block.some(shot => shot.id === hostId))?.push(byId.get(id));
+    return blocks;
+}
+
+// The shots of a finished film with every usable take: pick another take, film a shot again with a note, move shots,
+// then join the film again (a new cut; earlier cuts stay in Creations). again(): follow the film once it is filming or
+// joining again. Moving shots films nothing: the chosen takes are joined again in the new order, the end card last.
 async function filmEditor(identity, host, onAgain, t) {
     const box = el('div', null, 'fv-film-edit');
     host.append(box);
     const say = el('p', '', 'fv-rc-note');
+    let moved = null;   // shot ids in the order the user moved them to, kept while takes are picked (the list repaints)
     const videoURL = library => api.apiURL('/view?' + new URLSearchParams({filename: 'video.mp4', subfolder: 'FreeVideo/' + library, type: 'output'}));
     const send = async (path, body, failed) => {
         const response = await agentPost(api, `/freevideo/agent/drama/${encodeURIComponent(identity)}${path}`, body).catch(() => null);
@@ -280,9 +307,44 @@ async function filmEditor(identity, host, onAgain, t) {
         const view = response?.ok ? await response.json().catch(() => null) : null;
         box.replaceChildren(el('p', t('Change the film', '修改影片'), 'fv-film-live-head'));
         if (!view) { box.append(el('p', t('Could not read the film. Try again.', '没能读取影片，请重试。'), 'fv-rc-fail')); return; }
-        box.append(el('p', t('Pick another take for any shot, or film a shot again with a note. Then join the film again; the earlier cut stays in Creations.',
-            '可为任一镜头换一条，或写上说明重拍某个镜头。然后重新剪辑成片；之前的成片仍保留在作品中。'), 'fv-rc-note'));
-        for (const shot of view.shots || []) {
+        box.append(el('p', t('Pick another take for any shot, film a shot again with a note, or move shots up and down. Then join the film again; the earlier cut stays in Creations.',
+            '可为任一镜头换一条、写上说明重拍某个镜头，或上下移动镜头。然后重新剪辑成片；之前的成片仍保留在作品中。'), 'fv-rc-note'));
+        const written = shotBlocks(view).flat().map(shot => shot.id);
+        let blocks = shotBlocks(view);
+        if (moved && moved.length === written.length) blocks = shotBlocks({...view, order: moved});
+        const list = el('div', null, 'fv-film-edit-list');
+        const orderNow = () => [...list.children].flatMap(wrap => (wrap.dataset.shots || '').split(' ').filter(Boolean));
+        const placeAll = () => [...list.children].forEach((wrap, i, all) => {
+            wrap.querySelector('.fv-film-edit-place').textContent = t('Place {n} of {all}', '第 {n} 位，共 {all} 位').replace('{n}', i + 1).replace('{all}', all.length);
+            wrap.querySelector('.fv-film-edit-up').disabled = i === 0;
+            wrap.querySelector('.fv-film-edit-down').disabled = i === all.length - 1;
+        });
+        const move = (wrap, step) => {
+            const other = step < 0 ? wrap.previousElementSibling : wrap.nextElementSibling;
+            if (!other) return;
+            if (step < 0) list.insertBefore(wrap, other); else list.insertBefore(other, wrap);
+            moved = orderNow(); placeAll();
+            const changed = moved.join(' ') !== written.join(' ');
+            say.textContent = changed ? t('Shots moved. Join the film again to see the new order; nothing is filmed again.', '镜头已移动。重新剪辑即可看到新顺序，不会重拍。') : '';
+            say.className = 'fv-rc-note';
+            (step < 0 ? wrap.querySelector('.fv-film-edit-up') : wrap.querySelector('.fv-film-edit-down'))?.focus();
+        };
+        for (const block of blocks) {
+            const wrap = el('div', null, 'fv-film-edit-block');
+            wrap.dataset.shots = block.map(shot => shot.id).join(' ');
+            const bar = el('div', null, 'fv-film-edit-move');
+            const up = el('button', t('Move up', '上移'), 'fv-film-edit-up'), down = el('button', t('Move down', '下移'), 'fv-film-edit-down');
+            up.onclick = () => move(wrap, -1); down.onclick = () => move(wrap, 1);
+            bar.append(el('span', '', 'fv-film-edit-place'), up, down);
+            if (block.length > 1) bar.append(el('span', t('These shots move together (one carries on from the other, or is shown over it).', '这些镜头一起移动（一个接着另一个，或叠在它上面）。'), 'fv-rc-note'));
+            bar.hidden = blocks.length < 2;
+            wrap.append(bar);
+            list.append(wrap);
+        }
+        box.append(list);
+        placeAll();
+        const wrapOf = id => [...list.children].find(wrap => wrap.dataset.shots.split(' ').includes(id));
+        for (const shot of blocks.flat()) {
             const row = el('section', null, 'fv-film-edit-shot');
             row.append(el('strong', t('Shot {n}: {id}', '镜头 {n}：{id}').replace('{n}', shot.index).replace('{id}', shot.id)));
             const takes = el('div', null, 'fv-film-edit-takes');
@@ -315,12 +377,15 @@ async function filmEditor(identity, host, onAgain, t) {
             };
             again.append(note, redo);
             row.append(takes, again);
-            box.append(row);
+            wrapOf(shot.id).append(row);
         }
         const join = el('button', t('Join the film again', '重新剪辑成片'), 'fv-rc-primary');
         join.onclick = async () => {
             join.disabled = true;
-            if (await send('/finish', {}, t('Could not join the film again.', '没能重新剪辑成片。'))) { box.remove(); onAgain(); }
+            // The order is sent only when the shots were moved: otherwise the order the film last had stands.
+            const order = orderNow();
+            const body = moved && order.join(' ') !== written.join(' ') ? {order} : {};
+            if (await send('/finish', body, t('Could not join the film again.', '没能重新剪辑成片。'))) { box.remove(); onAgain(); }
             else join.disabled = false;
         };
         const close = el('button', t('Done', '完成'));

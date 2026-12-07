@@ -274,6 +274,7 @@ def assemble(*, local=False):
         transitions=nullable(array(enum(TRANSITIONS), 0, 199, description='One kind per join; overrides transition')),
         look=enum(LOOKS, default='none'), letterbox={'type': 'boolean', 'default': False},
         match_skin={'type': 'boolean', 'default': False, 'description': 'Clips of one film: bring skin colour that is stronger or paler than the rest to the film\'s middle (a small saturation change per clip)'},
+        skin_shine={'type': 'boolean', 'default': False, 'description': 'Roll off bright shine on skin only (an option, never a default)'},
         master={'type': 'boolean', 'default': False, 'description': 'Save finer than usual, for a file that is finished (encoded) again afterwards'},
         speaking=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether somebody speaks in it. Clips nobody speaks in are then set under the level of the speech')),
         strip_music=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether a score heard in it is taken out (the clip was meant to have no music). Needs sound separation; without it the clips are joined as they are')),
@@ -775,6 +776,10 @@ PIECES = dict(type='array', minItems=1, maxItems=24, description=(
 FINISH_PIECES = dict(type='object', description='Parts for some shots: {shot id: [{take, start, end}]}, replacing the parts chosen with the take.',
                      additionalProperties=PIECES)
 
+FINISH_ORDER = dict(type='array', minItems=1, maxItems=200, items=dict(type='string', minLength=1, maxLength=64), description=(
+    'Every shot id once, in a new order for the cut: the chosen takes are joined again as they are, nothing is filmed '
+    'again, and an end card stays last. A shot that continues the shot before it must still follow it. Kept for later joins.'))
+
 
 def drama_schema(name):
     if name in ('plan', 'start'):
@@ -796,7 +801,7 @@ def drama_schema(name):
         return obj(dict(note=string(20000), changes=obj(changes), takes=number(1, 8, integer=True, default=1),
                         reason=string(20000), ref=REF))
     return obj(dict(ref=REF, **({'transition': enum(TRANSITIONS), 'look': enum(LOOKS), 'letterbox': {'type': 'boolean'},
-                                 'pieces': FINISH_PIECES} if name == 'finish' else {})))
+                                 'pieces': FINISH_PIECES, 'order': FINISH_ORDER} if name == 'finish' else {})))
 
 
 CAST_OPERATIONS = {

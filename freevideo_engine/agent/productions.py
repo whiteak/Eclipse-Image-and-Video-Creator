@@ -87,10 +87,12 @@ def screen_source(item):
 def overlays(state, refs, clip_shots):
     """What a join lays over its clips, picture only: screens (the user's recordings) and filmed shots marked "over".
 
-    refs: the chosen job ref of every production shot, in shot order. clip_shots: the shot id of every clip of the join.
-    Each row names its host clip (the first clip of the host shot) and the last clip of that shot (until)."""
+    refs: the chosen job ref of every production shot, in the join's order. clip_shots: the shot id of every clip of the
+    join. Each row names its host clip (the first clip of the host shot) and the last clip of that shot (until)."""
     play = state.get('screenplay') if isinstance(state.get('screenplay'), dict) else {}
-    jobs = {shot['id']: ref for shot, ref in zip(state.get('shots') or (), refs)}
+    # By the take, not by place: shots moved in Change the film join in another order than they were written.
+    owner = {t.get('job'): shot['id'] for shot in state.get('shots') or () for t in shot.get('takes') or ()}
+    jobs = {owner[ref]: ref for ref in refs if ref in owner}
     rows = []
     laid = [(s, None) for s in play.get('screens') or () if isinstance(s, dict)]
     laid += [(s, jobs.get(s.get('id'))) for s in play.get('shots') or () if isinstance(s, dict) and s.get('over') is not None]
@@ -135,7 +137,7 @@ def join_finish(state, join):
     if kind == 'cut' and not join.get('pieces'):
         # Inserts (an app screen, a product, a place) dissolve in and out briefly instead of hard-cutting: the hand edit
         # of a tall promo did this and read better than Eclipse's cuts (3 Dec 2026).
-        shots = state.get('shots') or []
+        shots = production.join_shots(state, join) if state.get('shots') else []
         play = state.get('screenplay') if isinstance(state.get('screenplay'), dict) else {}
         written = {s.get('id'): s for s in play.get('shots') or () if isinstance(s, dict)}
         ready = len(join.get('takes') or ()) == len(shots)
@@ -148,7 +150,7 @@ def join_finish(state, join):
         return extra
     if kind == 'crossfade' or join.get('pieces'):
         return extra
-    shots = state['shots']
+    shots = production.join_shots(state, join)
     if len(shots) < 2 or len(join.get('takes') or ()) != len(shots):
         return extra
     laid = laid_ids(state)
@@ -1620,7 +1622,8 @@ class Productions:
         if len(state['shots']) != len(saved['takes']):
             return [(0, '')]
         laid = laid_ids(state)   # shown over another shot, not clips of their own
-        joined = [(shot, written) for shot, written in zip(state['shots'], state['screenplay']['shots'])
+        written = {s.get('id'): s for s in state['screenplay']['shots']}
+        joined = [(shot, written.get(shot['id']) or {}) for shot in production.join_shots(state, saved)
                   if shot['id'] not in laid]
         counts = [len((saved.get('pieces') or {}).get(shot['id']) or ()) or 1 for shot, _ in joined]
         if sum(counts) != len(clips):
@@ -1894,6 +1897,8 @@ class Productions:
                                 or record['state']['screenplay'].get('transition_seconds', .5),
                                 # An option, not a default (Jason, 7 Dec 2026): skin colour evened out across the shots only when the film asks.
                                 match_skin=record['state']['screenplay'].get('match_skin') is True,
+                                # Also an option (Jason, 7 Dec 2026: "How do we fix the shiny skin?"): shine on skin rolled off.
+                                **({'skin_shine': True} if record['state']['screenplay'].get('skin_shine') is True else {}),
                                 # Which clips have lines: room tone is set under the dialogue, not beside or over it.
                                 **({'speaking': speaking} if any(speaking) else {}),
                                 # Shots that asked for no music: a score the model added anyway is taken out.

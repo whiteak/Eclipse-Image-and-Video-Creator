@@ -45,12 +45,12 @@ PRESETS = {
     # Soft bright glow and lifted shadows.
     # The grades of the look presets (drama.LOOK_PRESETS, 7 Dec 2026): light touches that match each look's words, no
     # glow or vignette; only Classic film has a little grain.
-    'night': {**_N, 'gamma': (1.04, 1.04, 1.04), 'con': .1},
-    'luxury': {**_N, 'con': .14, 'sat': .96},
-    'lifestyle': {**_N, 'gain': (1.03, 1.0, .96), 'sat': 1.04, 'con': .05},
-    'social': {**_N, 'sat': 1.08, 'con': .05},
+    'night': {**_N, 'gamma': (1.06, 1.06, 1.06), 'sh': (-.005, .0, .012), 'con': .15},
+    'luxury': {**_N, 'hi': (.02, .01, -.012), 'con': .2, 'sat': .94},
+    'lifestyle': {**_N, 'lift': (.012, .008, .0), 'gain': (1.06, 1.0, .92), 'sat': 1.06, 'con': .04},
+    'social': {**_N, 'sat': 1.14, 'con': .08},
     'classic': {**_N, 'lift': (.03, .025, .015), 'gain': (1.04, 1.0, .93), 'sat': .9, 'con': .06, 'glow': .08, 'grain': .02},
-    'mono': {**_N, 'mono': True, 'con': .15},
+    'mono': {**_N, 'mono': True, 'con': .2},
     'dream': {**_N, 'lift': (.03, .025, .035), 'gain': (1.02, 1.0, 1.02), 'hi': (.02, .0, .02), 'sat': 1.04,
               'glow': .38, 'glow_threshold': .55, 'glow_tint': (1.0, .85, .9), 'vignette': .15, 'grain': .012},
 }
@@ -457,3 +457,48 @@ def exposure(video, samples=EXPOSURE_FRAMES):
     scores = [(i, exposure_scores(img)) for i, img in picked]
     return dict(flags=exposure_flags(scores, fps),
                 frames=[dict(frame=i, **{k: round(v, 3) for k, v in s.items()}) for i, s in scores])
+
+
+# Skin shine (Jason, 7 Dec 2026: "How do we fix the shiny skin?"): an option, never a default. Every take of the night's
+# look tests had oily-looking highlights on the skin whatever the look; the video model takes no negative words and
+# "natural matte skin" in the prompt changed nothing. This rolls bright highlights off on skin only: skin is found by
+# its colour (YCbCr), softened, and only its brightest part is pulled down toward a knee; the rest of the picture,
+# whites, lamps and the dress's own gloss outside skin, stays as filmed.
+SHINE_KNEE = .62      # luma above this, on skin, is rolled off
+SHINE_AMOUNT = .55    # share of the luma above the knee taken away at full skin
+SHINE_SOFTEN = .35    # how much of a shiny patch's colour is pulled back toward the surrounding skin
+
+
+def skin_mask(img):
+    """0..1 skin membership of a float RGB image, by YCbCr colour, softened."""
+    r, g, b = img[..., 0], img[..., 1], img[..., 2]
+    y = .299 * r + .587 * g + .114 * b
+    cb = .5 + (b - y) * .564
+    cr = .5 + (r - y) * .713
+    # Skin: Cr about 0.52-0.68, Cb about 0.30-0.50 (all tones in daylight and warm light), with soft edges.
+    m = (smoothstep(.505, .54, cr) * (1 - smoothstep(.66, .70, cr))
+         * smoothstep(.28, .32, cb) * (1 - smoothstep(.49, .53, cb))
+         * smoothstep(.08, .16, y))
+    h, w = m.shape
+    return np.clip(blur(m[..., None], max(1, round(min(h, w) / 160)), 2)[..., 0], 0, 1)
+
+
+def skin_shine(frame, amount=SHINE_AMOUNT):
+    """An 8-bit RGB frame with the bright shine on skin rolled off."""
+    img = to_float(frame)
+    mask = skin_mask(img)
+    if float(mask.max()) < .05:
+        return frame
+    y = luma(img)
+    over = np.clip(y - SHINE_KNEE, 0, None)
+    weight = mask * smoothstep(SHINE_KNEE, 1., y)
+    target = y - over * amount * mask
+    scale = np.where(y > 1e-4, target / np.maximum(y, 1e-4), 1.)[..., None]
+    out = img * scale
+    # A shine is whitish: its colour is brought partly back to the skin around it.
+    h, w = mask.shape
+    around = blur(img * mask[..., None], max(2, round(min(h, w) / 40)), 2) / np.maximum(
+        blur(mask[..., None], max(2, round(min(h, w) / 40)), 2), 1e-3)
+    tint = around * (luma(out) / np.maximum(luma(around), 1e-3))[..., None]
+    out = out + (tint - out) * (weight * SHINE_SOFTEN)[..., None]
+    return to_bytes(np.clip(out, 0, 1))

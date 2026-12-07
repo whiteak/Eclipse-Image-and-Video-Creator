@@ -2541,6 +2541,7 @@ class Jobs:
                                       transition_seconds=spec['transition_seconds'], transitions=spec.get('transitions'),
                                       look=spec.get('look') or 'none', letterbox=bool(spec.get('letterbox')),
                                       match_skin=bool(spec.get('match_skin')), master=bool(spec.get('master')),
+                                      **({'skin_shine': True} if spec.get('skin_shine') else {}),
                                       speaking=spec.get('speaking'),
                                       **({'overlays': laid} if laid else {}),
                                       width=spec.get('width'),

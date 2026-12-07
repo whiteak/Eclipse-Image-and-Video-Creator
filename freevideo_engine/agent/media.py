@@ -361,7 +361,7 @@ def _clip_levels(plans, starts, joins, overlaps, rate):
 
 def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions=None, look='none', letterbox=False,
              width=None, height=None, audio=True, progress=None, cancelled=None, smooth_sound=True, master=False,
-             match_skin=False, speaking=None, overlays=None):
+             match_skin=False, speaking=None, overlays=None, skin_shine=False):
     """Join trimmed clips into one 24 fps H.264/AAC MP4.
 
     `overlays` lays pictures over clips, picture only, while the clips' sound plays on (lay_plans): an app screen
@@ -371,6 +371,7 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
     side of every hard cut, so separately made shots do not jump in volume or click where they meet.
     `master` saves at MASTER_OPTIONS, for a file that will be encoded again.
     `match_skin` evens out skin colour between the clips of one film (skin_gains).
+    `skin_shine` rolls off bright shine on skin (film_look.skin_shine), an option, never a default.
     `speaking` says for each clip whether somebody speaks in it, so room tone is set under the dialogue (sound_gains).
 
     `transition` is how every clip hands over to the next (film_look.TRANSITIONS: a cut, a crossfade, or a styled
@@ -429,6 +430,8 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
         raise ValueError('master must be true or false')
     if type(match_skin) is not bool:
         raise ValueError('match_skin must be true or false')
+    if type(skin_shine) is not bool:
+        raise ValueError('skin_shine must be true or false')
     balance = colour_gains(_clip_colour(plans, width, height)) if match_skin and joins else []
     balance = balance if len(balance) == len(plans) else [(1., 1., 1.)] * len(plans)
     colours = skin_gains(_clip_skin(plans, width, height)) if match_skin and joins else []
@@ -451,6 +454,8 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
         if cancelled and cancelled():
             raise InterruptedError('Assembly cancelled')
         array = painter(array, written)
+        if skin_shine:
+            array = film_look.skin_shine(array)
         frame = av.VideoFrame.from_ndarray(np.ascontiguousarray(finisher(array, written)), format='rgb24')
         frame.pts, frame.time_base = written, Fraction(1, FPS)
         for packet in stream.encode(frame):

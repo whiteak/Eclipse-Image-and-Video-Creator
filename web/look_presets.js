@@ -2,7 +2,7 @@
 // on the Paste a film page as camera_look, never on by themselves. The words are the same as drama.LOOK_PRESETS (a test
 // keeps them the same); the server adds them to every shot, and storyboard.js to every picture.
 export const LOOK_PRESETS = {
-    commercial: {name: "Clean commercial", words: "Clean commercial look: crisp high-definition detail, bright soft even light, neutral white balance, true-to-life colours and natural skin tones, clean bright highlights, gentle contrast.", music: "modern, bright and confident, light electronic pulse"},
+    commercial: {name: "Clean commercial", words: "Clean commercial look: crisp high-definition detail, bright soft even light, neutral white balance, true-to-life colours and natural skin tones, soft controlled highlights on the skin, gentle contrast.", music: "modern, bright and confident, light electronic pulse"},
     night: {name: "Premium night (low-key)", words: "Premium low-key look: light only from the scene's own lamps and screens, deep true blacks with pools of shadow, controlled highlights, rich natural colour, faces lit softly and clearly.", music: "sleek late-night electronic, deep bass, slow groove"},
     luxury: {name: "Luxury", words: "Luxury look: high contrast with rich deep blacks, one sculpted soft key light shaping the face from the side with a gentle fall into shadow, glossy reflections on polished surfaces, a refined palette of blacks, golds and creams.", music: "elegant and minimal, soft piano and strings, slow tempo"},
     lifestyle: {name: "Warm lifestyle", words: "Warm lifestyle look: warm golden light on the faces, inviting honey-toned colour, glowing natural skin, soft low contrast, open bright shadows.", music: "warm acoustic guitar and light percussion, easy and upbeat"},

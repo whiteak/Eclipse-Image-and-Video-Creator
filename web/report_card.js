@@ -96,6 +96,9 @@ const css = `
 .fv-film .fv-film-edit-again{display:flex;gap:8px;flex-wrap:wrap}
 .fv-film .fv-film-edit-again input{flex:1 1 280px;padding:7px 10px;border-radius:8px;border:1px solid var(--fv-line,#2a2a35);background:transparent;color:inherit;font:inherit}
 .fv-film .fv-film-edit-actions{display:flex;gap:8px}
+.fv-film .fv-film-edit-block{display:flex;flex-direction:column;gap:12px;padding:10px;border:1px solid var(--fv-line,#2a2a35);border-radius:10px}
+.fv-film .fv-film-edit-move{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.fv-film .fv-film-edit-move .fv-film-edit-place{font-weight:600;margin-right:6px}
 .fv-film .fv-film-live-open{margin-top:12px}
 .fv-film .fv-film-live{position:relative}
 .fv-film .fv-film-live .fv-film-live-hide{position:absolute;top:12px;right:12px;min-height:28px;padding:0 12px;font-size:12px}

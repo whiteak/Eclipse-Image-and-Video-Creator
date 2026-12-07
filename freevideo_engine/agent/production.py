@@ -803,12 +803,48 @@ def _kept_standing(shot):
         any(t['take'] == r['take'] and t['state'] == 'succeeded' and not t['stale'] for t in shot['takes']) for r in rows)
 
 
-def finish(state, *, by, transition=None, look=None, letterbox=None, pieces=None, now):
+def ordered(state, order=None):
+    """The production's shots in the order a join puts them: `order` (shot ids, from Change the film) or as written."""
+    if not order:
+        return list(state['shots'])
+    by_id = {shot['id']: shot for shot in state['shots']}
+    return [by_id[identity] for identity in order]
+
+
+def join_shots(state, join):
+    """The shots of a join in its order; a join from before shots could be moved keeps the written order."""
+    return ordered(state, (join or {}).get('order'))
+
+
+def _order(state, order):
+    """Check a new order of the shots (every shot id once). A shot that carries on from the shot before it (filmed from
+    its last frame) must still follow it, so the two move together. Returns None for the order as written."""
+    if order is None:
+        return None
+    ids = [shot['id'] for shot in state['shots']]
+    if (not isinstance(order, list) or len(order) != len(ids) or set(order) != set(ids)
+            or any(not isinstance(identity, str) for identity in order)):
+        _invalid([dict(path='/order', message='must list every shot of the film once')])
+    laid = {s.get('id') for s in state['screenplay'].get('shots') or () if isinstance(s, dict) and s.get('over') is not None}
+    joined = [identity for identity in order if identity not in laid]   # cutaways go with their host shot, not here
+    for shot in state['shots']:
+        if shot['continues'] and shot['index'] > 1 and shot['id'] in joined:
+            parent = state['shots'][shot['index'] - 2]['id']
+            at = joined.index(shot['id'])
+            if not at or joined[at - 1] != parent:
+                _invalid([dict(path='/order', message='shot %s carries on from shot %s and must follow it' % (shot['id'], parent))])
+    return None if order == ids else list(order)
+
+
+def finish(state, *, by, transition=None, look=None, letterbox=None, pieces=None, order=None, now):
     """Snapshot the chosen refs for a new join, retaining every previous output.
 
     `pieces` maps a shot id to [{take, start, end}] to join those parts of its takes instead of the chosen take.
-    `look` and `letterbox` finish every frame (film_look); left out, the screenplay's own are used."""
+    `look` and `letterbox` finish every frame (film_look); left out, the screenplay's own are used.
+    `order` lists the shot ids in a new order (Change the film); the takes are joined again as they are, nothing is
+    filmed again. It is kept, so later joins (after a reshoot) keep it; left out, the last order given stands."""
     _editable(state, by)
+    order = _order(state, order if order is not None else state.get('order'))
     missing = _missing(state)
     if missing:
         raise ProductionError('not_ready', 'Every shot needs a succeeded, non-stale chosen take.',
@@ -823,7 +859,7 @@ def finish(state, *, by, transition=None, look=None, letterbox=None, pieces=None
     if type(letterbox) is not bool:
         _invalid([dict(path='/letterbox', message='must be true or false')])
     finish_look = dict(look=look, letterbox=True) if letterbox else ({'look': look} if look != 'none' else {})
-    refs = [_chosen(shot)['job'] for shot in state['shots']]
+    refs = [_chosen(shot)['job'] for shot in ordered(state, order)]
     # A crossfade overlaps every neighbouring clip, which would dissolve the cuts inside a shot too.
     # Parts kept with a chosen take stand while their takes do; parts given now replace them for that shot.
     if by != 'user':
@@ -835,13 +871,14 @@ def finish(state, *, by, transition=None, look=None, letterbox=None, pieces=None
     current = next((j for j in state['joins'] if j['ref'] == state['current_join']), None)
     if (current and current['state'] in ACTIVE and current['takes'] == refs and current['transition'] == transition
             and current.get('pieces') == parts and current.get('look', 'none') == look
-            and current.get('letterbox', False) == letterbox):
+            and current.get('letterbox', False) == letterbox and current.get('order') == order):
         return
     draft = deepcopy(state)
+    draft['order'] = order
     ref = '%s:join%d' % (state['id'], len(state['joins']) + 1)
     draft['joins'].append(dict(ref=ref, takes=refs, transition=transition, state='waiting', by=by,
                                revision=state['revision'] + 1, library_id=None, seconds=None, error=None,
-                               **finish_look, **({'pieces': parts} if parts else {})))
+                               **finish_look, **({'pieces': parts} if parts else {}), **({'order': order} if order else {})))
     draft['current_join'], draft['cancelled'] = ref, False
     _commit(state, draft, now)
 
@@ -935,6 +972,7 @@ def view(state):
     result = {key: deepcopy(state[key]) for key in ('id', 'title', 'revision', 'status', 'director', 'created_at',
                                                    'updated_at', 'screenplay', 'decisions', 'outputs')}
     result['paused'] = deepcopy(state.get('paused'))
+    result['order'] = deepcopy(state.get('order'))   # shot ids as the user moved them in Change the film; None as written
     public_states = {'waiting': 'queued', 'cancelling': 'running', 'interrupted': 'failed'}
     current = next((j for j in state['joins'] if j['ref'] == state['current_join']), None)
     result['join'] = (dict(state=public_states.get(current['state'], current['state']),
