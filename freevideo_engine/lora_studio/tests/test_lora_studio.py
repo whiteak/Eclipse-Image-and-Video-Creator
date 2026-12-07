@@ -445,7 +445,7 @@ class OneStopTests(unittest.TestCase):
         self.assertFalse(result['existing'])
         self.assertEqual((dataset['name'], dataset['kind'], dataset['class_word']), ('Maya', 'character', 'woman'))
         self.assertEqual((result['added'], result['missing']), (3, 1))
-        self.assertEqual(dataset['lora'], dict(cast_id='c0000000000a1', strength=1.0))
+        self.assertEqual(dataset['lora'], dict(cast_id='c0000000000a1', strength=1.0, recipe={}))
         front = next(i for i in dataset['items'] if i['id'] == dataset['reference'])
         self.assertIn('from_card', front['notes'])
         # Character sets start on the settings that trained the working cast LoRAs.
@@ -475,11 +475,18 @@ class OneStopTests(unittest.TestCase):
         with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
             second = self.context.from_card(dict(cast_id='c0000000000a1', new_version=True))['dataset']
         self.assertEqual(second['name'], 'Maya v2')
+        self.store.link('c0000000000a1', dict(self.store.links()['c0000000000a1'], prompt_suffix='wearing a green parka',
+                                              size=[832, 1472], first_frames={'close': 'refs/maya_close.png'}))
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
+            second = self.context.from_card(dict(cast_id='c0000000000a1', new_version=True))['dataset']   # Maya v3 carries the recipe
+
         self.assertEqual(second['trigger'], first['trigger'])
         self.assertEqual(self.store.links()['c0000000000a1']['dataset'], first['id'])
         with mock.patch('freevideo_engine.keeping.notify'):
             self.finish_run(second, 'Maya_%s' % second['trigger'])
         self.assertEqual(self.store.links()['c0000000000a1']['dataset'], second['id'])
+        link = self.store.links()['c0000000000a1']
+        self.assertEqual((link['prompt_suffix'], link['size'], link['first_frames']), ('wearing a green parka', [832, 1472], {'close': 'refs/maya_close.png'}))
         self.assertIsNone(self.store.get(first['id'])['lora']['cast_id'])   # the old set lets go of the card
 
     def test_a_run_cut_off_by_a_restart_is_settled(self):

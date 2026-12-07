@@ -291,7 +291,7 @@ class Context:
                     front = result['item']['id']
         if front:
             self.store.update(value['id'], dict(reference=front))
-        self.store.set_lora(value['id'], dict(cast_id=card['id'], strength=1.0))
+        self.store.set_lora(value['id'], dict(cast_id=card['id'], strength=1.0, recipe=self.carried_recipe(card['id'])))
         return dict(dataset=self.store.get(value['id']), existing=False, added=added, missing=missing)
 
     # Bring in a training folder made outside a set --------------------------------------------------------
@@ -374,7 +374,7 @@ class Context:
             self.store.record(value['id'], 'runs', dict(id='imported', phase='complete', ended_at=store_module.now(),
                                                         output=str(folder / 'output'), steps=settings.get('steps')))
         if card:
-            self.store.set_lora(value['id'], dict(cast_id=card['id'], strength=1.0))
+            self.store.set_lora(value['id'], dict(cast_id=card['id'], strength=1.0, recipe=self.carried_recipe(card['id'])))
         return dict(dataset=self.store.get(value['id']), added=added)
 
     # Trainer setup from the page ----------------------------------------------------------------------------
@@ -431,6 +431,21 @@ class Context:
         if done.returncode != 0:
             raise ValueError('hf_login_failed')
         return dict(ok=True)
+
+    def carried_recipe(self, cast_id):
+        """The card's current recipe (outfit words, size, first-frame stills) for a set that will take over the card,
+        so a new version or a brought-in folder keeps what @Name already brings."""
+        link = self.store.links().get(cast_id)
+        if not isinstance(link, dict):
+            return {}
+        recipe = {}
+        if link.get('prompt_suffix'):
+            recipe['prompt_suffix'] = link['prompt_suffix']
+        if isinstance(link.get('size'), list):
+            recipe['size'] = list(link['size'])
+        if isinstance(link.get('first_frames'), dict):
+            recipe['first_frames'] = dict(link['first_frames'])
+        return recipe
 
     def card_lora(self, body):
         """What the Cast page shows for a card: its LoRA, outfit words and set, and a run in progress."""
@@ -695,7 +710,9 @@ class Context:
             log.info('[Eclipse] LoRA Studio could not save the trigger words: %s', error)
         lora = dict(name=name, file=path, step=step, installed_at=store_module.now(),
                     strength=(dataset.get('lora') or {}).get('strength', 1.0),
-                    cast_id=(dataset.get('lora') or {}).get('cast_id'))
+                    cast_id=(dataset.get('lora') or {}).get('cast_id'),
+                    # The card's recipe stays: a promoted checkpoint or a retrain used to drop its stills and outfit words.
+                    **({'recipe': dataset['lora']['recipe']} if (dataset.get('lora') or {}).get('recipe') else {}))
         self.store.set_lora(dataset_id, lora)
         if lora.get('cast_id'):
             self.store.link(lora['cast_id'], self.link_entry(dataset, lora))
@@ -797,8 +814,10 @@ class Context:
                      trigger_words=self.trigger_words(dataset))
         recipe = lora.get('recipe') or {}
         items = {row['id']: row for row in dataset['items']}
-        frames = {shot: self.store.input_name(dataset['id'], items[item]) for shot, item in (recipe.get('first_frames') or {}).items()
-                  if item in items}
+        # A still is a picture of the set, or (carried over from the card's earlier LoRA) a file in the input folder.
+        frames = {shot: self.store.input_name(dataset['id'], items[item]) if item in items else item
+                  for shot, item in (recipe.get('first_frames') or {}).items()
+                  if item in items or (isinstance(item, str) and '/' in item and '..' not in item.split('/'))}
         if frames:
             entry['first_frames'] = frames
         if recipe.get('prompt_suffix'):
