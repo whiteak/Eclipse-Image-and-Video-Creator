@@ -71,3 +71,8 @@ html .fv-cast-empty-actions button.fv-action.fv-action-primary:hover:not(:disabl
 .fv-cast-voice-status:empty{display:none}
 .fv-cast-voice-status[data-state=pass]{color:var(--fv-ok,#7fd18b)}
 .fv-cast-voice-status[data-state=fail]{color:var(--fv-bad,#ff8a80)}
+
+/* The card's trained look (LoRA): the outfit words fold away under a small summary. */
+.fv-cast-lora-words { margin: 4px 0 8px; font-size: 12px; color: var(--fv-muted, #9a9a9a); }
+.fv-cast-lora-words summary { cursor: pointer; }
+.fv-cast-lora-words p { margin: 6px 0 0; line-height: 1.45; }

@@ -405,6 +405,122 @@ class TrainingTests(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
+class OneStopTests(unittest.TestCase):
+    """A character goes from its cast card to a trained, linked LoRA without leaving Eclipse (7 Dec 2026)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.folders = Folders(self.tmp)
+        self.context = Context(self.folders)
+        self.store = self.context.store
+        cast = Path(self.tmp) / 'output' / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
+        cast.mkdir(parents=True)
+        pictures = Path(self.tmp) / 'input' / 'freevideo' / 'agent' / 'c0000000000a1'
+        pictures.mkdir(parents=True)
+        images_ = []
+        for seed, label in enumerate(('front', 'face', 'side')):
+            (pictures / ('%s.png' % label)).write_bytes(picture(seed * 7 + 3))
+            images_.append(dict(label=label, media=dict(file='freevideo/agent/c0000000000a1/%s.png' % label)))
+        images_.append(dict(label='back', media=dict(file='freevideo/agent/c0000000000a1/gone.png')))
+        card = dict(id='c0000000000a1', kind='character', name='Maya', description='A woman in her thirties, red hair',
+                    images=images_)
+        (cast / 'c0000000000a1.json').write_text(json.dumps(dict(card=card)), encoding='utf-8')
+        (cast / 'c0000000000b2.json').write_text(json.dumps(dict(card=dict(id='c0000000000b2', kind='setting', name='Bar'))), encoding='utf-8')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def finish_run(self, dataset, name='Maya_mayav'):
+        output = Path(self.tmp) / 'output' / 'run'
+        output.mkdir(exist_ok=True)
+        (output / ('%s_000000500.safetensors' % name)).write_bytes(b'1')
+        (output / ('%s.safetensors' % name)).write_bytes(b'12')
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
+            return self.context.finished(dict(dataset=dataset['id'], id='r1', phase='complete', output=str(output), steps=1000))
+
+    def test_a_card_becomes_a_set_tied_to_it(self):
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
+            result = self.context.from_card(dict(cast_id='c0000000000a1'))
+        dataset = result['dataset']
+        self.assertFalse(result['existing'])
+        self.assertEqual((dataset['name'], dataset['kind'], dataset['class_word']), ('Maya', 'character', 'woman'))
+        self.assertEqual((result['added'], result['missing']), (3, 1))
+        self.assertEqual(dataset['lora'], dict(cast_id='c0000000000a1', strength=1.0))
+        front = next(i for i in dataset['items'] if i['id'] == dataset['reference'])
+        self.assertIn('from_card', front['notes'])
+        # Character sets start on the settings that trained the working cast LoRAs.
+        self.assertEqual({k: dataset['settings'][k] for k in ('rank', 'resolution', 'steps')}, dict(rank=32, resolution=768, steps=1000))
+        # Asked again, the card's own set opens.
+        again = self.context.from_card(dict(cast_id='c0000000000a1'))
+        self.assertTrue(again['existing'])
+        self.assertEqual(again['dataset']['id'], dataset['id'])
+        with self.assertRaises(ValueError):
+            self.context.from_card(dict(cast_id='c0000000000b2'))   # a scene has no LoRA of its own
+        with self.assertRaises(ValueError):
+            self.context.from_card(dict(cast_id='../x'))
+
+    def test_training_links_the_card_and_a_new_version_takes_over(self):
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
+            first = self.context.from_card(dict(cast_id='c0000000000a1'))['dataset']
+        with mock.patch('freevideo_engine.keeping.notify') as notify:
+            result = self.finish_run(first, 'Maya_%s' % first['trigger'])
+        self.assertEqual(result['phase'], 'complete')
+        link = self.store.links()['c0000000000a1']
+        self.assertEqual(link['dataset'], first['id'])
+        self.assertTrue(notify.called)
+        shown = self.context.card_lora(dict(cast_id='c0000000000a1'))
+        self.assertEqual(shown['link']['dataset'], first['id'])
+        self.assertEqual([row['id'] for row in shown['sets']], [first['id']])
+        # A new version: same trigger, the card keeps the first LoRA until the new one is installed.
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
+            second = self.context.from_card(dict(cast_id='c0000000000a1', new_version=True))['dataset']
+        self.assertEqual(second['name'], 'Maya v2')
+        self.assertEqual(second['trigger'], first['trigger'])
+        self.assertEqual(self.store.links()['c0000000000a1']['dataset'], first['id'])
+        with mock.patch('freevideo_engine.keeping.notify'):
+            self.finish_run(second, 'Maya_%s' % second['trigger'])
+        self.assertEqual(self.store.links()['c0000000000a1']['dataset'], second['id'])
+        self.assertIsNone(self.store.get(first['id'])['lora']['cast_id'])   # the old set lets go of the card
+
+    def test_a_run_cut_off_by_a_restart_is_settled(self):
+        import os
+        import time
+        dataset = self.store.create(dict(name='Ann', kind='character'))
+        output = Path(self.tmp) / 'out'
+        for run_id, files in (('r1', ('Ann_x_000000500.safetensors', 'Ann_x.safetensors')), ('r2', ('Ann_x_000000250.safetensors',)), ('r3', ())):
+            folder = output / run_id
+            folder.mkdir(parents=True)
+            for name in files:
+                (folder / name).write_bytes(b'1')
+            log = self.store.root / dataset['id'] / 'runs' / run_id
+            log.mkdir(parents=True)
+            (log / 'log.txt').write_text('x', encoding='utf-8')
+            self.store.record(dataset['id'], 'runs', dict(id=run_id, phase='running', steps=1000, output=str(folder)))
+        old = time.time() - 3600
+        for run_id in ('r1', 'r2'):
+            os.utime(self.store.root / dataset['id'] / 'runs' / run_id / 'log.txt', (old, old))
+        with mock.patch('freevideo_engine.keeping.notify'):
+            settled = self.context.reconcile()
+        self.assertEqual(sorted(settled), [(dataset['id'], 'r1', 'complete'), (dataset['id'], 'r2', 'stopped')])
+        runs = {r['id']: r for r in self.store.get(dataset['id'])['runs']}
+        self.assertTrue(runs['r1']['lora'])                       # installed after the restart
+        self.assertEqual((runs['r2']['phase'], runs['r2']['saves']), ('stopped', 1))
+        self.assertEqual(runs['r3']['phase'], 'running')          # its log is fresh: still training outside Eclipse
+        self.assertEqual(self.context.outside, (dataset['id'], 'r3'))   # so a second run is refused until it ends
+        with mock.patch.object(self.context, 'trainer', return_value=dict(models_dir='', folder='', ready=False)), \
+                mock.patch.object(self.context, 'vram_gb', return_value=16):
+            self.store.record(dataset['id'], 'runs', dict(runs['r2']))
+            warnings = self.context.train_plan(dict(dataset=dataset['id']))['warnings']
+        self.assertTrue(any('stopped when Eclipse closed' in w for w in warnings))
+
+    def test_practice_pictures_stay_natural(self):
+        words = ' '.join(row['prompt'] for row in plans.CHARACTER).lower()
+        for exaggerated in ('mouth wide open', 'teeth clenched', 'furious', 'neon', 'big warm smile showing the teeth'):
+            self.assertNotIn(exaggerated, words)
+        self.assertEqual(store.KIND_SETTINGS['character']['steps'], 1000)
+        self.assertNotIn('object', store.KIND_SETTINGS)
+
+
 if __name__ == '__main__':
     unittest.main()
 

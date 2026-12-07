@@ -46,6 +46,7 @@ const ERRORS = {
     busy: 'The model is busy with another job; trying again shortly.', busy_video: 'A video is being made; pictures wait until it ends.',
     model_missing: 'The prompt model is not installed. Install it in Eclipse (Create → Enhance prompt) first.',
     lora_not_found: 'That LoRA file is not in ComfyUI\'s LoRA list.', unknown_checkpoint: 'That checkpoint is gone.',
+    unknown_card: 'That cast card no longer exists.', invalid_kind: 'Only characters and props can have a LoRA made from their card.',
 };
 const message = error => ERRORS[error?.code] || error?.message || String(error);
 class Failure extends Error { constructor(code, detail = {}) { super(code); this.code = code; Object.assign(this, detail); } }
@@ -544,7 +545,7 @@ async function renderTrain() {
     host.replaceChildren(
         el('div', {class: 'card'}, el('h2', {text: 'Training settings'}), form,
             el('div', {class: 'row'}, act('Save settings', async () => { await save(); toast('Saved.'); renderTrain(); }),
-                el('span', {class: 'muted', text: 'Defaults suit a character or object on a 16 GB card: 1500 steps, rank 16, 512 px, a checkpoint every 125 steps. The best one is often well before the end (a 768 px run peaked at step 1000 of 2500), so test a few checkpoints below and use the best.'}))),
+                el('span', {class: 'muted', text: ds.kind === 'character' ? 'Character defaults are what trained the working cast LoRAs on a 16 GB card: rank 32, 768 px, 1000 steps, a checkpoint every 125 steps. The best one is usually between step 625 and 1000, so compare checkpoints on Use & test and use the best.' : 'Defaults suit an object or style on a 16 GB card: 1500 steps, rank 16, 512 px, a checkpoint every 125 steps. The best one is often well before the end, so compare checkpoints on Use & test and use the best.'}))),
         el('div', {class: 'card'}, el('h2', {text: 'Train on this PC (MiniMax H3 video LoRA)'}), planBox, progressBox),
         el('div', {class: 'card'}, el('h2', {text: 'Export instead'}),
             el('p', {class: 'muted', text: 'Pictures with matching .txt captions in the layout each trainer expects, with a ready config for ai-toolkit and Musubi.'}),
@@ -807,10 +808,22 @@ function datasetDialog(existing = null) {
     };
     kinds.addEventListener('change', syncShape);
     const save = el('button', {class: 'btn primary', text: existing ? 'Save' : 'Create'});
-    dialog.replaceChildren(el('h2', {style: 'margin-top:0', text: existing ? 'LoRA details' : 'New LoRA'}), kinds, shapeRow,
+    // A new set can start from a cast card: its name, description and pictures come in, and the trained LoRA links to it.
+    const fromCard = existing ? null : el('div', {class: 'card', style: 'margin:0 0 12px'}, el('div', {class: 'muted', text: 'Loading cast cards…'}));
+    if (fromCard) Promise.all([agent.cards('character'), agent.cards('prop')]).then(([people, props]) => {
+        const cards = [...people, ...props];
+        if (!cards.length) { fromCard.replaceChildren(el('div', {class: 'muted', text: 'Tip: make a character in Eclipse\'s Cast first and you can start its LoRA from there, pictures and all.'})); return; }
+        const pick = el('select', {}, cards.map(card => el('option', {value: card.id, text: `${card.name} (${card.kind === 'prop' ? 'prop' : 'character'})`})));
+        const go = act('Start from this card', async () => { dialog.close(); await startFromCard(pick.value); }, 'primary');
+        fromCard.replaceChildren(el('b', {text: 'Start from a cast card'}), el('div', {class: 'muted', style: 'margin:4px 0 8px', text: 'Its name, description and pictures come in, and the finished LoRA links to the card by itself.'}), el('div', {class: 'row'}, pick, go));
+    }).catch(() => { fromCard.remove(); });
+    dialog.replaceChildren(el('h2', {style: 'margin-top:0', text: existing ? 'LoRA details' : 'New LoRA'}), fromCard, existing ? null : el('div', {class: 'muted', style: 'margin-bottom:6px', text: 'Or start from scratch:'}), kinds, shapeRow,
         el('label', {class: 'f', style: 'margin-top:12px'}, 'Name', name),
         el('div', {class: 'row'}, el('label', {class: 'f'}, 'Trigger word', trigger), el('label', {class: 'f'}, 'Class word', cls)),
         el('label', {class: 'f', style: 'margin-top:10px'}, 'Description', description), letteringRow,
+        existing?.lora?.cast_id ? el('div', {class: 'card', style: 'margin:12px 0 0'}, el('b', {text: 'New version'}),
+            el('div', {class: 'muted', style: 'margin:4px 0 8px', text: 'A new outfit, or a better set? Start a fresh set from the linked cast card\'s pictures as they are now. It keeps the same trigger word, and the card keeps this LoRA until the new one has trained.'}),
+            act('Start a new version', async () => { dialog.close(); await startFromCard(existing.lora.cast_id, true); })) : null,
         el('div', {class: 'row', style: 'justify-content:flex-end;margin-top:14px'}, el('button', {class: 'btn ghost', text: 'Cancel', onclick: () => dialog.close()}), save));
     save.addEventListener('click', async () => {
         save.disabled = true;
@@ -822,6 +835,15 @@ function datasetDialog(existing = null) {
         } catch (error) { toast(message(error), true); save.disabled = false; }
     });
     dialog.showModal(); syncShape(); name.focus();
+}
+
+// A set made from a cast card (or the card's own set when it has one). With newVersion a fresh set starts, for a new
+// outfit or a better set; the card keeps its current LoRA until the new one is trained.
+async function startFromCard(castId, newVersion = false) {
+    const result = await studio('from-card', {cast_id: castId, ...(newVersion ? {new_version: true} : {})});
+    await refreshList(); await openDataset(result.dataset.id);
+    if (result.existing) toast(`This card already has a set: "${result.dataset.name}". To retrain with new pictures or a new outfit, use "New version" under Details.`);
+    else toast(`Made "${result.dataset.name}" with ${result.added} picture${result.added === 1 ? '' : 's'} from the card${result.missing ? ` (${result.missing} could not be read)` : ''}. Next: Coverage fills the angles and expressions.`);
 }
 
 // ── Start ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -838,8 +860,13 @@ async function start() {
     for (const button of document.querySelectorAll('#tabs button')) button.addEventListener('click', () => { state.tab = button.dataset.tab; clearTimeout(state.trainTimer); renderTab(); });
     await refreshList();
     let last = null; try { last = localStorage.getItem('loraStudio.last'); } catch {}
-    const wanted = new URLSearchParams(location.search).get('dataset') || last;
-    if (wanted && state.datasets.some(row => row.id === wanted)) openDataset(wanted);
+    const query = new URLSearchParams(location.search);
+    const wanted = query.get('dataset') || last;
+    if (query.get('card')) {
+        // Opened from a card on Eclipse's Cast page: its set, made now when it has none.
+        try { await startFromCard(query.get('card'), query.has('new')); } catch (error) { toast(message(error), true); }
+        history.replaceState(null, '', location.pathname);
+    } else if (wanted && state.datasets.some(row => row.id === wanted)) openDataset(wanted);
     if (state.info.training?.phase === 'running') { const note = $('#gpu-note'); note.hidden = false; note.className = 'pill warn'; note.textContent = 'A LoRA is training: the GPU is busy'; }
 }
 start();
