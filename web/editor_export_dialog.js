@@ -6,7 +6,19 @@ import {isolateDialogKeys, listenDialogKey, routeDialogKey} from './dialog_keys.
 import {translatorFor} from './i18n.js';
 
 export const EXPORT_SETTINGS_KEY = 'freevideo.editor.export-settings';
-const defaults = {short: null, quality: 'high', range: 'whole', only: null, sound_format: 'm4a', fps: 24, audio: null};
+const defaults = {short: null, quality: 'high', range: 'whole', only: null, sound_format: 'm4a', fps: 24, audio: null, made_for: null, loudness: 'off'};
+// Where the video is going: its shape and loudness in one choice (freevideo_engine/editor_export_options.py ASPECTS, LOUDNESS).
+export const MADE_FOR = Object.freeze({youtube: {aspect: '16:9', loudness: 'online'}, vertical: {aspect: '9:16', loudness: 'online'},
+    square: {aspect: '1:1', loudness: 'online'}, feed: {aspect: '4:5', loudness: 'online'}});
+export const LOUDNESS = Object.freeze(['off', 'online', 'broadcast']);
+const ASPECTS = {'16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:5': [4, 5]};
+// The frame an export of this shape gets: the short side as chosen (or the edit's), the long side from the shape, even.
+export function shapedSize(record, short, aspect) {
+    if (!ASPECTS[aspect]) return null;
+    const side = short ?? Math.min(record.width, record.height), [w, h] = ASPECTS[aspect];
+    const long = Math.max(2, 2 * Math.round(side * Math.max(w, h) / Math.min(w, h) / 2));
+    return w >= h ? {width: long, height: side} : {width: side, height: long};
+}
 export const FRAME_RATES = [24, 48, 60];
 const active = new WeakSet();
 const style = document.createElement('link');
@@ -54,6 +66,9 @@ function settings(record, selection, value, {remembered = false, fps = true} = {
         audio: !remembered && value.audio === 'lossless' ? 'lossless' : null,
         // 48/60 only where this machine can make the frames in between.
         fps: fps && FRAME_RATES.includes(value.fps) ? value.fps : defaults.fps,
+        // Like sound-only, the shape and the loudness are chosen each time, never remembered.
+        made_for: !remembered && MADE_FOR[value.made_for] ? value.made_for : null,
+        loudness: !remembered && LOUDNESS.includes(value.loudness) ? value.loudness : 'off',
     };
 }
 
@@ -65,7 +80,9 @@ export function exportOptions(record, selection, value) {
         if (clean.short != null) options.short = clean.short;
         if (clean.fps !== defaults.fps) options.fps = clean.fps;
         if (clean.audio === 'lossless' && hasSound(record, clean.range === 'selected' ? exportRange(record, selection) : null)) options.audio = 'lossless';
+        if (clean.made_for) options.aspect = MADE_FOR[clean.made_for].aspect;
     }
+    if (clean.loudness !== 'off') options.loudness = clean.loudness;
     if (clean.range === 'selected') options.range = exportRange(record, selection);
     return options;
 }
@@ -114,7 +131,12 @@ export async function openExportDialog({parent, state, sources, t = translatorFo
         const controls = el('div', 'fv-ed-export-segments');
         controls.setAttribute('role', 'group'); controls.setAttribute('aria-label', label); controls.dataset.option = name;
         for (const [choice, text] of choices) {
-            const node = button(text, () => { value[name] = choice; update(); });
+            const node = button(text, () => {
+                value[name] = choice;
+                // Picking where it is going also sets the loudness that place expects (it can still be changed after).
+                if (name === 'made_for') value.loudness = choice ? MADE_FOR[choice].loudness : 'off';
+                update();
+            });
             node.dataset.value = String(choice ?? 'same'); node.dataset.label = text; controls.append(node);
         }
         row.append(title, controls); host.append(row); groups.push({name, row, controls, choices});
@@ -122,11 +144,14 @@ export async function openExportDialog({parent, state, sources, t = translatorFo
     }
     group('short', t('Frame size', '画面大小'), exportSizes(state.record).map(size => [size.short,
         size.short == null ? t('Same as the edit', '与剪辑相同') : `${size.width} × ${size.height}`]));
+    group('made_for', t('Made for', '用途'), [[null, t('Edit\'s shape', '原比例')], ['youtube', 'YouTube 16:9'], ['vertical', t('Reels / TikTok 9:16', '竖屏 9:16')],
+        ['square', t('Square 1:1', '方形 1:1')], ['feed', t('Feed 4:5', '信息流 4:5')]]);
     group('quality', t('Quality', '画质'), [['high', t('High', '高')], ['standard', t('Standard', '标准')], ['small', t('Small file', '省空间')]]);
     // Without a graphics card the group is left out, not shown greyed.
     if (fps) group('fps', t('Frame rate', '帧率'), FRAME_RATES.map(rate => [rate, String(rate)]));
     // Without sound in the range or with audio only the group is greyed, not hidden, so the window keeps its height.
     group('audio', t('Sound', '声音'), [[null, t('Compatible', '通用')], ['lossless', t('Lossless', '无损')]]);
+    group('loudness', t('Loudness', '响度'), [['off', t('As mixed', '按混音')], ['online', t('Online −14 LUFS', '网络 −14 LUFS')], ['broadcast', t('TV −23 LUFS', '电视 −23 LUFS')]]);
     group('range', t('Range', '范围'), [['whole', t('Whole edit', '整条')], ['selected', t('Selected range', '选中的范围')]]);
     const contentRow = group('only', t('Content', '内容'), [[null, t('Video and audio', '画面和声音')], ['sound', t('Audio only', '只声音')]]);
     const formatRow = group('sound_format', t('Audio only', '只声音'), [['m4a', 'M4A'], ['wav', 'WAV']], contentRow);
@@ -159,12 +184,19 @@ export async function openExportDialog({parent, state, sources, t = translatorFo
         const sound = value.only === 'sound';
         for (const {name, controls, choices} of groups) [...controls.children].forEach((node, i) => {
             node.setAttribute('aria-pressed', String(value[name] === choices[i][0]));
-            node.disabled = sound && ['short', 'quality', 'fps'].includes(name)
+            node.disabled = sound && ['short', 'quality', 'fps', 'made_for'].includes(name)
+                || name === 'loudness' && !audible
                 || name === 'range' && choices[i][0] === 'selected' && !exportRange(state.record, state.selection)
                 || name === 'only' && choices[i][0] === 'sound' && !audible
                 || name === 'audio' && (sound || !audible);
         });
         formatRow.hidden = !sound;
+        // The sizes read in the chosen shape, so a tall or square video shows its real frame.
+        const sizeGroup = groups.find(item => item.name === 'short');
+        [...sizeGroup.controls.children].forEach((node, i) => {
+            const short = sizeGroup.choices[i][0], shaped = value.made_for && shapedSize(state.record, short, MADE_FOR[value.made_for].aspect);
+            node.textContent = shaped ? `${shaped.width} × ${shaped.height}` : node.dataset.label;
+        });
         const range = chosenRange(), parts = affected(), n = parts.length;
         const seconds = sound ? 0 : generatingSeconds(state.record, range);
         pending.hidden = !seconds;
@@ -172,7 +204,8 @@ export async function openExportDialog({parent, state, sources, t = translatorFo
         links.hidden = sound || !n; notices.hidden = links.hidden && pending.hidden;
         if (dialog.open) fitSegments();
         fit.disabled = parts.some(clip => ['queued', 'running'].includes(clip.pending));
-        const size = exportSizes(state.record).find(size => size.short === value.short) || state.record;
+        const size = (value.made_for && shapedSize(state.record, value.short, MADE_FOR[value.made_for].aspect))
+            || exportSizes(state.record).find(size => size.short === value.short) || state.record;
         // Same rounding as the player's total, so one edit never reads 0:31 there and 0:32 here.
         const total = model.exportFrames(state.record), part = range && !(range.start === 0 && range.frames === total);
         const time = part ? `${transportTime(range.start)} – ${transportTime(range.start + range.frames)}` : transportTime(total);

@@ -56,7 +56,26 @@ def track_fields(raw):
         if raw['stem'] not in STEM_TRACKS:
             raise ValueError('Invalid audio track flag')
         result['stem'] = raw['stem']
+    # The mixer: a sound track's level in dB and its place between left and right.
+    for name, (low, high) in MIX_RANGES.items():
+        if name in raw:
+            value = raw[name]
+            if (raw.get('kind') != 'audio' or type(value) not in (int, float) or not math.isfinite(value)
+                    or not low <= value <= high):
+                raise ValueError('Invalid track mix')
+            if value:
+                result[name] = value
     return result
+
+
+MIX_RANGES = {'gain_db': (-24, 12), 'pan': (-1, 1)}
+
+
+def mix_gains(track):
+    """(left, right) gains of a track's level and balance; (1, 1) for an untouched track."""
+    level = 10 ** (track.get('gain_db', 0) / 20)
+    pan = track.get('pan', 0)
+    return level * min(1., 1 - pan), level * min(1., 1 + pan)
 
 
 def track_audible(track, tracks):
@@ -184,7 +203,12 @@ def apply_track_audio(block, block_start, track, tracks, *, rate=48000, fps=24, 
                 offset = data.shape[1] - size if name == 'right_head' else 0
                 added[:, a - block_start:b - block_start] += (data[:, offset + a - begin:offset + b - begin]
                     * gain(np.arange(a, b))[None, :] * clip.get('volume', 1))
-    return output + added
+    output += added
+    left, right = mix_gains(track)
+    if (left, right) != (1, 1) and output.shape[0] == 2:
+        output[0] *= left
+        output[1] *= right
+    return output
 
 
 # Lower during speech: a clip with duck=True sits DUCK_DB lower wherever another audible clip has speech,

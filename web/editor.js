@@ -24,6 +24,7 @@ import {createAdjustPanel} from './editor_adjust.js';
 import {createAdjustPicture} from './editor_adjust_picture.js';
 import {createAdjustColor} from './editor_adjust_color.js';
 import {createAdjustEffects} from './editor_adjust_effects.js';
+import {createMixer} from './editor_mixer.js';
 import {pictureSession} from './editor_picture_session.js';
 import {createPictureTools} from './editor_frame.js';
 import {openExportDialog} from './editor_export_dialog.js';
@@ -2034,9 +2035,14 @@ export function openEditor({api, app, from = null, panel = {}, components: given
     actions.runSecondPass = runSecondPass;
     const recordTool = toolButton(t('Record', '录音'), RECORD_ICON, () => {}, 'fv-ed-record-toggle'); recordTool.setAttribute('aria-pressed', 'false'); recordTool.dataset.tourId = 'record-entry';
     tip(recordTool, {name: t('Record', '录音'), use: t('Record from the microphone at the playhead', '用麦克风从播放头处录一段')});
-    historyTools.append(toolUndo, toolRedo); editTools.append(split, remove, closeGap, previous, recordTool);
+    // The mixer: every sound track's level and left/right place (editor_mixer.js).
+    const mixerTool = toolButton(t('Mixer', '混音台'), 'M4 2v12M8 2v12M12 2v12M2.5 10h3M6.5 5h3M10.5 8h3', () => mixer.toggle(), 'fv-ed-mixer-toggle');
+    mixerTool.setAttribute('aria-expanded', 'false');
+    tip(mixerTool, {name: t('Mixer', '混音台'), use: t('Level and left/right place of each sound track', '每条声音轨道的音量和左右位置')});
+    const mixer = createMixer({state, t, anchor: mixerTool, onError: value => error(value)});
+    historyTools.append(toolUndo, toolRedo); editTools.append(split, remove, closeGap, previous, recordTool, mixerTool);
     const pictureTools = createPictureTools({state, sources: store.sources, t, capabilities: () => capability, error});
-    toolbar.append(historyTools, editTools, zoomHost); element.insertBefore(toolbar, tracksHost);
+    toolbar.append(historyTools, editTools, zoomHost, mixer.element); element.insertBefore(toolbar, tracksHost);
     const transportControls = createEditorTransport({element, preview, transport, toolbar, editTools, zoomHost, state, player, t, notify, saveFrame});
     editTools.append(secondPassButton);
     toolbar.append(adjust.toggleButton);
@@ -2193,6 +2199,7 @@ export function openEditor({api, app, from = null, panel = {}, components: given
         if (tracks?.dismissPopup(event)) return true;
         if (pictureEdit.keyboard(event)) return true;
         if (adjust.dismiss(event)) return true;
+        if (mixer.dismiss(event)) return true;
         if (toolbarMore.dismiss(event)) return true;
         if (genbar?.dismiss(event)) return true;
         if (menu.hidden) return false;
@@ -2410,7 +2417,7 @@ export function openEditor({api, app, from = null, panel = {}, components: given
     window.addEventListener('freevideo-view', otherView); listeners.push(() => window.removeEventListener('freevideo-view', otherView));
     function teardown() {
         if (disposed) return;
-        releaseTakes(); rememberView(); disposed = true; handle.kept = false; poster.dispose(); music.dispose(); narration.dispose(); voice.dispose(); voiceInstall.dispose(); guide?.dispose(); transportControls.dispose(); toolbarMore.dispose(); player.dispose();
+        releaseTakes(); rememberView(); disposed = true; handle.kept = false; poster.dispose(); music.dispose(); narration.dispose(); voice.dispose(); voiceInstall.dispose(); guide?.dispose(); transportControls.dispose(); toolbarMore.dispose(); mixer.dispose(); player.dispose();
         textTools.dispose(); adjust.dispose(); notes.dispose(); pictureEdit.dispose();
         audio.dispose(); stems?.dispose(); recording.dispose(); headerFit.dispose();
         cleanupBar?.();

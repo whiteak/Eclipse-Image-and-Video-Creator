@@ -1,4 +1,5 @@
 """Validated export settings and encoder helpers, independent of editor state."""
+import math
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from urllib.parse import urlencode
@@ -19,6 +20,12 @@ class ExportOptions:
     intermediate: bool = False
     # 'lossless': the mixed sound is kept as 16-bit ALAC in a .mov beside the picture, outside the library.
     audio: str = 'compatible'
+    # The whole mix brought to a loudness for where it is going: 'online' -14 LUFS, 'broadcast' -23 LUFS, 'off'.
+    loudness: str = 'off'
+    # Set by the export itself after measuring the mix (never sent by the page): one gain for the whole mix.
+    master_gain: float = None
+    # A shape other than the edit's own ('16:9', '9:16', '1:1', '4:5'); the pictures fill it, centred.
+    aspect: str = None
 
     @property
     def filename(self):
@@ -56,21 +63,27 @@ class ExportOptions:
                     sound_format=self.sound_format if self.only == 'sound' else None,
                     **({'subtitles': 'none'} if self.only == 'video' and self.subtitles == 'none' else {}),
                     **({'fps': self.fps} if self.only == 'video' and self.fps != 24 else {}),
-                    **({'audio': 'lossless'} if self.lossless else {}))
+                    **({'audio': 'lossless'} if self.lossless else {}),
+                    **({'loudness': self.loudness} if self.loudness != 'off' else {}),
+                    **({'aspect': self.aspect} if self.aspect and self.only == 'video' else {}))
 
 
 FRAME_RATES = (24, 48, 60)
+LOUDNESS = {'off': None, 'online': -14., 'broadcast': -23.}
+ASPECTS = {'16:9': (16, 9), '9:16': (9, 16), '1:1': (1, 1), '4:5': (4, 5)}
 
 
 def validate(options, width, height, frames):
     """Validate wire values once; the queue passes the immutable result to render."""
-    if not isinstance(options, dict) or set(options) - {'short', 'quality', 'range', 'only', 'sound_format', 'subtitles', 'fps', 'audio'}:
+    if not isinstance(options, dict) or set(options) - {'short', 'quality', 'range', 'only', 'sound_format', 'subtitles', 'fps', 'audio',
+                                                        'loudness', 'aspect'}:
         raise ValueError('Invalid export options')
     if 'short' in options and (type(options['short']) is not int
                               or not 144 <= options['short'] <= 4320 or options['short'] % 2):
         raise ValueError('Invalid export short side')
     for key, allowed in (('quality', ('high', 'standard', 'small')), ('only', ('sound',)),
-                         ('sound_format', ('m4a', 'wav')), ('subtitles', ('burn', 'none')), ('audio', ('lossless',))):
+                         ('sound_format', ('m4a', 'wav')), ('subtitles', ('burn', 'none')), ('audio', ('lossless',)),
+                         ('loudness', tuple(LOUDNESS)), ('aspect', tuple(ASPECTS))):
         if key in options and (type(options[key]) is not str or options[key] not in allowed):
             raise ValueError('Invalid export ' + key)
     start, count = 0, frames
@@ -83,10 +96,18 @@ def validate(options, width, height, frames):
         start, count = span['start'], span['frames']
     if 'fps' in options and (type(options['fps']) is not int or options['fps'] not in FRAME_RATES):
         raise ValueError('Invalid export fps')
+    loudness = options.get('loudness', 'off')
     if options.get('only') == 'sound':
-        return ExportOptions(0, 0, start, count, only='sound', sound_format=options.get('sound_format', 'm4a'))
+        return ExportOptions(0, 0, start, count, only='sound', sound_format=options.get('sound_format', 'm4a'), loudness=loudness)
     output_width, output_height = width, height
-    if 'short' in options:
+    aspect = options.get('aspect')
+    if aspect:
+        # The frame of another shape: its short side as asked (or the edit's own), the long side from the shape, even.
+        short = options.get('short', min(width, height))
+        w, h = ASPECTS[aspect]
+        long = max(2, 2 * math.floor(short * max(w, h) / min(w, h) / 2 + .5))
+        output_width, output_height = (long, short) if w >= h else (short, long)
+    elif 'short' in options:
         short = options['short']
         # Nearest even long side, halfway cases up; preserve portrait orientation.
         long = max(2, 2 * ((max(width, height) * short + min(width, height)) // (2 * min(width, height))))
@@ -95,7 +116,7 @@ def validate(options, width, height, frames):
         raise ValueError('Export picture is too large')
     return ExportOptions(output_width, output_height, start, count, quality=options.get('quality', 'high'),
                          subtitles=options.get('subtitles', 'burn'), fps=options.get('fps', 24),
-                         audio=options.get('audio', 'compatible'))
+                         audio=options.get('audio', 'compatible'), loudness=loudness, aspect=aspect)
 
 
 def effective(options, width, height, frames):

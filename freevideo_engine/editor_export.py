@@ -701,7 +701,42 @@ def render(project: dict, resolve, target: Path, *, progress=None, cancelled=Non
     return _render_seams(project, resolve, target, progress=progress, cancelled=cancelled, options=options)
 
 
+def _measured(project, resolve, target, *, progress, cancelled, options):
+    """Options with the one gain that brings the whole mix to the asked loudness, measured by a sound-only pass."""
+    try:
+        width, height, total, _ = _layout(project)
+        settings = editor_export_options.effective(options, width, height, total)
+    except Exception:
+        return options, progress  # _render_once reports it the usual way
+    goal = editor_export_options.LOUDNESS.get(settings.loudness)
+    if goal is None or settings.master_gain is not None:
+        return options, progress
+    import numpy as np
+    from .audio_loudness import integrated
+    probe = Path(target).with_name('.editor-loudness-' + uuid.uuid4().hex + '.wav')
+    share = .2
+    try:
+        _render_seams(project, resolve, probe, cancelled=cancelled,
+                      progress=(lambda value: progress(value * share)) if progress else None,
+                      options=dataclasses.replace(settings, only='sound', sound_format='wav', loudness='off', width=0, height=0,
+                                                  fps=FPS, intermediate=False, audio='compatible', aspect=None))
+        import av
+        with av.open(str(probe)) as sound:
+            blocks = [frame.to_ndarray().reshape(-1, 2).T if frame.format.name == 's16' else frame.to_ndarray()
+                      for frame in sound.decode(audio=0)]
+        samples = np.concatenate(blocks, axis=1).astype(np.float64) / 32768 if blocks else np.zeros((2, 0))
+        level = integrated(samples, SAMPLE_RATE) if samples.shape[1] else -math.inf
+    finally:
+        probe.unlink(missing_ok=True)
+    _check(cancelled)
+    # Silence stays silent; otherwise one gain within +/-20 dB, with the true-peak ceiling catching what it lifts.
+    gain = 1. if not math.isfinite(level) else 10 ** (max(-20., min(20., goal - level)) / 20)
+    rest = (lambda value: progress(share + value * (1 - share))) if progress else None
+    return dataclasses.replace(settings, master_gain=gain), rest
+
+
 def _render_seams(project, resolve, target, *, progress, cancelled, options):
+    options, progress = _measured(project, resolve, target, progress=progress, cancelled=cancelled, options=options)
     try:
         return _render_once(project, resolve, target, progress=progress, cancelled=cancelled,
                             options=options, repair_seams=True)
@@ -791,6 +826,8 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
         peak = project.get('master_peak_db')
         if peak is not None and (type(peak) not in (int, float) or not math.isfinite(peak) or not -12 <= peak <= 0):
             raise ExportError()
+        if settings.master_gain is not None and peak is None:
+            peak = -1.  # a loudness target always keeps the true peak at -1 dBTP
         width, height, total = settings.width, settings.height, settings.frames
         if settings.only == 'sound':
             tracks = {key: clips for key, clips in tracks.items() if key != 'v1'}
@@ -973,6 +1010,8 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
                     mixed += apply_track_audio(track_block, number * SAMPLES_PER_FRAME, audio_tracks[track],
                                                project['tracks'], extras=extras)
                     del extras
+                if settings.master_gain is not None:
+                    mixed *= np.float32(settings.master_gain)
                 if limiter is not None:
                     limited = np.concatenate([limited, limiter.push(mixed)], axis=1)
                     drain(False)

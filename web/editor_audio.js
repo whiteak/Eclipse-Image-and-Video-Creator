@@ -355,7 +355,7 @@ export function createAudioPreview({state, sources, api, volumePreview = new Map
     let context = null, generation = 0, timer = null, identity = null, pending = false, disposed = false;
     const cache = new Map(), nodes = new Set(); let origin = 0, cursor = 0, previousPosition = 0;
     const ducking = (record, rate = 48000) => speech && sound.duckSources(record.tracks).length ? sound.duckRanges(record.tracks, speech.map, rate) : [];
-    const edited = record => record.tracks.some(track => track.muted || track.solo || track.clips.some(clip => clip.fade_in || clip.fade_out || clip.crossfade))
+    const edited = record => record.tracks.some(track => track.muted || track.solo || track.gain_db || track.pan || track.clips.some(clip => clip.fade_in || clip.fade_out || clip.crossfade))
         || sourcePreview.size > 0 || ducking(record).length > 0;
     function stop() { generation++; clearTimeout(timer); timer = null; pending = false; identity = null; nodes.forEach(node => { try { node.stop(); } catch {} }); nodes.clear(); }
     async function decoded(clip) {

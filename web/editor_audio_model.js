@@ -45,7 +45,29 @@ export function audioTrackFields(raw) {
         if (typeof raw[name] !== 'boolean') fail('track');
         fields[name] = raw[name];
     }
+    // The mixer: a sound track's level in dB and its place between left and right (freevideo_engine/editor_audio.py).
+    for (const [name, [low, high]] of Object.entries(MIX_RANGES)) if (raw[name] !== undefined) {
+        if (raw.kind !== 'audio' || typeof raw[name] !== 'number' || !Number.isFinite(raw[name]) || raw[name] < low || raw[name] > high) fail('track');
+        if (raw[name]) fields[name] = raw[name];
+    }
     return fields;
+}
+export const MIX_RANGES = Object.freeze({gain_db: [-24, 12], pan: [-1, 1]});
+export function mixGains(track) {
+    const level = 10 ** ((track.gain_db || 0) / 20), pan = track.pan || 0;
+    return [level * Math.min(1, 1 - pan), level * Math.min(1, 1 + pan)];
+}
+// Mixer edits: level and balance of one sound track, kept in the undo history.
+export function setTrackMix(record, id, values) {
+    const next = model.serialize(record), track = next.tracks.find(row => row.id === id);
+    if (!track || track.kind !== 'audio' || !values || typeof values !== 'object') fail('track');
+    for (const [name, [low, high]] of Object.entries(MIX_RANGES)) if (values[name] !== undefined) {
+        const value = Number(values[name]);
+        if (!Number.isFinite(value)) fail('track');
+        const kept = Math.round(Math.min(high, Math.max(low, value)) * 100) / 100;
+        if (kept) track[name] = kept; else delete track[name];
+    }
+    return model.parse(next);
 }
 export function normalizeAudioEdits(record) {
     // A clip silenced for its separated sound speaks again once no stem clip refers to it.
@@ -243,6 +265,8 @@ export function applyTrackAudio(block, blockStart, track, tracks, {rate = 48000,
         }
     }
     output.forEach((channel, index) => { for (let i = 0; i < count; i++) channel[i] += added[index][i]; });
+    const gains = mixGains(track);
+    if (output.length === 2 && (gains[0] !== 1 || gains[1] !== 1)) output.forEach((channel, index) => { for (let i = 0; i < count; i++) channel[i] *= gains[index]; });
     return output;
 }
 // Lower during speech: a clip with duck true sits DUCK_DB lower wherever another audible clip has speech,
