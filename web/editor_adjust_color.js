@@ -1,7 +1,7 @@
-// The Colour tab: brightness, colour, one-tap starting points and fades of the selected picture parts.
+// The Colour tab: brightness, colour and one-tap starting points of the selected picture parts.
 // Nothing is coloured until a person moves a control here; the starting points only move the sliders.
-import {row, slider, number, button, segmented, disabledReason} from './editor_adjust.js';
-import {COLOR_DEFAULTS, COLOR_RANGES, FADE_FRAMES, colorFields, fadeFields} from './editor_color_fields.js';
+import {row, slider, button, segmented, disabledReason} from './editor_adjust.js';
+import {COLOR_DEFAULTS, COLOR_RANGES, colorFields} from './editor_color_fields.js';
 import {colorDraft} from './editor_preview_color.js';
 import {setColor} from './editor_model.js';
 
@@ -32,10 +32,12 @@ const shown = (key, value) => key === 'exposure' ? `${value > 0 ? '+' : ''}${val
 
 export function createAdjustColor({state, t}) {
     const draft = colorDraft(state), widgets = [], sliders = {};
-    let context, container, clip, ids = [], looks, fadeIn, fadeOut, fadeTo, reset, copyAll, summary;
+    let context, container, clip, ids = [], looks, reset, copyAll, summary;
     const keep = node => { widgets.push(node); return node; };
     const pictures = ctx => ctx.clips.filter(c => c.track.kind === 'video' && c.source);
     const locked = () => state.record.tracks[0].locked;
+    // Blur and sharpen live on the Effects tab: the colour controls here leave them as they are.
+    const detail = () => { const own = colorFields(clip?.color); return Object.fromEntries(['blur', 'sharpen'].filter(k => own[k]).map(k => [k, own[k]])); };
     const save = (label, fields, targets = ids) => {
         draft.clear();
         if (!targets.length || container?.disabled) return;
@@ -49,27 +51,15 @@ export function createAdjustColor({state, t}) {
         if (container.disabled !== !!reason) container.disabled = !!reason;
         const color = {...COLOR_DEFAULTS, ...currentColor()};
         for (const [key, control] of Object.entries(sliders)) if (document.activeElement !== control.input || !draft.value) control.value = color[key];
-        const own = colorFields(clip?.color);
+        const own = colorFields(clip?.color); delete own.blur; delete own.sharpen;
         const look = Object.entries(COLOR_LOOKS).find(([, fields]) => JSON.stringify(colorFields(fields)) === JSON.stringify(own))?.[0] ?? null;
         looks.value = look;
-        const fade = fadeFields(clip?.picture_fade);
-        if (document.activeElement !== fadeIn.input) fadeIn.value = Number(((fade.in || 0) / 24).toFixed(2));
-        if (document.activeElement !== fadeOut.input) fadeOut.value = Number(((fade.out || 0) / 24).toFixed(2));
-        fadeTo.value = fade.to || 'black';
         reset.hidden = !Object.keys(own).length;
         const total = state.record.tracks[0].clips.filter(c => c.source).length;
         copyAll.hidden = !Object.keys(own).length || total < 2;
         summary.textContent = ids.length > 1 ? t('Changes go to all {count} selected parts.', '修改会用到所选的 {count} 段。', {count: ids.length}) : '';
         summary.hidden = ids.length < 2;
     }
-    const seconds = (key, label) => {
-        const control = keep(number({min: 0, max: FADE_FRAMES / 24, step: .1, label,
-            onChange: value => {
-                const frames = Math.max(0, Math.min(FADE_FRAMES, Math.round(value * 24)));
-                save(t('Fade', '淡入淡出'), {picture_fade: {...fadeFields(clip?.picture_fade), [key]: frames, to: fadeTo.value}});
-            }}));
-        control.dataset.unit = 's'; control.input.dataset.colorField = `fade_${key}`; return control;
-    };
     return {
         render(host, ctx) {
             container = host; context = ctx; host.classList.add('fv-ed-adjust-color');
@@ -77,7 +67,7 @@ export function createAdjustColor({state, t}) {
             const lookNames = {natural: t('Natural', '原色'), bright: t('Bright', '明亮'), punchy: t('Punchy', '鲜明'), soft: t('Soft', '柔和'),
                 warm: t('Warm', '暖色'), cool: t('Cool', '冷色'), mono: t('B&W', '黑白'), moody: t('Moody', '暗调')};
             looks = keep(segmented(Object.keys(COLOR_LOOKS).map(value => ({value, label: lookNames[value]})), {value: null,
-                onChange: value => save(t('Colour', '调色'), {color: COLOR_LOOKS[value]})}));
+                onChange: value => save(t('Colour', '调色'), {color: {...COLOR_LOOKS[value], ...detail()}})}));
             looks.classList.add('fv-ed-color-looks');
             looks.querySelectorAll('button').forEach((b, i) => { b.dataset.look = Object.keys(COLOR_LOOKS)[i]; b.title = t('A starting point: it only moves the sliders below', '一个起点：只是把下面的滑块移到位置'); });
             const rows = SLIDERS.map(([key, en, zh, step]) => {
@@ -91,17 +81,13 @@ export function createAdjustColor({state, t}) {
                 sliders[key] = control; return row(t(en, zh), control);
             });
             const currentColorOf = () => colorFields(clip?.color);
-            fadeIn = seconds('in', t('Fade in', '淡入')); fadeOut = seconds('out', t('Fade out', '淡出'));
-            fadeTo = keep(segmented([{value: 'black', label: t('Black', '黑色')}, {value: 'white', label: t('White', '白色')}], {value: 'black',
-                onChange: value => save(t('Fade', '淡入淡出'), {picture_fade: {...fadeFields(clip?.picture_fade), to: value}})}));
-            reset = keep(button(t('Reset colour', '恢复原色'), {onClick: () => save(t('Colour', '调色'), {color: {}})}));
+            reset = keep(button(t('Reset colour', '恢复原色'), {onClick: () => save(t('Colour', '调色'), {color: detail()})}));
             copyAll = keep(button(t('Use on every part', '用到所有片段'), {onClick: () =>
                 save(t('Colour', '调色'), {color: colorFields(clip?.color)}, state.record.tracks[0].clips.filter(c => c.source).map(c => c.id))}));
             copyAll.title = t('Give every picture part on the timeline this colour', '把这个颜色用到时间线上的每一段画面');
             const heading = text => { const h = document.createElement('h4'); h.className = 'fv-ed-color-heading'; h.textContent = text; return h; };
             host.append(summary, heading(t('Start from', '从这里开始')), looks, heading(t('Light', '光线')), ...rows.slice(0, 5),
-                heading(t('Colour', '颜色')), ...rows.slice(5), row('', reset, copyAll),
-                heading(t('Fades', '淡入淡出')), row(t('Fade in', '淡入'), fadeIn), row(t('Fade out', '淡出'), fadeOut), row(t('Fade to', '淡到'), fadeTo));
+                heading(t('Colour', '颜色')), ...rows.slice(5), row('', reset, copyAll));
         },
         update,
         deactivate: () => draft.clear(),

@@ -28,6 +28,7 @@ from .comfy_continuation import audio_lead_in, apply_audio_lead_in
 from .editor_limits import PROJECT_BYTES
 from .editor_text import is_text_track, has_text_data, validate_text_project, paint_project, check_export_text, MissingGlyphs
 from .editor_color import clip_fields as color_clip_fields, active as color_active, apply as apply_color
+from . import editor_transition
 from . import editor_export_options
 from .audio_loudness import Limiter
 from .editor_speed import validate_clip, changed as speed_changed, audio_changed, independent_join, VideoReader, AudioReader
@@ -142,6 +143,7 @@ def _layout(project):
             try:
                 clip_fields(clip, raw['kind'])
                 color_clip_fields(clip, raw['kind'])
+                editor_transition.clip_fields(clip, raw['kind'])
             except ValueError:
                 raise ExportError() from None
             if clip['start'] < end:
@@ -265,6 +267,44 @@ class _VideoReader:
         if self.container is not None:
             self.container.close()
             self.container = None
+
+
+class _TransitionPictures:
+    """Dissolves, dips and wipes on the picture track: one extra reader for the other side, only inside a transition."""
+    def __init__(self, clips, resolve, width, height, cancelled):
+        self.found = editor_transition.windows(clips)
+        self.resolve, self.width, self.height, self.cancelled = resolve, width, height, cancelled
+        self.reader = self.key = self.last = None
+
+    def close(self):
+        if self.reader is not None:
+            self.reader.close()
+        self.reader = self.key = self.last = None
+
+    def __call__(self, pixels, clip, number):
+        window, progress = editor_transition.at(self.found, number)
+        if window is None or clip not in (window['before'], window['after']):
+            if self.reader is not None:
+                self.close()
+            return pixels
+        other = None
+        if editor_transition.needs_other(window):
+            other_clip, frame = editor_transition.other_frame(window, number)
+            key = (window['cut'], other_clip['id'])
+            if key != self.key:
+                self.close()
+                self.key = key
+                path = _media(self.resolve, other_clip, 'video')
+                if path is not None:
+                    self.reader = _VideoReader(path, frame, self.width, self.height, self.cancelled, other_clip)
+            if self.reader is not None:
+                try:
+                    other = self.last = self.reader.pixels(frame)
+                except ExportError:
+                    other = self.last  # past the source's last readable frame: hold the one before
+            if other is not None and color_active(other_clip):
+                other = apply_color(other, other_clip, min(max(number - other_clip['start'], 0), other_clip['frames'] - 1))
+        return editor_transition.mix(window, progress, number, pixels, other)
 
 
 class _AudioReader:
@@ -824,6 +864,8 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
             active, decoders, decoder_keys = {}, {}, {}
             readers.callback(lambda: [decoder.close() for decoder in decoders.values()])
             black = np.zeros((height, width, 3), dtype=np.uint8) if video is not None else None
+            transitions = _TransitionPictures(tracks.get('v1', []), resolved.__getitem__, width, height, cancelled)
+            readers.callback(transitions.close)
             written = 0
 
             def encode_sound(block, number):
@@ -883,6 +925,8 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
                     if clip is not None and 'v1' in decoders and color_active(clip):
                         # The part's own colour and fade, on its placed picture and under the text.
                         pixels = apply_color(pixels, clip, number - clip['start'])
+                    if clip is not None and 'v1' in decoders and transitions.found:
+                        pixels = transitions(pixels, clip, number)
                     # Text is placed on the timeline frame; its layout is proportional to the output size.
                     pixels = paint_project(pixels, _without_subtitles(project, settings), number, width, height)
                     frame = av.VideoFrame.from_ndarray(pixels, format='rgb24')
@@ -1111,6 +1155,11 @@ def render_frame(project, resolve, number, *, cancelled=None):
         pixels = reader.pixels(wanted)
         if color_active(clip):
             pixels = apply_color(pixels, clip, number - clip['start'])
+        transitions = _TransitionPictures(tracks['v1'], resolve, width, height, cancelled)
+        try:
+            pixels = transitions(pixels, clip, number)
+        finally:
+            transitions.close()
         return paint_project(pixels, project, number, width, height)
     finally:
         reader.close()

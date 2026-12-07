@@ -10,3 +10,8 @@
 .fv-ed-adjust-color .fv-ed-color-summary{margin:0;color:var(--fv-muted);font-size:12px}
 .fv-ed-adjust-color .fv-ed-adjust-number[data-unit]{position:relative}
 .fv-ed-adjust-color .fv-ed-adjust-number[data-unit]::after{content:attr(data-unit);position:absolute;right:28px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--fv-muted);pointer-events:none}
+.fv-editor .fv-ed-adjust-effects .fv-ed-effects-kinds{grid-template-columns:repeat(3,1fr)}
+.fv-ed-adjust-color .fv-ed-adjust-row[hidden]{display:none}
+/* Five tabs (Video, Colour, Effects, Audio, Speed) share the 240 px panel. */
+.fv-editor .fv-ed-adjust>.fv-ed-tabs{gap:0}
+.fv-editor .fv-ed-adjust>.fv-ed-tabs button{min-width:0;padding:0 4px;font-size:11.5px;overflow:hidden;text-overflow:ellipsis}

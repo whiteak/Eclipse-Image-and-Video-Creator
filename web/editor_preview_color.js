@@ -39,7 +39,7 @@ export function createPreviewColor(frame, {state}) {
         const clip = view?.clip && !view.preview ? view.clip : null;
         const {color, fade: fading} = draft.of(clip);
         const coloured = Object.keys(color).length > 0;
-        if (coloured) filter.set(color);
+        if (coloured) filter.set(color, frame.clientWidth);
         const value = coloured ? filter.url : 'none';
         if (frame.style.getPropertyValue('--fv-ed-color-filter') !== value) frame.style.setProperty('--fv-ed-color-filter', value);
         const strength = clip ? color.vignette || 0 : 0;
