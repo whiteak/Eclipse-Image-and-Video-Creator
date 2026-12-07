@@ -49,7 +49,7 @@ PRESETS = {
     'luxury': {**_N, 'con': .14, 'sat': .96},
     'lifestyle': {**_N, 'gain': (1.03, 1.0, .96), 'sat': 1.04, 'con': .05},
     'social': {**_N, 'sat': 1.08, 'con': .05},
-    'classic': {**_N, 'gain': (1.02, 1.0, .97), 'sat': .95, 'con': .08, 'glow': .06, 'grain': .012},
+    'classic': {**_N, 'lift': (.03, .025, .015), 'gain': (1.04, 1.0, .93), 'sat': .9, 'con': .06, 'glow': .08, 'grain': .02},
     'mono': {**_N, 'mono': True, 'con': .15},
     'dream': {**_N, 'lift': (.03, .025, .035), 'gain': (1.02, 1.0, 1.02), 'hi': (.02, .0, .02), 'sat': 1.04,
               'glow': .38, 'glow_threshold': .55, 'glow_tint': (1.0, .85, .9), 'vignette': .15, 'grain': .012},
