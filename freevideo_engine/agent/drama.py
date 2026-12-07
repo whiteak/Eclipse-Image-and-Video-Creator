@@ -662,7 +662,7 @@ LOOK_PRESETS = {
     'commercial': dict(
         name='Clean commercial', grade='modern', music='modern, bright and confident, light electronic pulse',
         words=('Clean commercial look: crisp high-definition detail, bright soft even light, neutral white balance, '
-               'true-to-life colours and natural skin tones, clean bright highlights, gentle contrast.')),
+               'true-to-life colours and natural skin tones, soft controlled highlights on the skin, gentle contrast.')),
     'night': dict(
         name='Premium night (low-key)', grade='night', music='sleek late-night electronic, deep bass, slow groove',
         words=('Premium low-key look: light only from the scene\'s own lamps and screens, deep true blacks with pools of '
