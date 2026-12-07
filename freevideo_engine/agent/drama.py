@@ -517,7 +517,7 @@ CROWD = re.compile(r'\b(crowd|people|guests?|patrons?|customers?|strangers?|pass
 # A shot whose words ask for a strong feeling keeps it; every other shot with people is asked for a quiet, living face.
 BIG_FEELING = re.compile(r'\b(laugh\w*|grin\w*|beam\w*|scream\w*|shout\w*|yell\w*|cr(y|ies|ying)|sob\w*|weep\w*|furious|rage\w*|'
                          r'terrified|horrified|shock\w*|gasp\w*|ecstatic|overjoyed|cheer\w*|roar\w*)\b', re.I)
-NATURAL_FACES = ('The acting is natural and understated, as in a feature film: relaxed faces with soft, steady eyes that '
+NATURAL_FACES = ('The acting is natural and understated: relaxed faces with soft, steady eyes that '
                  'blink naturally, small changes of expression that come and go, and a relaxed mouth.')
 # A laugh played big threw the head back and opened the mouth wide: the teeth came out wrong and the face stopped being
 # the person's ("Scarlett's teeth looked weird, I don't think it looked like Scarlett when she was laughing", 2 Dec 2026).
@@ -550,7 +550,7 @@ def small(text):
     return re.sub(r'\s+([,.;])', r'\1', re.sub(r'  +', ' ', text))
 
 
-SMALL_FEELING = ('The feeling is played small and real, as in a feature film: the head stays level and the face stays '
+SMALL_FEELING = ('The feeling is played small and real: the head stays level and the face stays '
                  'toward the camera, the lips stay together or barely part with the teeth hardly seen, and the eyes stay '
                  'open and bright the whole time, never squeezed shut. A laugh is a closed-lip smile and a quiet breath.')
 # Notes on a finished promo (2 Dec 2026): a speaker flicked her neck as she began, another waited before his line for

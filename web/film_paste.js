@@ -387,7 +387,7 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
     };
     // The user's own screen recordings, by the name the script gives them: uploaded once per dialog.
     const screenFiles = new Map();
-    let useFlow = true;
+    let useFlow = false;   // off unless ticked (Jason, 7 Dec 2026): cutaways the script didn't write are an option, not a default
     const plan = async play => {
         const response = await agentPost(api, '/freevideo/agent/drama/plan', {screenplay: play, director: 'builtin'}).catch(() => null);
         return {response, answer: response ? await response.json().catch(() => ({})) : {}};
@@ -521,7 +521,7 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
             const box = el('div', null, 'fv-film-flow');
             const label = el('label');
             const keep = el('input'); keep.type = 'checkbox'; keep.checked = useFlow;
-            label.append(keep, el('span', t('Smooth the story flow (recommended for short promos)', '让故事更连贯（短片推荐）')));
+            label.append(keep, el('span', t('Smooth the story flow: add the cutaways listed below (optional)', '让故事更连贯：加入下列插入镜头（可选）')));
             keep.onchange = () => { useFlow = keep.checked; void check.onclick(); };
             const changes = el('ul');
             for (const change of smoother.changes || []) changes.append(el('li', change.text, 'fv-rc-note'));

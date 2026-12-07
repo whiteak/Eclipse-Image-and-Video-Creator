@@ -1,4 +1,4 @@
-"""A joined film gets a larger master copy (1080p unless the script says otherwise), after its end card:
+"""A joined film gets a larger master copy (when the script asks: master 1080p or 4k; off by default since 7 Dec 2026), after its end card:
 python -m unittest freevideo_engine.agent.tests.test_film_master"""
 import tempfile
 import threading
@@ -10,7 +10,7 @@ from freevideo_engine.agent import drama
 from freevideo_engine.agent.productions import Productions
 
 PLAY = {'title': 'T', 'characters': {'ava': {'name': 'Ava', 'look': 'x'}},
-        'shots': [{'id': 'a', 'seconds': 6, 'action': 'Ava walks in.'}]}
+        'shots': [{'id': 'a', 'seconds': 6, 'action': 'Ava walks in.'}], 'master': '1080p'}  # no master unless asked (7 Dec 2026)
 LIBRARY = '2026-01-01/' + '0' * 32
 
 
