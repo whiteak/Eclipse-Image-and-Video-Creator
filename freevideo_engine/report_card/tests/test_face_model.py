@@ -14,28 +14,36 @@ def env(**values):
 
 
 class Model(unittest.TestCase):
-    def test_the_default_is_unchanged(self):
-        with env():
+    def test_the_default_allows_selling_the_videos(self):
+        # A new install scores with AuraFace (Apache 2.0) on the scale measured on 6 Dec 2026, so the 0.72 mark reads 0.647.
+        with env(), mock.patch.object(report_card, 'saved_scale', return_value={}):
+            self.assertEqual(report_card.face_model(), 'auraface')
+            self.assertEqual(report_card.default_bar(), .647)
+            self.assertFalse(report_card.bar_unset())
+            self.assertIn('auraface', checkers.face_test())
+
+    def test_buffalo_l_is_still_chosen_by_the_setting(self):
+        with env(FREEVIDEO_FACE_MODEL='buffalo_l'):
             self.assertEqual(report_card.face_model(), 'buffalo_l')
             self.assertIsNone(report_card.face_root('buffalo_l'))
             self.assertEqual(report_card.default_bar(), .72)
             self.assertFalse(report_card.bar_unset())
             self.assertIn("'buffalo_l'", checkers.face_test())
 
-    def test_auraface_is_chosen_by_the_setting_and_says_when_its_mark_is_missing(self):
+    def test_auraface_is_chosen_by_the_setting(self):
         with env(FREEVIDEO_FACE_MODEL='AuraFace'):
             self.assertEqual(report_card.face_model(), 'auraface')
             self.assertTrue(report_card.face_root('auraface').endswith('face-models'))
-            self.assertTrue(report_card.bar_unset())
+            self.assertFalse(report_card.bar_unset())
             self.assertIn('auraface', checkers.face_test())
         with env(FREEVIDEO_FACE_MODEL='auraface', FREEVIDEO_FACE_BAR='0.55'):
             self.assertEqual(report_card.default_bar(), .55)
             self.assertFalse(report_card.bar_unset())
 
     def test_an_unknown_model_or_mark_falls_back(self):
-        with env(FREEVIDEO_FACE_MODEL='other', FREEVIDEO_FACE_BAR='7'):
-            self.assertEqual(report_card.face_model(), 'buffalo_l')
-            self.assertEqual(report_card.default_bar(), .72)
+        with env(FREEVIDEO_FACE_MODEL='other', FREEVIDEO_FACE_BAR='7'), mock.patch.object(report_card, 'saved_scale', return_value={}):
+            self.assertEqual(report_card.face_model(), 'auraface')
+            self.assertEqual(report_card.default_bar(), .647)
 
     def test_the_checker_is_told_which_model_and_where(self):
         seen = {}
@@ -95,10 +103,12 @@ class SavedScale(unittest.TestCase):
     def tearDown(self):
         self.patch.stop()
 
-    def test_without_a_saved_scale_nothing_moves(self):
+    def test_without_a_saved_scale_auraface_uses_the_measured_one(self):
         with env():
+            self.assertEqual(report_card.score_scale(), report_card.AURAFACE_SCALE)
+            self.assertEqual(report_card.level(.3), .136)
+        with env(FREEVIDEO_FACE_MODEL='buffalo_l'):
             self.assertEqual(report_card.score_scale(), (1.0, 0.0))
-            self.assertEqual(report_card.level(.3), .3)
             self.assertEqual(report_card.gap(.13), .13)
 
     def test_a_saved_scale_picks_the_model_and_moves_every_mark(self):
@@ -118,8 +128,8 @@ class SavedScale(unittest.TestCase):
     def test_a_broken_file_is_ignored(self):
         self.file.write_text('{"model": "auraface", "slope": "x"}', encoding='utf-8')
         with env():
-            self.assertEqual(report_card.face_model(), 'buffalo_l')
-            self.assertEqual(report_card.default_bar(), .72)
+            self.assertEqual(report_card.face_model(), 'auraface')
+            self.assertEqual(report_card.default_bar(), .647)
 
     def test_recent_takes_are_those_with_scored_faces(self):
         import json

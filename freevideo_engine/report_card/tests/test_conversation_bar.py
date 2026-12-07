@@ -1,8 +1,22 @@
 import tempfile
 import unittest
+import os
+from unittest import mock
 from pathlib import Path
 
 from freevideo_engine import report_card as rc
+
+
+# These marks were set on buffalo_l's scale; AuraFace (the default) reads them through report_card.AURAFACE_SCALE.
+_PIN = mock.patch.dict(os.environ, {'FREEVIDEO_FACE_MODEL': 'buffalo_l'})
+
+
+def setUpModule():
+    _PIN.start()
+
+
+def tearDownModule():
+    _PIN.stop()
 
 
 def track(score, look, n=20):

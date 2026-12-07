@@ -10,8 +10,8 @@ which AuraFace score sits where 0.72 does. No rendering and no GPU: it only read
 
 Use at least ten takes, with good and bad faces among them. With ten or more scored faces the scale is saved
 (face-scale.json beside the checkers): after a restart Eclipse scores faces with AuraFace and reads every mark (the
-pass mark, someone else, the conversation allowance, ...) on its scale, with no setting to change. Delete the file to
-go back to buffalo_l.
+pass mark, someone else, the conversation allowance, ...) on its scale, with no setting to change. AuraFace is the
+default even without the file (report_card.AURAFACE_SCALE); FREEVIDEO_FACE_MODEL=buffalo_l goes back to buffalo_l.
 """
 import os
 import json

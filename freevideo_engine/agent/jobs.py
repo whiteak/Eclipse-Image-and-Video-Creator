@@ -81,6 +81,11 @@ def user_stop_notice(row):
     return dict(cancelled_by='user', next=USER_STOP_NEXT) if stopped else {}
 
 
+PEOPLE_NEED_QWEN = ('Placing people needs Qwen-Image 2.1, whose licence is for non-commercial work only: submit again with '
+                    'model qwen-image-2.1-turbo to use it anyway, or describe the people in the prompt and give their '
+                    'pictures as images.')
+
+
 class JobError(Exception):
     def __init__(self, code, message, **details):
         super().__init__(message)
@@ -2364,9 +2369,12 @@ class Jobs:
         spec = row['spec']
         row['_phase'] = 'preparing images'
         value = {k: spec[k] for k in ('width', 'height', 'seed', 'loras') if k in spec}
-        # People are placed by the Qwen composer when it is installed; every other request goes to the installed
-        # or chosen model, and a shape without width and height is sized for it (H3 Image starts at 4 MP).
-        model = self.port.image_model(spec.get('model'), prefer='qwen-image-2.1-turbo' if spec.get('people') else None)
+        # Every request goes to the installed or chosen model, and a shape without width and height is sized for it
+        # (H3 Image starts at 4 MP). Only the Qwen composer places people, and Qwen-Image 2.1 is for non-commercial
+        # work: it is never picked over another installed model for that; a request names it to use it.
+        model = self.port.image_model(spec.get('model'))
+        if spec.get('people') and model != 'qwen-image-2.1-turbo':
+            raise JobError('invalid_request', PEOPLE_NEED_QWEN)
         if model != 'qwen-image-2.1-turbo' or spec.get('model'):
             value['model'] = model
         from ..image_gen import image_model

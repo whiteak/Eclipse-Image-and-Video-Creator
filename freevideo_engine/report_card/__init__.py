@@ -172,17 +172,22 @@ def cast_cards(output_root, input_root, folder, wanted=()):
 
 
 FACE_MODELS = ('buffalo_l', 'auraface')
+# buffalo_l score -> AuraFace score, measured on 62 faces from 40 takes (6 Dec 2026; 98% judged alike, the 0.72 mark
+# reads 0.647): used when no face-scale.json of this computer's own says otherwise.
+AURAFACE_SCALE = (1.217, -0.229)
 
 
 def face_model():
-    """Which face model scores the takes. 'buffalo_l' (InsightFace's own pack, the default: published for
-    non-commercial research only) or 'auraface' (fal/AuraFace-v1, Apache 2.0, made for commercial use), chosen with
-    FREEVIDEO_FACE_MODEL, else by the scale face_scale.py saved (face-scale.json beside the checkers). Their scores are
-    on different scales: face_scale.py compares the two on saved takes and saves how one maps to the other."""
+    """Which face model scores the takes. 'auraface' (fal/AuraFace-v1, Apache 2.0, made for commercial use: the
+    default, so a new install never scores with a model whose terms forbid selling the videos) or 'buffalo_l'
+    (InsightFace's own pack, published for non-commercial research only), chosen with FREEVIDEO_FACE_MODEL, else by
+    the scale face_scale.py saved (face-scale.json beside the checkers). Their scores are on different scales:
+    face_scale.py compares the two on saved takes and saves how one maps to the other; AURAFACE_SCALE stands in
+    until it has."""
     value = (os.environ.get('FREEVIDEO_FACE_MODEL') or '').strip().lower()
     if not value:
         value = str(saved_scale().get('model') or '').lower()
-    return value if value in FACE_MODELS else FACE_MODELS[0]
+    return value if value in FACE_MODELS else 'auraface'
 
 
 def scale_file():
@@ -203,14 +208,14 @@ def saved_scale():
 def score_scale():
     """(slope, offset) taking a buffalo_l score to the same place on the scale of the face model in use. Every mark
     in the checks was set on buffalo_l (the 0.72 bar, someone else under 0.30, ...), so each is read through this.
-    (1, 0) on buffalo_l, and on another model until face_scale.py has saved a scale for it."""
+    (1, 0) on buffalo_l; AURAFACE_SCALE on AuraFace until face_scale.py has saved a scale of this computer's own."""
     model = face_model()
     if model == 'buffalo_l':
         return 1.0, 0.0
     saved = saved_scale()
     if saved.get('model') == model:
         return float(saved['slope']), float(saved['offset'])
-    return 1.0, 0.0
+    return AURAFACE_SCALE if model == 'auraface' else (1.0, 0.0)
 
 
 def level(value):
@@ -242,7 +247,7 @@ def default_bar():
 
 def bar_unset():
     """True while a face model other than the one the pass mark was set on runs without a pass mark or scale of its own."""
-    return (face_model() != 'buffalo_l' and not os.environ.get('FREEVIDEO_FACE_BAR')
+    return (face_model() not in ('buffalo_l', 'auraface') and not os.environ.get('FREEVIDEO_FACE_BAR')
             and saved_scale().get('model') != face_model())
 
 

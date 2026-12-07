@@ -336,7 +336,7 @@ def image(*, local=False):
             description="First frame with people near the places you say; faces may not match the pictures exactly. "
             "x, height and feet run 0 to 1: x the centre across the width (0.5), height the visible figure's share of the frame "
             "height (0.62; head to waist for half), feet the figure's lower edge from the top (the larger of 0.9 and height). "
-            "facing is left or right on screen. Not with images."),
+            "facing is left or right on screen. Not with images. Needs model qwen-image-2.1-turbo (non-commercial licence)."),
         scene_image=FILE,
         **common()),
         ('kind',), allOf=[{'if': {'not': {'required': ['scene_image']}}, 'then': {'required': ['prompt']}},
