@@ -694,6 +694,9 @@ def lay_plans(overlays, plans, starts, overlaps, width, height, rate):
     laid, last = [], 0
     for r in sorted(rows, key=lambda r: r['start']):
         begin = max(r['start'], r['window'][0], last)
+        # A screen timed late in its shot moves earlier rather than being cut short at the shot's end: one timed 1.5 s
+        # into a line near the end of its shot showed 1.3 s of its 2.5 s (7 Dec 2026).
+        begin = max(r['window'][0], last, min(begin, r['window'][1] - r['frames']))
         end = min(begin + r['frames'], r['window'][1])
         report = dict(clip=r['clip'], kind=r['kind'], start=round(begin / FPS, 3), seconds=round(max(0, end - begin) / FPS, 3),
                       **({'line': r['found']} if r['found'] else {}))

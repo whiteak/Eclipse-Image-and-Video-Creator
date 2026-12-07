@@ -125,7 +125,7 @@ class Lay(unittest.TestCase):
         rows = sorted(made['overlays'], key=lambda r: r['start'])
         self.assertEqual(rows[0], dict(clip=0, kind='shot', start=.5, seconds=1.))
         self.assertEqual(rows[1], dict(clip=0, kind='screen', start=1.5, seconds=.5))   # after the cutaway, inside its shot
-        self.assertEqual(rows[2], dict(clip=1, kind='screen', start=3.5, seconds=.5))   # the picture stops with the film
+        self.assertEqual(rows[2], dict(clip=1, kind='screen', start=2.0, seconds=2.))   # moved earlier, not cut short
         shown = frames(self.root / 'film.mp4')
         self.assertGreater(shown[20][72, 128, 2], 150)                    # the cutaway fills the frame
         self.assertGreater(shown[20][72, 5, 2], 150)
