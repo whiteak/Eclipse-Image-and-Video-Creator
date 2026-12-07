@@ -130,6 +130,8 @@ def check(play, single_seconds=BLOCK_SECONDS):
         problem('/look', 'must be one of: %s' % ', '.join(LOOKS))
     if 'letterbox' in play and type(play['letterbox']) is not bool:
         problem('/letterbox', 'must be true or false')
+    if 'match_skin' in play and type(play['match_skin']) is not bool:
+        problem('/match_skin', 'must be true or false')
     # The brand preset whose end card, look and sound finish the joined film (finish.py); a folder name, never a path.
     if 'cast_pictures' in play and play['cast_pictures'] not in CAST_PICTURES:
         problem('/cast_pictures', 'must be one of: %s' % ', '.join(CAST_PICTURES))
@@ -611,21 +613,23 @@ MEDIUM_FRAMING = re.compile(r'\b(medium shot|medium close[- ]?up|waist[- ]?up|mi
 # The camera brief (Jason, 6 Dec 2026: "we need a new camera briefing"): the script's framing and camera words said in
 # a camera crew's terms (lens, where the frame cuts, height, movement), straight after the framing at the head of the
 # prompt. Loose words alone ("chest up", "still camera") came out wide and drifting in the 7 Sins promo.
+# Framing only (Jason, 7 Dec 2026: "no look preset to any video, it should be dictated by prompts"): where the frame
+# cuts and the lens length; no apertures or depth of field, which are a look the script's own words decide.
 LENSES = (
     (re.compile(r'\bextreme close[- ]?up\b', re.I),
-     'Shot on a 100mm lens at eye level: the frame holds only the eyes and mouth (or the one small object), very shallow depth of field.'),
+     'Shot on a 100mm lens at eye level: the frame holds only the eyes and mouth (or the one small object).'),
     (re.compile(r'\b(medium close[- ]?up|chest[- ]?up)\b', re.I),
-     'Shot on an 85mm lens at f/1.8 at eye level: the frame runs from mid-chest to just above the head, chest-up and no wider, the eyes on the upper third, shallow depth of field with the background softly out of focus.'),
+     'Shot on an 85mm lens at eye level: the frame runs from mid-chest to just above the head, chest-up and no wider, the eyes on the upper third.'),
     (re.compile(r'\b(close[- ]?up|head and shoulders|head-and-shoulders|tight shot)\b', re.I),
-     'Shot on an 85mm lens at f/1.8 at eye level: the frame runs from just below the shoulders to just above the head, head and shoulders and no wider, the eyes on the upper third, shallow depth of field with the background softly out of focus.'),
+     'Shot on an 85mm lens at eye level: the frame runs from just below the shoulders to just above the head, head and shoulders and no wider, the eyes on the upper third.'),
     (re.compile(r'\b(medium full|knees[- ]?up|cowboy)\b', re.I),
-     'Shot on a 35mm lens at f/2.8 at chest height: the frame runs from the knees to just above the head, knees-up and no wider.'),
+     'Shot on a 35mm lens at chest height: the frame runs from the knees to just above the head, knees-up and no wider.'),
     (re.compile(r'\b(medium shot|medium two[- ]?shot|waist[- ]?up|mid shot)\b', re.I),
-     'Shot on a 50mm lens at f/2 at chest height: the frame runs from the waist to just above the head, waist-up and no wider.'),
+     'Shot on a 50mm lens at chest height: the frame runs from the waist to just above the head, waist-up and no wider.'),
     (re.compile(r'\b(wide|full[- ]?(body|length|shot)|establishing)\b', re.I),
-     'Shot on a 24-35mm wide lens at f/2.8 at chest height: the whole body is in frame with room above the head and below the feet.'),
+     'Shot on a 24-35mm wide lens at chest height: the whole body is in frame with room above the head and below the feet.'),
     (re.compile(r'\b(detail|insert)\b', re.I),
-     'Shot on a 100mm macro lens: one object fills the frame, very shallow depth of field.'),
+     'Shot on a 100mm macro lens: one object fills the frame.'),
 )
 MOVES = (
     (re.compile(r'\b(still camera|locked[- ]?off|static|tripod|no camera movement)\b', re.I),

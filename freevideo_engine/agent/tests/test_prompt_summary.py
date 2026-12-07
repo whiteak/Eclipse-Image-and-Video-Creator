@@ -92,7 +92,8 @@ class CameraLook(unittest.TestCase):
         self.assertIn('large-sensor digital cinema camera', prompt)
         self.assertIn('no film grain', prompt)
         self.assertLess(prompt.index('digital cinema'), prompt.index('Ava waits'))
-        self.assertIn('f/1.8', prompt)
+        self.assertIn('85mm', prompt)
+        self.assertNotIn('depth of field', prompt)   # no look of its own in the lens brief
 
     def test_off_custom_animated_and_accent(self):
         self.assertEqual(drama.camera_look({'camera_look': 'off'}), '')

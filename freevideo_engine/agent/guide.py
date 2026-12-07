@@ -32,7 +32,7 @@ GUIDE = {
     },
     'shots': [
         'Begin the description with [Shot 1] and the visual style and opening composition '
-        '(e.g. "Live-action, cinematic, a medium-wide shot frames ...").',
+        '(e.g. "Live-action, a medium-wide shot frames ...").',
         'Later shots: "[Shot 2] At 00:03.500, the camera cuts to ...". Cut times strictly increase and stay inside '
         'the duration. Cut only for new information; use camera motion for small changes.',
         'Camera motion = type + optional amplitude + speed, written as prose: push in / pull out, pan, truck, tilt, '

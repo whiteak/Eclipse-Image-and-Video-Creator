@@ -1892,7 +1892,8 @@ class Productions:
                     item = dict(kind='assemble', clips=clips, transition=item['transition'],
                                 transition_seconds=finish.pop('transition_seconds', None)
                                 or record['state']['screenplay'].get('transition_seconds', .5),
-                                match_skin=True,   # shots made one by one: skin colour evened out across the film
+                                # An option, not a default (Jason, 7 Dec 2026): skin colour evened out across the shots only when the film asks.
+                                match_skin=record['state']['screenplay'].get('match_skin') is True,
                                 # Which clips have lines: room tone is set under the dialogue, not beside or over it.
                                 **({'speaking': speaking} if any(speaking) else {}),
                                 # Shots that asked for no music: a score the model added anyway is taken out.

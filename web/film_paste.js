@@ -21,8 +21,7 @@ Reply with the JSON only: no comments, no explanation.
   "title": "Film title",
   "aspect": "9:16",
   "quality": "medium",
-  "style": "One line for the whole film: live-action or animated, era, place, light and colour",
-  "accent": "Optional: one small light colour seen in the background, e.g. a slim strip of soft pink LED light (no neon tubes or bulb-ringed mirrors, they read retro)",
+  "style": "The look of the whole film, said once and used in every shot: live-action or animated, era, place, light, colour and camera. Eclipse adds no look of its own",
   "characters": {
     "ava": {"name": "Ava", "look": "age, hair, face, exact clothes and colours", "voice": "calm, clear", "height_cm": 168, "card": "Ava"}
   },
@@ -47,8 +46,8 @@ Rules:
 - Start every "action" with where everyone is at the first frame (inside or outside, which side, how far apart, standing or seated), then ONE motion.
   Never ask for two states at once ("opens the door" and "stands in the doorway"): split them into two shots, or start
   with the door already open. Opening doors, sitting down and getting into cars are hard: give them their own shot.
-- Keep the look modern and present-day: in "style" and "set" never ask for film grain, vintage, retro, VHS, neon tubes
-  or mirrors ringed with bulbs unless the story is set in the past. Light comes from large soft sources and real lamps.
+- The look is yours to write: Eclipse adds no grade, grain, lens look or lighting of its own, so say the light, colour and
+  camera feel you want in "style" (and the light of each place in "set").
 - Give every shot a "set": the place at its start with nobody in it (and "end_set" with "end"). The storyboard draws the
   set and places your cast into it from their own photos, which keeps their faces true on video.
 - Big expressions cost a face its likeness: a wide-open laugh, a scream or a head thrown back stops looking like the
@@ -173,6 +172,9 @@ export function applyFinish(play, finish) {
     if (finish.transition) play.transition = finish.transition;
     if (finish.look && finish.look !== 'none') play.look = finish.look; else delete play.look;
     if (finish.letterbox) play.letterbox = true; else delete play.letterbox;
+    // Options, never defaults (Jason, 7 Dec 2026): a camera look said in every shot, and skin colour evened out across shots.
+    if (finish.camera) play.camera_look = finish.camera; else if (finish.camera === '') delete play.camera_look;
+    if (finish.skin) play.match_skin = true; else delete play.match_skin;
     if (finish.brand) play.brand = finish.brand; else if (finish.brand === '') delete play.brand;   // undefined: the script's own stands
     if (finish.master) play.master = finish.master;
     if (finish.score) play.score = finish.score; else if (finish.score === '') delete play.score;
@@ -197,6 +199,12 @@ function finishPicker(t) {
     const look = select(t('Film look', '影片风格'), FINISH_LOOKS, saved.look || 'none');
     look.title = t('A colour grade on every frame of the cut. Modern keeps the picture clean; the others add glow, film grain and vignette, which look older. The takes themselves stay as they are.',
         '给成片每一帧加调色、柔光、胶片颗粒和暗角，原始镜头不变。');
+    const camera = select(t('Camera look', '镜头质感'), [['', 'None (as the script says)', '无（按剧本）'], ['digital', 'Modern digital cinema', '现代数字电影机']], saved.camera || '');
+    camera.title = t('Adds a camera look to every shot\'s words. None leaves the look to the script.', '在每个镜头的描述里加入镜头质感。选无则完全按剧本。');
+    const skinWrap = el('label'); skinWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
+    const skin = el('input'); skin.type = 'checkbox'; skin.checked = !!saved.skin;
+    skinWrap.title = t('Evens out skin colour between shots made separately (a small colour change per shot).', '让分别生成的镜头肤色一致（每个镜头做少量调色）。');
+    skinWrap.append(skin, el('span', t('Match skin colour', '统一肤色'))); row.append(skinWrap);
     const barsWrap = el('label'); barsWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
     const bars = el('input'); bars.type = 'checkbox'; bars.checked = !!saved.letterbox;
     barsWrap.title = t('Black bars top and bottom for a 2.39:1 cinema frame. Only on wide (16:9) films.', '上下黑边，2.39:1 电影画幅。仅用于横屏影片。');
@@ -237,6 +245,7 @@ function finishPicker(t) {
         brandWrap.style.display = 'flex'; syncScore();
     }).catch(() => { /* The brand list could not be read: the picker stays hidden. */ });
     const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked, master: master.value,
+        camera: camera.value, skin: skin.checked,
         ...(brandWrap.style.display === 'none' || brand.value === '__new' ? {} : {brand: brand.value}),
         ...(scoreWrap.style.display === 'none' ? {} : {score: score.value.trim()})});
     row.addEventListener('change', () => { try { localStorage.setItem(FINISH_KEY, JSON.stringify(value())); } catch { /* Not remembered. */ } });

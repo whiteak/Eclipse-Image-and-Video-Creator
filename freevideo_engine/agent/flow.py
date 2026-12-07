@@ -113,8 +113,7 @@ def _cutaway(play, kind, host, *, person=None, speaker=None, place_from=None, nu
         detail = _set_words(play, host)
         shot.update(framing='close-up detail',
                     action='A close detail of the place, nobody in it: %s. One real, recognisable everyday object from '
-                           'this place, in its natural colours and the same light as the place, a slow gentle movement '
-                           'of light across it, shallow depth of field.' % detail.rstrip('. '),
+                           'this place, in its natural colours and the same light as the place, a slow gentle movement.' % detail.rstrip('. '),
                     at=0)
         if host.get('scene'):
             shot['scene'] = host['scene']
