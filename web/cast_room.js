@@ -109,10 +109,11 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
     actions.append(use, edit, remove);
     const hint = el('p', null, 'fv-cast-hint');
     const voiceBox = el('div', null, 'fv-cast-voice');
+    const loraBox = el('div', null, 'fv-cast-voice fv-cast-lora');
     const notice = el('p', null, 'fv-library-message fv-library-notice'); notice.setAttribute('role', 'status');
     const emptyWords = el('span');
     const empty = el('div', null, 'fv-library-detail-empty'); empty.append(line('person'), emptyWords);
-    detail.append(back, frame, viewsRow, title, actions, hint, voiceBox, notice, empty);
+    detail.append(back, frame, viewsRow, title, actions, hint, voiceBox, loraBox, notice, empty);
     element.append(side, collection, detail);
 
     const all = () => KINDS.flatMap(kind => libraries[kind].list().map(row => ({...row, kind: row.kind || kind})));
@@ -178,7 +179,7 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
         tip(node, row.name || ONE[row.kind], t('Show it on the right', '在右侧查看'));
         return node;
     }
-    function clearDetail() { selected = null; card = null; detail.dataset.empty = 'true'; frame.replaceChildren(); viewsRow.replaceChildren(); voiceBox.replaceChildren(); }
+    function clearDetail() { selected = null; card = null; detail.dataset.empty = 'true'; frame.replaceChildren(); viewsRow.replaceChildren(); voiceBox.replaceChildren(); loraBox.replaceChildren(); }
     async function choose(row, reveal = true) {
         selected = row.id; view = 0; detail.dataset.empty = 'false'; notice.textContent = ''; resetRemove();
         for (const node of shelf.querySelectorAll('.fv-cast-tile')) node.setAttribute('aria-pressed', String(node.dataset.id === selected));
@@ -206,7 +207,8 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
             viewsRow.append(thumb);
         });
         nameLine.textContent = card.name || ONE[card.kind];
-        metaLine.textContent = [ONE[card.kind], !images.length ? '' : images.length === 1 ? t('1 image', '1 张图') : t('{count} images', '{count} 张图', { count: images.length })].filter(Boolean).join(' · ');
+        metaLine.textContent = [ONE[card.kind], !images.length ? '' : images.length === 1 ? t('1 image', '1 张图') : t('{count} images', '{count} 张图', { count: images.length }),
+            card.height_cm ? t('{cm} cm tall', '身高 {cm} 厘米', {cm: card.height_cm}) : ''].filter(Boolean).join(' · ');
         use.lastElementChild.textContent = t('Copy @{name}', '复制 @{name}', { name: card.name });
         tip(use, t('Copy mention', '复制引用'), t('Paste it in a prompt to use this one', '粘贴到提示词里即可引用'));
         hint.textContent = t('Type @{name} in a prompt to use it in a shot.', '在提示词中输入 @{name} 即可在镜头里使用。', { name: card.name });
@@ -218,6 +220,58 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
             voiceBox.append(audio, createPlayBar(audio, t).bar);
         }
         voiceTools();
+        void loraTools();
+    }
+    // The card's trained look (its LoRA from LoRA Studio): what it is, the outfit words @Name adds, and the way to train
+    // one or a new version, so a character goes from pictures to a trained look without hunting for LoRA Studio.
+    const studioURL = query => '/freevideo/lora-studio/?' + new URLSearchParams(query);
+    const loraName = name => {
+        const leaf = String(name || '').split(/[\\/]/).pop().replace(/\.safetensors$/i, '');
+        const m = leaf.match(/^(.+?)_(?:step(\d+)|(\d{4,}))$/);
+        return {base: m ? m[1] : leaf, step: m ? String(Number(m[2] || m[3])) : ''};
+    };
+    let loraTimer = 0;
+    async function loraTools() {
+        clearTimeout(loraTimer); loraBox.replaceChildren();
+        if (!card || !KINDS.includes(card.kind) || card.revision === undefined) return;
+        const identity = card.id;
+        let info = null;
+        try { const response = await api.fetchApi('/freevideo/lora-studio/api/card?' + new URLSearchParams({cast_id: identity}), {cache: 'no-store'}); info = response.ok ? await response.json() : null; }
+        catch { info = null; }
+        if (disposed || selected !== identity) return;
+        if (!info) return;   // LoRA Studio not available on this installation
+        loraBox.replaceChildren(el('div', t('Trained look', '训练的外观'), 'fv-cast-voice-label'));
+        const open = (label, query, use, primary = false) => {
+            const b = button(label, () => window.open(studioURL(query), '_blank', 'noopener'), primary ? 'fv-action fv-action-primary' : 'fv-action fv-action-secondary');
+            tip(b, label, use); return b;
+        };
+        const row = el('div', null, 'fv-cast-voice-tools');
+        if (info.training) {
+            const minutes = info.training.eta_seconds ? Math.max(1, Math.round(info.training.eta_seconds / 60)) : 0;
+            loraBox.append(el('p', info.training.step ? t('Training now: step {step} of {total}{left}.', '正在训练：第 {step} / {total} 步{left}。', {step: info.training.step, total: info.training.total,
+                left: minutes ? t(', about {minutes} min left', '，约剩 {minutes} 分钟', {minutes}) : ''}) : t('Training is starting…', '正在开始训练…'), 'fv-cast-voice-none'));
+            row.append(open(t('Watch in LoRA Studio', '在 LoRA 工作室查看'), {dataset: info.training.dataset}, t('Opens in a new tab', '在新标签页打开')));
+            loraTimer = setTimeout(() => { if (selected === identity) void loraTools(); }, 30000);
+        } else if (info.link?.lora) {
+            const {base, step} = loraName(info.link.lora);
+            const strength = Number(info.link.strength ?? 1);
+            loraBox.append(el('p', [base, step ? t('step {step}', '第 {step} 步', {step}) : '', t('strength {value}', '强度 {value}', {value: strength.toFixed(2).replace(/0$/, '')})].filter(Boolean).join(' · '), 'fv-cast-voice-none'));
+            loraBox.append(el('p', t('Typing @{name} brings this look into a shot: the face, build and outfit.', '输入 @{name} 会把这个外观带进镜头：脸、身材和服装。', {name: card.name}), 'fv-cast-hint'));
+            if (info.link.prompt_suffix) {
+                const words = el('details', null, 'fv-cast-lora-words');
+                words.append(el('summary', t('Outfit words added to every shot', '每个镜头加入的服装描述')), el('p', info.link.prompt_suffix));
+                loraBox.append(words);
+            }
+            row.append(open(t('Open in LoRA Studio', '在 LoRA 工作室打开'), {dataset: info.link.dataset}, t('Compare checkpoints, strength and outfit words (new tab)', '比较检查点、强度和服装描述（新标签页）')),
+                open(t('Train a new version', '训练新版本'), {card: identity, new: '1'}, t('For a new outfit or a better set: starts from this card\'s pictures as they are now; this look stays until the new one is trained', '用于新服装或更好的素材：从这张卡片当前的图片开始；新版本训练好之前保留现在的外观')));
+        } else {
+            const set = info.sets?.[0];
+            loraBox.append(el('p', set ? t('A training set is started ("{name}", {count} pictures) but no LoRA is trained yet.', '已开始训练素材（"{name}"，{count} 张图片），但还没有训练好的 LoRA。', {name: set.name, count: set.count})
+                : t('No trained look yet. Training a LoRA from this card keeps the face and outfit steady in every shot of a film.', '还没有训练的外观。用这张卡片训练 LoRA，可以让影片每个镜头里的脸和服装保持一致。'), 'fv-cast-voice-none'));
+            row.append(set ? open(t('Carry on in LoRA Studio', '在 LoRA 工作室继续'), {dataset: set.id}, t('Opens in a new tab', '在新标签页打开'), true)
+                : open(t('Train a LoRA', '训练 LoRA'), {card: identity}, t('Opens LoRA Studio with this card\'s name, description and pictures already in (new tab). Training uses the graphics card for about half an hour.', '打开 LoRA 工作室，已填好这张卡片的名字、描述和图片（新标签页）。训练会占用显卡约半小时。'), true));
+        }
+        loraBox.append(row);
     }
     // A character's voice. A card with a voice clip keeps one voice in every shot of a film (the clip goes with the
     // pictures as the person's <Audio N>); without one the video model makes up a voice for each shot.
@@ -358,6 +412,6 @@ export function createCastRoom({api, t, viewURL: outputURL}) {
         element, refresh,
         // Escape: back from the detail on a narrow window first.
         cancel() { if (element.dataset.detail === 'true' && matchMedia('(max-width: 1180px)').matches) { element.dataset.detail = 'false'; return true; } return false; },
-        destroy() { disposed = true; clearTimeout(arm); for (const timer of voiceTimers.values()) clearTimeout(timer); for (const off of offs) off(); for (const kind of KINDS) libraries[kind].destroy(); element.remove(); },
+        destroy() { disposed = true; clearTimeout(arm); clearTimeout(loraTimer); for (const timer of voiceTimers.values()) clearTimeout(timer); for (const off of offs) off(); for (const kind of KINDS) libraries[kind].destroy(); element.remove(); },
     };
 }

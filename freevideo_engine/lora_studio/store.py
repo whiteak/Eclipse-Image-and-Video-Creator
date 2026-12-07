@@ -36,6 +36,10 @@ DEFAULT_SETTINGS = dict(
     pictures='auto',           # train on 'mine' (own photos and crops of them), 'all', or 'auto'            # share of the H3 transformer kept in system memory while training, or 'auto'
     test_prompt='', test_strengths=[0.6, 0.8, 1.0, 1.2], test_seconds=3.0,
 )
+# What trained the working cast LoRAs on a 16 GB card (Scarlett v4-v6, James v1, Nov-Dec 2026): rank 32 at 768 px. Their
+# best checkpoints sat at steps 625-1000 and later ones only learned the training pictures harder, so a character set
+# stops at 1000 with a save every 125 to compare. Objects and styles keep the general defaults (the car passed on them).
+KIND_SETTINGS = dict(character=dict(rank=32, alpha=32, resolution=768, steps=1000))
 SETTING_LIMITS = dict(rank=(4, 128), alpha=(1, 128), steps=(100, 20000), learning_rate=(1e-6, 1e-2),
                       resolution=(256, 1536), repeats=(1, 100), save_every=(25, 5000), caption_dropout=(0., .5),
                       test_seconds=(1.625, 10.))
@@ -183,7 +187,7 @@ class Store:
                      description=_text(body.get('description'), 1000, 'description'),
                      **({'lettering': _text(body.get('lettering'), 80, 'lettering')} if kind == 'object' else {}),
                      mode='style' if kind == 'style' else 'subject', reference=None, items=[],
-                     settings=dict(DEFAULT_SETTINGS), lora=None, runs=[], tests=[], created_at=stamp, updated_at=stamp)
+                     settings=dict(DEFAULT_SETTINGS, **KIND_SETTINGS.get(kind, {})), lora=None, runs=[], tests=[], created_at=stamp, updated_at=stamp)
         with _LOCK:
             (self.root / identity / 'img').mkdir(parents=True, exist_ok=True)
             return self._save(value)

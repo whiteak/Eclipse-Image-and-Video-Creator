@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -163,10 +164,150 @@ class Context:
 
     # Actions ----------------------------------------------------------------------------------------------
     def info(self):
+        try:
+            self.reconcile()
+        except Exception as error:  # noqa: BLE001 - the page opens either way
+            log.info('[Eclipse] LoRA Studio could not check runs left from before a restart: %s', error)
         return dict(kinds=list(plans.KINDS), shapes=list(plans.SHAPES), trial_shapes=list(plans.TRIAL_SHAPES),
                     plans={key: plans.page_plan(key) for key in plans.PLANS},
-                    defaults=store_module.DEFAULT_SETTINGS, trainer=self.trainer(), training=self.runner.status(),
+                    defaults=store_module.DEFAULT_SETTINGS, kind_defaults=store_module.KIND_SETTINGS,
+                    trainer=self.trainer(), training=self.runner.status(),
                     layouts=list(export.LAYOUTS), drift_limit=captions.DRIFT_LIMIT, page_folder=PAGE_FOLDER)
+
+    # Runs left over from before a restart ---------------------------------------------------------------
+    STILL_WRITING = 15 * 60   # a run whose log changed this recently may still be training outside Eclipse
+
+    def reconcile(self, now=None):
+        """Settle runs that were training when Eclipse stopped. The trainer runs as its own process and can finish
+        after Eclipse has gone, but then nobody installed or linked its LoRA and the set said "running" for ever.
+        A run whose final file is there is finished now (installed, linked, noticed); one still writing its log is
+        left alone; any other is marked stopped, its step saves kept for Use & test."""
+        import time
+        if self.runner.busy():
+            return []
+        current = (self.runner.run or {}).get('id')
+        now = time.time() if now is None else now
+        self.outside = None
+        settled = []
+        for row in self.store.list():
+            try:
+                dataset = self.store.get(row['id'])
+            except ValueError:
+                continue
+            for run in dataset.get('runs') or ():
+                if run.get('phase') != 'running' or run.get('id') == current or not run.get('id'):
+                    continue
+                output = run.get('output')
+                rows = training.checkpoints(output) if output and Path(output).is_dir() else []
+                log_file = self.store.root / dataset['id'] / 'runs' / str(run['id']) / 'log.txt'
+                try:
+                    quiet = now - log_file.stat().st_mtime
+                except OSError:
+                    quiet = None
+                if any(r['final'] for r in rows):
+                    self.finished(dict(dataset=dataset['id'], id=run['id'], phase='complete', output=output,
+                                       steps=run.get('steps')))
+                    settled.append((dataset['id'], run['id'], 'complete'))
+                elif quiet is not None and quiet < self.STILL_WRITING:
+                    self.outside = (dataset['id'], run['id'])   # a trainer from before the restart is still going
+                    continue
+                else:
+                    self.store.record(dataset['id'], 'runs', dict(run, phase='stopped', ended_at=store_module.now(),
+                                      error='stopped_by_restart', saves=sum(1 for r in rows if r['step'])))
+                    settled.append((dataset['id'], run['id'], 'stopped'))
+        return settled
+
+    # Start from a cast card ---------------------------------------------------------------------------------
+    # A scene card is a place: its set is an object set shaped as a building (streets, corners, by day and night).
+    CARD_KINDS = {'character': 'character', 'prop': 'object', 'setting': 'object'}
+
+    def read_card(self, cast_id):
+        """A cast card as the cast library keeps it (read only), or ValueError('unknown_card')."""
+        if not isinstance(cast_id, str) or not cast_id.isalnum() or len(cast_id) > 32:
+            raise ValueError('unknown_card')
+        path = Path(self.folders.get_output_directory()) / 'FreeVideo' / '.agent' / 'jobs' / 'cast' / ('%s.json' % cast_id)
+        try:
+            card = json.loads(path.read_text(encoding='utf-8')).get('card') or {}
+        except (OSError, ValueError, AttributeError):
+            raise ValueError('unknown_card') from None
+        if card.get('id') != cast_id:
+            raise ValueError('unknown_card')
+        return card
+
+    @staticmethod
+    def class_word_of(text):
+        words = set(re.findall(r'[a-z]+', (text or '').lower()))
+        if words & {'woman', 'girl', 'lady', 'female', 'she', 'her'}:
+            return 'woman'
+        if words & {'man', 'boy', 'gentleman', 'male', 'he', 'his'}:
+            return 'man'
+        return 'person'
+
+    def from_card(self, body):
+        """A new training set made from a cast card: its name, description and pictures, already tied to the card so
+        the trained LoRA links itself and @Name brings it. A card that already has a set opens that one, unless a
+        new version is asked for (a new outfit or a better set); the old LoRA stays linked until the new one is in."""
+        card = self.read_card(body.get('cast_id'))
+        kind = self.CARD_KINDS.get(card.get('kind'))
+        if kind is None:
+            raise ValueError('invalid_kind')
+        link = self.store.links().get(card['id'])
+        link = link if isinstance(link, dict) else {}
+        rows = self.store.list()
+        if not body.get('new_version'):
+            known = [row for row in rows if row['id'] == link.get('dataset')]
+            claimed = [row for row in rows if (row.get('lora') or {}).get('cast_id') == card['id']]
+            for row in known + claimed:
+                return dict(dataset=self.store.get(row['id']), existing=True)
+        name = ' '.join((card.get('name') or 'Untitled').split())[:60]
+        pattern = re.compile(r'^%s(?: v(\d+))?$' % re.escape(name), re.I)
+        versions = [int(m.group(1) or 1) for m in (pattern.match(' '.join(row.get('name', '').split())) for row in rows) if m]
+        description = body.get('description') if isinstance(body.get('description'), str) else card.get('description') or ''
+        value = self.store.create(dict(kind=kind, **({'shape': 'building'} if card.get('kind') == 'setting' else {}), name='%s v%d' % (name, max(versions) + 1) if versions else name,
+                                       description=description.strip()[:1000],
+                                       # A new version keeps the card's trigger word, so prompts written for it still work.
+                                       trigger=link.get('trigger') if body.get('new_version') else None,
+                                       class_word=self.class_word_of('%s %s' % (name, description)) if kind == 'character' else None))
+        root = Path(self.folders.get_input_directory()).resolve()
+        added, missing, front = 0, 0, None
+        for picture in card.get('images') or ():
+            name_ = ((picture or {}).get('media') or {}).get('file')
+            path = (root / name_).resolve() if isinstance(name_, str) else None
+            if path is None or not path.is_relative_to(root) or not path.is_file():
+                missing += 1
+                continue
+            data = path.read_bytes()
+            try:
+                faces = find_faces(data) if kind == 'character' else None
+                image, notes = images.prepare(data, kind, faces, True)
+            except Exception as error:  # noqa: BLE001 - one unreadable picture does not stop the set
+                log.info('[Eclipse] LoRA Studio skipped a card picture: %s', error)
+                missing += 1
+                continue
+            result = self.store.add_image(value['id'], image, source='import', notes=tuple(notes) + ('from_card',))
+            if result.get('item'):
+                added += 1
+                if picture.get('label') == 'front' and front is None:
+                    front = result['item']['id']
+        if front:
+            self.store.update(value['id'], dict(reference=front))
+        self.store.set_lora(value['id'], dict(cast_id=card['id'], strength=1.0))
+        return dict(dataset=self.store.get(value['id']), existing=False, added=added, missing=missing)
+
+    def card_lora(self, body):
+        """What the Cast page shows for a card: its LoRA, outfit words and set, and a run in progress."""
+        cast_id = body.get('cast_id')
+        link = self.store.links().get(cast_id) if isinstance(cast_id, str) else None
+        sets = [row for row in self.store.list() if (row.get('lora') or {}).get('cast_id') == cast_id]
+        status = self.runner.status()
+        dataset_ids = {row['id'] for row in sets} | ({link.get('dataset')} if isinstance(link, dict) else set())
+        training_now = status if status.get('phase') == 'running' and status.get('dataset') in dataset_ids else None
+        return dict(link=link if isinstance(link, dict) else None,
+                    sets=[dict(id=row['id'], name=row['name'], count=row['count'], lora=(row.get('lora') or {}).get('name'))
+                          for row in sets],
+                    training=dict(step=training_now.get('step'), total=training_now.get('total'),
+                                  eta_seconds=training_now.get('eta_seconds'), dataset=training_now.get('dataset'))
+                    if training_now else None)
 
     def stage(self, body):
         """Copy a dataset picture to where the image routes take references from; they remove it after the job."""
@@ -276,6 +417,10 @@ class Context:
             warnings += captions.habits(kept)
         if any(row.get('quality', {}).get('blurry') for row in kept):
             warnings.append('Some pictures look blurry; blur in the set becomes blur in the LoRA.')
+        last = (dataset.get('runs') or [None])[-1] or {}
+        if last.get('error') == 'stopped_by_restart':
+            warnings.append('The last run stopped when Eclipse closed%s.' % (
+                ': its %d step saves can still be tried on Use & test' % last['saves'] if last.get('saves') else ''))
         if settings.get('use_regularisation') and not reg:
             warnings.append('Regularisation is on but there are no regularisation pictures; it will be skipped.')
         try:
@@ -306,6 +451,9 @@ class Context:
             raise ValueError('trainer_missing')
         if self.gpu_busy():
             raise ValueError('gpu_busy')
+        self.reconcile()
+        if getattr(self, 'outside', None):
+            raise ValueError('training_busy')   # two trainers on one card run it out of memory
         settings = dataset.get('settings') or {}
         destination = self.output_root() / ('%s-ai-toolkit' % export.safe_name(dataset['name']))
         exported = export.write_folder(self.store, dataset['id'], 'ai-toolkit', destination)
@@ -364,7 +512,25 @@ class Context:
             self.store.record(dataset_id, 'runs', entry)
         except ValueError:
             pass
+        self.tell(dataset_id, result)
         return result
+
+    def tell(self, dataset_id, result):
+        """A phone notice when a run ends (Settings > Storage > Keep work safe), as films send one."""
+        if result.get('phase') not in ('complete', 'failed'):
+            return
+        try:
+            name = self.store.get(dataset_id).get('name') or 'LoRA'
+        except ValueError:
+            name = 'LoRA'
+        try:
+            from .. import keeping
+            if result['phase'] == 'complete' and result.get('lora'):
+                keeping.notify('LoRA ready', '%s has finished training. Open LoRA Studio > Use & test to compare checkpoints.' % name)
+            elif result['phase'] == 'failed':
+                keeping.notify('LoRA training stopped', '%s: %s' % (name, result.get('message') or 'the trainer stopped with an error.'))
+        except Exception as error:  # noqa: BLE001 - a notice never stops the hand-over
+            log.info('[Eclipse] LoRA Studio notice not sent: %s', error)
 
     @staticmethod
     def trigger_words(dataset):
@@ -395,7 +561,14 @@ class Context:
         self.store.set_lora(dataset_id, lora)
         if lora.get('cast_id'):
             self.store.link(lora['cast_id'], self.link_entry(dataset, lora))
+            self.release_card(lora['cast_id'], keep=dataset_id)
         return lora
+
+    def release_card(self, cast_id, keep):
+        """A card follows one set: when a newer set's LoRA is linked, older sets of the card stop claiming it."""
+        for row in self.store.list():
+            if row['id'] != keep and (row.get('lora') or {}).get('cast_id') == cast_id:
+                self.store.set_lora(row['id'], dict(row['lora'], cast_id=None))
 
     def promote(self, body):
         """Use an earlier checkpoint of the last run (when the final one overfits)."""
@@ -472,6 +645,7 @@ class Context:
             if not lora.get('name'):
                 raise ValueError('no_lora')
             self.store.link(cast_id, self.link_entry(dataset, lora))
+            self.release_card(cast_id, keep=dataset['id'])
         lora['cast_id'] = cast_id or None
         return self.store.set_lora(dataset['id'], lora)
 
@@ -677,6 +851,15 @@ def register():
         # Read by the creation panel to load a card's LoRA when the prompt mentions it; holds no secrets.
         return web.json_response(await asyncio.to_thread(context.store.links), headers=no_store)
 
+    @server.routes.get('/freevideo/lora-studio/api/card')
+    async def card(request):
+        # Read by the Cast page: the card's LoRA, its sets and a run in progress; holds no secrets.
+        try:
+            return web.json_response(await asyncio.to_thread(context.card_lora, dict(cast_id=request.query.get('cast_id'))),
+                                     headers=no_store)
+        except Exception as error:
+            return failure(error)
+
     def checked(request, value=None):
         given = request.headers.get('X-FreeVideo-Lora', '') or (value or '')
         if not secrets.compare_digest(given.encode('utf-8'), token.encode('utf-8')):
@@ -726,6 +909,7 @@ def register():
 
     actions = {
         'list': lambda body: dict(datasets=context.store.list()),
+        'from-card': context.from_card,
         'get': lambda body: context.store.get(body.get('dataset')),
         'create': lambda body: context.store.create(body),
         'update': lambda body: context.store.update(body.get('dataset'), {k: v for k, v in body.items() if k != 'dataset'}),

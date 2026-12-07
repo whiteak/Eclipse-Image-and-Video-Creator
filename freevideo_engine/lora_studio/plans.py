@@ -70,13 +70,16 @@ CHARACTER = [
     _edit('face_profile', 'close-ups', 'Face, profile', 'Make a close-up portrait of the person in <Picture 1> in exact side profile facing the left edge, one eye visible, rim light outlining the face.' + _FACE, '1:1'),
     _edit('eyes', 'close-ups', 'Extreme close-up', 'Make an extreme close-up of the eyes and upper face of the person in <Picture 1>: the eyes and eyebrows fill the frame, sharp skin detail.', '16:9'),
     _edit('half_body', 'close-ups', 'Half body', 'Reframe <Picture 1> as a waist-up portrait of the same person, one hand in a pocket, turned slightly to the side, softly blurred indoor background.'),
-    # Expressions
-    _edit('smile', 'expressions', 'Smiling', 'Change the expression of the person in <Picture 1> to a big warm smile showing the teeth, eyes crinkled. Reframe as a head-and-shoulders portrait.', '1:1'),
-    _edit('laugh', 'expressions', 'Laughing', 'Make the person in <Picture 1> laugh out loud with the mouth wide open and the head tilted back slightly. Head-and-shoulders portrait.', '1:1'),
-    _edit('serious', 'expressions', 'Serious', 'Give the person in <Picture 1> a serious, intense expression: brows lowered, lips pressed together, staring into the camera. Head-and-shoulders portrait, dramatic side light.', '1:1'),
-    _edit('surprised', 'expressions', 'Surprised', 'Make the person in <Picture 1> look shocked: eyebrows raised high, eyes wide, mouth open in an O. Head-and-shoulders portrait.', '1:1'),
-    _edit('angry', 'expressions', 'Angry', 'Make the person in <Picture 1> look furious: brows drawn together, teeth clenched, nostrils flared. Head-and-shoulders portrait.', '1:1'),
-    _edit('sad', 'expressions', 'Sad', 'Make the person in <Picture 1> look sad: eyes lowered and glistening, mouth turned down. Head-and-shoulders portrait, soft grey light.', '1:1'),
+    # Expressions, kept natural. A strong expression (mouth wide open, teeth bared, eyes popping) is redrawn by the edit
+    # model as a different face, and a LoRA trained on those learns a caricature: Scarlett's earlier sets came out with
+    # badly exaggerated faces and her working set was chosen calm on purpose (Dec 2026). Calm faces still let a film
+    # smile, talk and laugh softly. The ids stay so older sets keep their pictures in place.
+    _edit('smile', 'expressions', 'Smiling', 'Change the expression of the person in <Picture 1> to a natural, warm smile, lips slightly parted, eyes softly creased. Reframe as a head-and-shoulders portrait.', '1:1'),
+    _edit('laugh', 'expressions', 'Soft laugh', 'Make the person in <Picture 1> laugh softly: a relaxed open smile, eyes creased, head tilted very slightly; the mouth only a little open, not a wide-open laugh. Head-and-shoulders portrait.', '1:1'),
+    _edit('serious', 'expressions', 'Serious', 'Give the person in <Picture 1> a calm, serious expression: a steady gaze into the camera, relaxed mouth. Head-and-shoulders portrait, soft side light.', '1:1'),
+    _edit('surprised', 'expressions', 'Pleasantly surprised', 'Make the person in <Picture 1> look pleasantly surprised: eyebrows a little raised, lips slightly parted, a hint of a smile. Head-and-shoulders portrait.', '1:1'),
+    _edit('angry', 'expressions', 'Stern', 'Make the person in <Picture 1> look stern and unimpressed: brows drawn slightly together, lips pressed together, a level stare. Head-and-shoulders portrait.', '1:1'),
+    _edit('sad', 'expressions', 'Thoughtful', 'Make the person in <Picture 1> look thoughtful and a little sad: eyes lowered, mouth relaxed and still. Head-and-shoulders portrait, soft grey light.', '1:1'),
     # Poses
     _edit('sitting', 'poses', 'Sitting', 'Show the person in <Picture 1> sitting on a wooden chair in a bright room, legs crossed, hands resting on the knee, whole body visible.'),
     _edit('walking', 'poses', 'Walking', 'Show the person in <Picture 1> walking toward the camera along a city street in mid-stride, one foot in front of the other, arms swinging.'),
@@ -87,7 +90,8 @@ CHARACTER = [
     # Places and light
     _edit('cafe', 'places & light', 'Café, warm light', 'Place the person from <Picture 1> at a table in a cosy café holding a cup, warm evening light, medium shot.', '4:3'),
     _edit('golden_hour', 'places & light', 'Golden hour', 'Place the person from <Picture 1> on a beach at golden hour, warm low sunlight from the side, long shadows, medium shot.', '4:3'),
-    _edit('night_neon', 'places & light', 'Night, neon', 'Place the person from <Picture 1> on a city street at night lit by pink and blue neon signs, reflections on wet pavement.'),
+    # Night under ordinary city light rather than neon, which tints the skin and dates the look. The id stays for older sets.
+    _edit('night_neon', 'places & light', 'Night, city lights', 'Place the person from <Picture 1> on a city street at night, lit by warm street lights and bright shop windows, reflections on wet pavement.'),
     _edit('overcast', 'places & light', 'Overcast forest', 'Place the person from <Picture 1> on a forest path on an overcast day, soft diffuse light, trees behind.'),
     _edit('new_outfit', 'places & light', 'Different outfit', 'Dress the person from <Picture 1> in a completely different outfit (a knitted sweater and dark trousers) and show them full body in a living room.', '3:4', clothes=False),
 ]
