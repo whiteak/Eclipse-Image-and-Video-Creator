@@ -202,10 +202,11 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         if (wear) parts.push(`${name} wears ${wear}.`);
                         parts.push('A calm, natural expression, mouth closed; the film plays any smile or laugh.');
                         const file = await picture(parts.filter(Boolean).join(' '), refs, size, seed);
-                        const kept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file})})).json();
+                        // Kept cut to chest-up around her face: the picture model draws "chest-up" wider (7 Dec 2026).
+                        const kept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file, crop: 'chest'})})).json();
                         if (!kept.frame) throw new Error(kept.error || 'The picture was not kept.');
                         frames[i] = {...frames[i], start: kept};
-                        img.src = api.apiURL('/view?' + new URLSearchParams({filename: file.split('/').pop(), subfolder: file.split('/').slice(0, -1).join('/'), type: 'output'}));
+                        img.src = api.apiURL('/view?' + new URLSearchParams({filename: kept.frame.split('/').pop(), subfolder: kept.frame.split('/').slice(0, -1).join('/'), type: 'input'}));
                         say.textContent = t(`Chest-up start, filmed with ${name}'s LoRA.`, `胸部以上开始画面，用${name}的LoRA拍摄。`);
                         void inspect(kept.frame, [play.characters[key].card], 1);
                         offer(kept.frame, [play.characters[key].card], 1, firstSentence(shot.action || shot.idea || shot.prompt));
