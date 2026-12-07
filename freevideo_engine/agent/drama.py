@@ -1078,7 +1078,10 @@ def above_chest(description):
         parts = [part for part in re.split(r',\s*', sentence.rstrip('.;')) if part.strip() and not BELOW_CHEST.search(part)]
         if parts:
             kept.append(', '.join(parts).strip())
-    return '. '.join(kept) or None
+    text = '. '.join(kept)
+    # A dress's length is only seen in a wide frame: "mini dress" pulled back to show it.
+    text = re.sub(r'\b(?:mini|micro|short|knee[- ]length|midi|maxi|floor[- ]length)[- ](?=(?:dress|skirt)\b)', '', text, flags=re.I)
+    return text or None
 
 
 CLOSE_RETENTION = 'the frame stays chest-up'

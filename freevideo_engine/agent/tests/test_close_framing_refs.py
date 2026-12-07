@@ -34,8 +34,8 @@ class CloseFraming(unittest.TestCase):
                    'black lace-up mini dress, over-knee boots. Long coat. Black heels and sheer stockings.')
         found = drama.cast_references(film, film['shots'][0], dict(ann=ann))
         self.assertTrue(found['close'])
-        self.assertIn('long dark hair, ruby earrings, black lace-up mini dress', found['prefix'])
-        for word in ('170', 'boots', 'heels', 'stockings'):
+        self.assertIn('long dark hair, ruby earrings, black lace-up dress', found['prefix'])
+        for word in ('170', 'boots', 'heels', 'stockings', 'mini'):
             self.assertNotIn(word, found['prefix'])
         wide = drama.cast_references(film, dict(film['shots'][0], framing='wide shot'), dict(ann=ann))
         self.assertIn('over-knee boots', wide['prefix'])

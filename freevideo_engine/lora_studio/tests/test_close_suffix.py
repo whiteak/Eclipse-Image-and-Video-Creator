@@ -24,7 +24,7 @@ FILM = 'summary: x\n\nretention_analysis:\n<Subject 1>: %s.\n\ndetailed_descript
 
 def test_chest_up_film_shot_drops_lower_outfit_words(tmp_path):
     text = run(tmp_path, FILM % 'face kept; the frame stays chest-up, nothing below the chest is seen')
-    assert 'Wearing a black mini dress' in text and 'boots' not in text
+    assert 'Wearing a black dress' in text and 'boots' not in text
 
 
 def test_other_shots_keep_the_whole_suffix(tmp_path):
