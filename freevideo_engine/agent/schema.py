@@ -775,6 +775,10 @@ PIECES = dict(type='array', minItems=1, maxItems=24, description=(
 FINISH_PIECES = dict(type='object', description='Parts for some shots: {shot id: [{take, start, end}]}, replacing the parts chosen with the take.',
                      additionalProperties=PIECES)
 
+FINISH_ORDER = dict(type='array', minItems=1, maxItems=200, items=dict(type='string', minLength=1, maxLength=64), description=(
+    'Every shot id once, in a new order for the cut: the chosen takes are joined again as they are, nothing is filmed '
+    'again, and an end card stays last. A shot that continues the shot before it must still follow it. Kept for later joins.'))
+
 
 def drama_schema(name):
     if name in ('plan', 'start'):
@@ -796,7 +800,7 @@ def drama_schema(name):
         return obj(dict(note=string(20000), changes=obj(changes), takes=number(1, 8, integer=True, default=1),
                         reason=string(20000), ref=REF))
     return obj(dict(ref=REF, **({'transition': enum(TRANSITIONS), 'look': enum(LOOKS), 'letterbox': {'type': 'boolean'},
-                                 'pieces': FINISH_PIECES} if name == 'finish' else {})))
+                                 'pieces': FINISH_PIECES, 'order': FINISH_ORDER} if name == 'finish' else {})))
 
 
 CAST_OPERATIONS = {
