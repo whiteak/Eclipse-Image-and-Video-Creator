@@ -667,7 +667,10 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
         };
         // Done with it: a finished or stopped film is forgotten once seen, so the next visit starts clean.
         const forget = () => { try { if (localStorage.getItem(FOLLOW_KEY) === identity) localStorage.removeItem(FOLLOW_KEY); } catch { /* nothing kept */ } };
-        live.append(head, bar, detail, open, change, pack, packNote);
+        // The film as an edit, cut at its shots (made when the film was joined), for titles, grading and timing in Edit.
+        const edit = el('button', t('Open in the editor', '在剪辑中打开'), 'fv-film-live-change'); edit.hidden = true;
+        edit.title = t('Each shot is its own part, ready for titles, colour and cuts. It is the cut before the end card.', '每个镜头是单独的一段，可加标题、调色、剪辑。这是加片尾之前的版本。');
+        live.append(head, bar, detail, open, change, edit, pack, packNote);
         // A film from an earlier visit can be put away (filming itself carries on).
         if (host !== result) {
             const hide = el('button', t('Hide', '隐藏'), 'fv-film-live-hide'); hide.title = t('Stop showing this film here. Filming carries on.', '不再在这里显示这部影片，拍摄会继续。');
@@ -699,6 +702,12 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
                         open.hidden = false;
                         if (first && !live.querySelector('.fv-film-edit')) change.hidden = false;
                         packFor = {id: output.library_id, brand: view.screenplay?.brand}; pack.hidden = false;
+                        edit.hidden = false;
+                        edit.onclick = async () => {
+                            try { sessionStorage.setItem('fv-editor-open-work', JSON.stringify({id: output.library_id})); } catch { /* opens the last edit instead */ }
+                            forget(); dialog.close();
+                            try { await globalThis.FreeVideoShell?.go?.('editor'); } catch (error) { console.warn('Eclipse film edit:', error); }
+                        };
                         open.onclick = async () => { forget(); dialog.close(); (await import('./library.js')).openLibrary(t, {selectedWork: output.library_id}); };
                         if (first) { dialog.addEventListener('close', forget, {once: true}); if (host === result) open.focus(); }
                         if (!output.mastering) return;   // the master copy is still being made: keep reading

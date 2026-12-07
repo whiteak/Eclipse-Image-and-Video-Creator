@@ -237,7 +237,18 @@ export function suspendCanvasPointer(canvas) {
 // `components` replaces the optional progress module (see loadEditorComponents); tests also pass their generation stand-in here.
 // The sampling settings an edit's project keeps (editor_model.js SAMPLING_KEYS).
 const EDIT_SAMPLING = ['two_pass', 'base_steps', 'refine_steps', 'step_cache', 'upscale_factor'];
+// A page outside the editor asks it, once, to open one creation's edit (a film page's "Open in the editor": the film's
+// own edit, cut at its shots, is found by its creation id).
+export const OPEN_WORK_KEY = 'fv-editor-open-work';
+function askedWork() {
+    try {
+        const value = JSON.parse(globalThis.sessionStorage?.getItem(OPEN_WORK_KEY) || 'null');
+        globalThis.sessionStorage?.removeItem(OPEN_WORK_KEY);
+        return typeof value?.id === 'string' && value.id ? {id: value.id, video: `FreeVideo/${value.id}/video.mp4`} : null;
+    } catch { return null; }
+}
 export function openEditor({api, app, from = null, panel = {}, components: given = undefined, onView = view => viewChanged(view)}) {
+    if (!from) { const work = askedWork(); if (work) from = {work}; }
     // A kept view (hidden when the user went to another view) comes back as it was: no rebuild, no reload. Opening a
     // work, another node's panel or a new creation panel builds a fresh one instead.
     if (opened?.kept) {
