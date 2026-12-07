@@ -1957,6 +1957,10 @@ class Productions:
                                continues=shot['continues'])
         if resolved['cast_reference'] is None:
             return resolved
+        if resolved.get('first_lora') and self._first_with_lora(item, resolved):
+            item['metadata'] = dict(item.get('metadata') or {}, cast=dict(resolved['cards']),
+                                    cast_reference=resolved['cast_reference'], first_lora=True)
+            return resolved
         if resolved['references']:
             # A storyboard's first and last frames stay with the shot; a continuation's first (from_job) is not
             # carried here, as before.
@@ -1977,6 +1981,39 @@ class Productions:
         item['metadata'] = dict(item.get('metadata') or {}, cast=dict(resolved['cards']),
                                 cast_reference=resolved['cast_reference'])
         return resolved
+
+    def _first_with_lora(self, item, resolved):
+        """A close shot of one cast member with a chest-up start picture (drama first_lora): the picture as a hard first
+        frame and the card's linked LoRA, with no reference pictures. With her face picture beside it the picture became
+        only a soft guide, and the take opened hips-up on a smeared face and stayed hips-up (7 Dec 2026). The card's
+        trimmed words go in the prompt. False (nothing changed) when the card has no usable LoRA link."""
+        first = (item.get('media') or {}).get('first')
+        people = resolved.get('people') or []
+        if not isinstance(first, dict) or 'from_job' in first or len(people) != 1:
+            return False
+        from ..lora_studio.cast_loras import read_links
+        link = read_links(self.jobs.port.input_root).get(people[0]['card'])
+        if not isinstance(link, dict) or not isinstance(link.get('lora'), str) or not link['lora']:
+            return False
+        strength = link.get('strength', 1.0)
+        item['media'] = dict(first=dict(first))
+        item['loras'] = [dict(name=link['lora'], strength=float(strength) if type(strength) in (int, float) and strength else 1.)]
+        subject = (resolved.get('subjects') or [{}])[0]
+        words = []
+        trigger = link.get('trigger_words') or link.get('trigger')
+        if isinstance(trigger, str) and trigger.strip():
+            words.append(trigger.strip() + '.')
+        if subject.get('name') and (subject.get('description') or '').strip():
+            words.append('%s is %s.' % (subject['name'], subject['description'].strip().rstrip('.')))
+        suffix = drama.above_chest(link.get('prompt_suffix')) if isinstance(link.get('prompt_suffix'), str) else None
+        if suffix:
+            words.append(suffix.strip().rstrip('.') + '.')
+        words.append('The video starts exactly on the first frame, with the same framing, set, light, clothes and face, '
+                     'and %s.' % drama.CLOSE_RETENTION)
+        head = 'integrated_multimodal_description: '
+        prompt = item.get('prompt') or ''
+        item['prompt'] = (head + ' '.join(words) + ' ' + prompt[len(head):]) if prompt.startswith(head) else ' '.join(words + [prompt])
+        return True
 
     def _neutral(self, item, resolved, cards):
         """'photos' mode (drama.CAST_PICTURES): the first frame and each person's front view go in as copies with the
