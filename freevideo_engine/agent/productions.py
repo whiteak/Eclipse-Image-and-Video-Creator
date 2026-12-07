@@ -1897,6 +1897,8 @@ class Productions:
                                 or record['state']['screenplay'].get('transition_seconds', .5),
                                 # An option, not a default (Jason, 7 Dec 2026): skin colour evened out across the shots only when the film asks.
                                 match_skin=record['state']['screenplay'].get('match_skin') is True,
+                                # Also an option (Jason, 7 Dec 2026: "How do we fix the shiny skin?"): shine on skin rolled off.
+                                **({'skin_shine': True} if record['state']['screenplay'].get('skin_shine') is True else {}),
                                 # Which clips have lines: room tone is set under the dialogue, not beside or over it.
                                 **({'speaking': speaking} if any(speaking) else {}),
                                 # Shots that asked for no music: a score the model added anyway is taken out.

@@ -180,6 +180,7 @@ export function applyFinish(play, finish) {
     // Options, never defaults (Jason, 7 Dec 2026): a camera look said in every shot, and skin colour evened out across shots.
     if (finish.camera) play.camera_look = finish.camera; else if (finish.camera === '') delete play.camera_look;
     if (finish.skin) play.match_skin = true; else delete play.match_skin;
+    if (finish.shine) play.skin_shine = true; else delete play.skin_shine;
     if (finish.brand) play.brand = finish.brand; else if (finish.brand === '') delete play.brand;   // undefined: the script's own stands
     if (finish.master) play.master = finish.master;
     if (finish.score) play.score = finish.score; else if (finish.score === '') delete play.score;
@@ -212,6 +213,11 @@ function finishPicker(t) {
     const skin = el('input'); skin.type = 'checkbox'; skin.checked = !!saved.skin;
     skinWrap.title = t('Evens out skin colour between shots made separately (a small colour change per shot).', '让分别生成的镜头肤色一致（每个镜头做少量调色）。');
     skinWrap.append(skin, el('span', t('Match skin colour', '统一肤色'))); row.append(skinWrap);
+    // An option, not remembered between films (Jason, 7 Dec 2026: "How do we fix the shiny skin?").
+    const shineWrap = el('label'); shineWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
+    const shine = el('input'); shine.type = 'checkbox'; shine.checked = false;
+    shineWrap.title = t('Tones down bright, oily-looking shine on skin only; the rest of the picture stays as filmed.', '只减弱皮肤上的油光高光，画面其他部分不变。');
+    shineWrap.append(shine, el('span', t('Soften skin shine', '减弱皮肤油光'))); row.append(shineWrap);
     const barsWrap = el('label'); barsWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
     const bars = el('input'); bars.type = 'checkbox'; bars.checked = !!saved.letterbox;
     barsWrap.title = t('Black bars top and bottom for a 2.39:1 cinema frame. Only on wide (16:9) films.', '上下黑边，2.39:1 电影画幅。仅用于横屏影片。');
@@ -255,10 +261,10 @@ function finishPicker(t) {
         brandWrap.style.display = 'flex'; syncScore();
     }).catch(() => { /* The brand list could not be read: the picker stays hidden. */ });
     const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked, master: master.value,
-        camera: camera.value, skin: skin.checked,
+        camera: camera.value, skin: skin.checked, shine: shine.checked,
         ...(brandWrap.style.display === 'none' || brand.value === '__new' ? {} : {brand: brand.value}),
         ...(scoreWrap.style.display === 'none' ? {} : {score: score.value.trim()})});
-    row.addEventListener('change', () => { try { localStorage.setItem(FINISH_KEY, JSON.stringify(value())); } catch { /* Not remembered. */ } });
+    row.addEventListener('change', () => { try { const {shine: _, ...kept} = value(); localStorage.setItem(FINISH_KEY, JSON.stringify(kept)); } catch { /* Not remembered. */ } });
     return {row, value};
 }
 

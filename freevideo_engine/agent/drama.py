@@ -132,6 +132,8 @@ def check(play, single_seconds=BLOCK_SECONDS):
         problem('/letterbox', 'must be true or false')
     if 'match_skin' in play and type(play['match_skin']) is not bool:
         problem('/match_skin', 'must be true or false')
+    if 'skin_shine' in play and type(play['skin_shine']) is not bool:
+        problem('/skin_shine', 'must be true or false')
     # The brand preset whose end card, look and sound finish the joined film (finish.py); a folder name, never a path.
     if 'cast_pictures' in play and play['cast_pictures'] not in CAST_PICTURES:
         problem('/cast_pictures', 'must be one of: %s' % ', '.join(CAST_PICTURES))
