@@ -40,7 +40,9 @@ def test_running_work_lists_what_would_be_lost():
     assert comfy_quit.running_work(Queue(), Jobs()) == []
     assert comfy_quit.running_work(None, None) == []
     work = comfy_quit.running_work(Queue(running=[1], pending=[2, 3]),
-                                   Jobs(active=[{}], films=[{'paused': False}, {'paused': True}]))
+                                   Jobs(active=[{}], films=[dict(status='shooting', paused=False), dict(status='shooting', paused=True),
+                                                               dict(status='needs_choice', paused=False), dict(status='ready'),
+                                                               dict(status='joining', stalled=True)]))
     assert work == ['1 picture/video generation running', '2 waiting in the queue',
                     '1 agent job(s) running', '1 film(s) being made']
 

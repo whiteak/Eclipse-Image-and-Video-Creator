@@ -21,6 +21,7 @@ import threading
 HEADER = 'X-Eclipse-Quit'
 GRACE_SECONDS = 0.5      # lets the answer reach the caller first
 HARD_STOP_SECONDS = 30   # if a clean stop hangs, the process ends anyway
+WORKING = ('shooting', 'joining')  # production statuses that are making something
 
 
 def from_this_computer(remote, headers):
@@ -57,7 +58,9 @@ def running_work(queue=None, jobs=None):
         except Exception:
             logging.getLogger(__name__).debug('Agent jobs unreadable', exc_info=True)
         try:
-            films = [f for f in jobs.productions.list(status='active', limit=None) if not f.get('paused')]
+            # Only films working right now: one waiting on a choice, ready, paused or stalled loses nothing.
+            films = [f for f in jobs.productions.list(status='active', limit=None)
+                     if f.get('status') in WORKING and not f.get('paused') and not f.get('stalled')]
             if films:
                 work.append('%d film(s) being made' % len(films))
         except Exception:
