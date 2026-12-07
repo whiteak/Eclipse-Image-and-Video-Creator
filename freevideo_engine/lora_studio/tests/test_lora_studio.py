@@ -483,6 +483,16 @@ class OneStopTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.context.from_card(dict(cast_id='../x'))
 
+    def test_a_new_version_counts_lettered_sets_and_outside_folders(self):
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
+            first = self.context.from_card(dict(cast_id='c0000000000a1'))['dataset']
+        self.store.update(first['id'], dict(name='Maya v6c'))
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
+            self.assertEqual(self.context.from_card(dict(cast_id='c0000000000a1', new_version=True))['dataset']['name'], 'Maya v7')
+        (self.context.output_root() / 'maya_v9-ai-toolkit').mkdir(parents=True)
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
+            self.assertEqual(self.context.from_card(dict(cast_id='c0000000000a1', new_version=True))['dataset']['name'], 'Maya v10')
+
     def test_training_links_the_card_and_a_new_version_takes_over(self):
         with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
             first = self.context.from_card(dict(cast_id='c0000000000a1'))['dataset']

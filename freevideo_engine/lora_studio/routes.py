@@ -35,6 +35,21 @@ class Context:
         port = lambda: 'http://127.0.0.1:%d' % getattr(server, 'port', 8188)
         self.autocheck = autocheck.AutoCheck(self, port)
 
+    def versions_taken(self, name, rows, link):
+        """Every version number a name already has: sets ("Scarlett v6c" counts as 6), the card's linked LoRA and the
+        LoRA and training folders, which hold versions trained outside the studio (a v7 must not land in v5's folder)."""
+        sets = re.compile(r'^%s(?: v(\d+)[a-z]*)?$' % re.escape(name), re.I)
+        files = re.compile(r'^%s[ _-]?v(\d+)' % re.escape(re.sub(r'\s+', '_', name)), re.I)
+        found = [int(m.group(1) or 1) for m in (sets.match(' '.join(str(row.get('name', '')).split())) for row in rows) if m]
+        names = [str(link.get('lora') or '').replace('\\', '/').rsplit('/', 1)[-1]]
+        for root in (lambda: Path(self.loras_root()) / 'lora-studio', self.output_root):
+            try:
+                names += [entry.name for entry in root().iterdir()]
+            except (OSError, ValueError):
+                continue
+        found += [int(m.group(1)) for m in map(files.match, names) if m]
+        return found
+
     # Folders ----------------------------------------------------------------------------------------------
     def loras_root(self):
         roots = self.folders.get_folder_paths('loras')
@@ -262,8 +277,7 @@ class Context:
             for row in known + claimed:
                 return dict(dataset=self.store.get(row['id']), existing=True)
         name = ' '.join((card.get('name') or 'Untitled').split())[:60]
-        pattern = re.compile(r'^%s(?: v(\d+))?$' % re.escape(name), re.I)
-        versions = [int(m.group(1) or 1) for m in (pattern.match(' '.join(row.get('name', '').split())) for row in rows) if m]
+        versions = self.versions_taken(name, rows, link)
         description = body.get('description') if isinstance(body.get('description'), str) else card.get('description') or ''
         value = self.store.create(dict(kind=kind, **({'shape': 'building'} if card.get('kind') == 'setting' else {}), name='%s v%d' % (name, max(versions) + 1) if versions else name,
                                        description=description.strip()[:1000],
