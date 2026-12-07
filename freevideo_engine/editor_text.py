@@ -14,7 +14,10 @@ from pathlib import Path
 import re
 
 TEXT_DEFAULTS = dict(font='sans', size=64/1080, color='#ffffff', backing='outline', bold=True,
-                     align='center', x=.5, y=.5, fade=False)
+                     align='center', x=.5, y=.5, fade=False, animate='none')
+# How a text comes in: rises into place, grows into place, or types itself out; ANIMATE_FRAMES long, then it holds.
+ANIMATIONS = ('none', 'rise', 'pop', 'type')
+ANIMATE_FRAMES = 12
 SUBTITLE_DEFAULTS = dict(font='sans', size=44/1080, color='#ffffff', backing='outline', position='bottom', margin=.08)
 WEB = Path(__file__).resolve().parents[1] / 'web'
 
@@ -47,6 +50,7 @@ def clean_style(raw, kind='text'):
         elif key == 'align': _check(value in ('left', 'center', 'right'))
         elif key == 'position': _check(value in ('top', 'bottom'))
         elif key in ('bold', 'fade'): _check(type(value) is bool)
+        elif key == 'animate': _check(value in ANIMATIONS)
         else: _check(type(value) in (int,float) and math.isfinite(value) and 0 <= value <= 1)
         if value != base[key]: result[key] = value
     return result
@@ -194,8 +198,27 @@ def active_text(project, number):
                 if clip['start'] <= number < clip['start']+clip['frames']:
                     style=style_of(project,clip)
                     opacity = min(1,(number-clip['start']+.5)/7.2,(clip['start']+clip['frames']-number-.5)/7.2) if style.get('fade') else 1
-                    result.append(dict(clip,style=style,opacity=opacity))
+                    motion = animation(style, clip, number)
+                    result.append(dict(clip,style=style,opacity=opacity*motion['alpha'],motion=motion))
     return result
+
+
+def animation(style, clip, number):
+    """Where an animated text is at timeline frame `number`: drop (in text sizes), scale, characters shown, opacity."""
+    kind = style.get('animate', 'none') if clip.get('text_kind') == 'text' else 'none'
+    still = dict(drop=0., scale=1., chars=None, alpha=1.)
+    if kind == 'none':
+        return still
+    p = min(1., max(0., (number - clip['start'] + .5) / ANIMATE_FRAMES))
+    e = p * p * (3 - 2 * p)
+    if kind == 'rise':
+        return dict(still, drop=.8 * (1 - e), alpha=e)
+    if kind == 'pop':
+        return dict(still, scale=.6 + .4 * e, alpha=e)
+    # Typing: the characters come at a steady pace over at most two thirds of the text's time.
+    total = sum(1 for c in clip['text'] if c not in '\n')
+    span = max(1., min(clip['frames'] * 2 / 3, total * 2))
+    return dict(still, chars=min(total, math.floor((number - clip['start'] + 1) * total / span)))
 
 
 def paint(pixels, entries, width, height):
@@ -207,17 +230,27 @@ def paint(pixels, entries, width, height):
     for clip in entries:
         style=clip['style']; layout=text_layout(clip['text'],style,clip['text_kind'],width,height)
         layer=Image.new('RGBA',(width,height)); draw=ImageDraw.Draw(layer)
-        x,y,w,h=layout['bounds']; size=layout['size']; opacity=clip.get('opacity',1)
+        motion=clip.get('motion') or {}; drop=motion.get('drop',0)*layout['size']; chars=motion.get('chars')
+        x,y,w,h=layout['bounds']; size=layout['size']; opacity=clip.get('opacity',1); y+=drop
+        cx,cy=x+w/2,y+h/2
         if style['backing'] == 'box':
             draw.rounded_rectangle((x-size*.5,y-size*.15,x+w+size*.5,y+h+size*.15),radius=size*.15,fill=(0,0,0,153))
         # Per-character placement disables platform-specific kerning and ligatures.
         # Outline is one translucent black layer; the opaque fill is drawn over it.
         for line,(x,y) in zip(layout['lines'],layout['positions']):
+            y+=drop
             for char in line:
+                if chars is not None:
+                    if chars <= 0: break
+                    chars-=1
                 if layout['stroke']:
                     draw.text((x,y),char,font=layout['font'],anchor='ls',fill=(0,0,0,217),stroke_width=layout['stroke'],stroke_fill=(0,0,0,217))
                 draw.text((x,y),char,font=layout['font'],anchor='ls',fill=style['color'])
                 x+=layout['font'].getlength(char)
+        scale=motion.get('scale',1)
+        if scale != 1:
+            # Grown about the middle of the text block, as the page's canvas draws it.
+            layer=layer.transform((width,height),Image.Transform.AFFINE,(1/scale,0,cx-cx/scale,0,1/scale,cy-cy/scale),resample=Image.Resampling.BILINEAR)
         if opacity < 1: layer.putalpha(layer.getchannel('A').point(lambda p: round(p*opacity)))
         result=Image.alpha_composite(result,layer)
     return np.array(result.convert('RGB'))

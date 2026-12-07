@@ -3,6 +3,7 @@ import {hasTextData, readTextProject, isText, trimText, assertUnlocked, changeTe
 import {pictureFields, pictureEditor} from './editor_picture_fields.js';
 import {colorClipFields, colorEditor} from './editor_color_fields.js';
 import {transitionClipFields, transitionEditor} from './editor_transition_fields.js';
+import {motionClipFields, motionEditor} from './editor_motion_fields.js';
 import {markerFields} from './editor_transport_model.js';
 import {audioClipFields, audioTrackFields, normalizeAudioEdits, splitAudioFields} from './editor_audio_model.js';
 import {speedRange, parseSpeedData, validateSpeedPair, sourceFrame, speedEdited, trimSpeed, splitSpeed, connectSpeedOperations} from './editor_speed_model.js';
@@ -205,6 +206,7 @@ export function parse(value) {
             Object.assign(clip, audioClipFields(item, kind));
             Object.assign(clip, colorClipFields(item, kind, check));
             Object.assign(clip, transitionClipFields(item, kind, check));
+            Object.assign(clip, motionClipFields(item, kind, check));
             Object.assign(clip, parseSpeedData(item, kind));
             return clip;
         });
@@ -747,6 +749,8 @@ export const setPicture = pictureEditor({copy, trackBy, check, pictureFit, finis
 export const setColor = colorEditor({copy, trackBy, check, finish});
 // The transition into one or more picture parts from the part before (Effects tab).
 export const setTransition = transitionEditor({copy, trackBy, check, finish});
+// A slow zoom or pan over one or more picture parts (Effects tab).
+export const setMotion = motionEditor({copy, trackBy, check, finish});
 export const setPictureFit = (record, id, fit) => setPicture(record, id, {fit: pictureFit(fit)});
 
 // The fewest frames a continuing part of `seconds` whole seconds asks for (chain_plan.part_frames): below

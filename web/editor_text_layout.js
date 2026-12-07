@@ -51,14 +51,19 @@ export function textLayout(ctx,text,style,kind,width,height) {
 export function drawText(ctx,entry,width,height) {
     const style=entry.style, layout=textLayout(ctx,entry.text,style,entry.text_kind,width,height);
     ctx.save(); ctx.globalAlpha=entry.opacity??1;
-    const [x,y,w,h]=layout.bounds,size=layout.size;
+    const motion=entry.motion||{}, drop=(motion.drop||0)*layout.size, scale=motion.scale??1;
+    let chars=motion.chars??null;
+    const [x,y0,w,h]=layout.bounds,size=layout.size,y=y0+drop;
+    // Grown about the middle of the text block, as the export draws it.
+    if(scale!==1){ctx.translate(x+w/2,y+h/2);ctx.scale(scale,scale);ctx.translate(-(x+w/2),-(y+h/2));}
     if(style.backing==='box') {
         ctx.fillStyle='rgba(0,0,0,.6)'; ctx.beginPath(); ctx.roundRect(x-size*.5,y-size*.15,w+size,h+size*.3,size*.15); ctx.fill();
     }
     ctx.lineWidth=layout.stroke*2; ctx.lineJoin='round';
     for(let i=0;i<layout.lines.length;i++) {
-        let [x,y]=layout.positions[i];
+        let [x,y]=layout.positions[i]; y+=drop;
         for(const char of layout.lines[i]) {
+            if(chars!==null){if(chars<=0)break;chars--;}
             if(layout.stroke) { ctx.strokeStyle='rgba(0,0,0,.85)'; ctx.strokeText(char,x,y); }
             ctx.fillStyle=style.color; ctx.fillText(char,x,y); x+=ctx.measureText(char).width;
         }

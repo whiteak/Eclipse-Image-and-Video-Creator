@@ -2,6 +2,7 @@
 // a vignette overlay, then a fade overlay, all under the text. A slider being dragged shows through a draft that is
 // never saved; letting go saves it as one edit.
 import {createColorFilter, colorFields, fadeFields, fadeAmount, vignetteGradient} from './editor_color_fields.js';
+import {showMotion} from './editor_motion_fields.js';
 
 const drafts = new WeakMap();
 export function colorDraft(state) {
@@ -37,6 +38,8 @@ export function createPreviewColor(frame, {state}) {
     function update(view = last) {
         last = view;
         const clip = view?.clip && !view.preview ? view.clip : null;
+        // The slow zoom or pan of the part on its picture (a still part, or none, takes it off).
+        if (view?.video) showMotion(view.video, clip?.motion, clip?.frames || 1, (view.position ?? clip?.start ?? 0) - (clip?.start ?? 0));
         const {color, fade: fading} = draft.of(clip);
         const coloured = Object.keys(color).length > 0;
         if (coloured) filter.set(color, frame.clientWidth);

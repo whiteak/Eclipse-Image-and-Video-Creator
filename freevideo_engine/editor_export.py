@@ -28,7 +28,7 @@ from .comfy_continuation import audio_lead_in, apply_audio_lead_in
 from .editor_limits import PROJECT_BYTES
 from .editor_text import is_text_track, has_text_data, validate_text_project, paint_project, check_export_text, MissingGlyphs
 from .editor_color import clip_fields as color_clip_fields, active as color_active, apply as apply_color
-from . import editor_transition
+from . import editor_transition, editor_motion
 from . import editor_export_options
 from .audio_loudness import Limiter
 from .editor_speed import validate_clip, changed as speed_changed, audio_changed, independent_join, VideoReader, AudioReader
@@ -144,6 +144,7 @@ def _layout(project):
                 clip_fields(clip, raw['kind'])
                 color_clip_fields(clip, raw['kind'])
                 editor_transition.clip_fields(clip, raw['kind'])
+                editor_motion.clip_fields(clip, raw['kind'])
             except ValueError:
                 raise ExportError() from None
             if clip['start'] < end:
@@ -302,8 +303,11 @@ class _TransitionPictures:
                     other = self.last = self.reader.pixels(frame)
                 except ExportError:
                     other = self.last  # past the source's last readable frame: hold the one before
+            local = min(max(number - other_clip['start'], 0), other_clip['frames'] - 1)
+            if other is not None and other_clip.get('motion'):
+                other = editor_motion.apply(other, other_clip, local)
             if other is not None and color_active(other_clip):
-                other = apply_color(other, other_clip, min(max(number - other_clip['start'], 0), other_clip['frames'] - 1))
+                other = apply_color(other, other_clip, local)
         return editor_transition.mix(window, progress, number, pixels, other)
 
 
@@ -959,6 +963,8 @@ def _render_once(project, resolve, target, *, progress, cancelled, options, repa
                     clip = active.get('v1')
                     pixels = (decoders['v1'].pixels(clip['in'] + number - clip['start'])
                               if clip is not None and 'v1' in decoders else black)
+                    if clip is not None and 'v1' in decoders and clip.get('motion'):
+                        pixels = editor_motion.apply(pixels, clip, number - clip['start'])
                     if clip is not None and 'v1' in decoders and color_active(clip):
                         # The part's own colour and fade, on its placed picture and under the text.
                         pixels = apply_color(pixels, clip, number - clip['start'])
@@ -1192,6 +1198,8 @@ def render_frame(project, resolve, number, *, cancelled=None):
               else _VideoReader(path, wanted, width, height, cancelled, clip))
     try:
         pixels = reader.pixels(wanted)
+        if clip.get('motion'):
+            pixels = editor_motion.apply(pixels, clip, number - clip['start'])
         if color_active(clip):
             pixels = apply_color(pixels, clip, number - clip['start'])
         transitions = _TransitionPictures(tracks['v1'], resolve, width, height, cancelled)

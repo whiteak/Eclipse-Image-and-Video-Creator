@@ -2,7 +2,19 @@
 // Media lanes keep their on-disk order; displayTracks puts overlays above them.
 import * as model from './editor_model.js';
 export const TEXT_LIMIT = 8000;
-export const TEXT_DEFAULTS = Object.freeze({font: 'sans', size: 64 / 1080, color: '#ffffff', backing: 'outline', bold: true, align: 'center', x: .5, y: .5, fade: false});
+export const TEXT_DEFAULTS = Object.freeze({font: 'sans', size: 64 / 1080, color: '#ffffff', backing: 'outline', bold: true, align: 'center', x: .5, y: .5, fade: false, animate: 'none'});
+// How a text comes in (freevideo_engine/editor_text.py ANIMATIONS): rises, grows or types itself out, then holds.
+export const ANIMATIONS = Object.freeze(['none', 'rise', 'pop', 'type']);
+export const ANIMATE_FRAMES = 12;
+export function animation(style, clip, frame) {
+    const kind = clip.text_kind === 'text' ? style.animate || 'none' : 'none', still = {drop: 0, scale: 1, chars: null, alpha: 1};
+    if (kind === 'none') return still;
+    const p = Math.min(1, Math.max(0, (frame - clip.start + .5) / ANIMATE_FRAMES)), e = p * p * (3 - 2 * p);
+    if (kind === 'rise') return {...still, drop: .8 * (1 - e), alpha: e};
+    if (kind === 'pop') return {...still, scale: .6 + .4 * e, alpha: e};
+    const total = Array.from(clip.text).filter(c => c !== '\n').length, span = Math.max(1, Math.min(clip.frames * 2 / 3, total * 2));
+    return {...still, chars: Math.min(total, Math.floor((frame - clip.start + 1) * total / span))};
+}
 export const SUBTITLE_DEFAULTS = Object.freeze({font: 'sans', size: 44 / 1080, color: '#ffffff', backing: 'outline', position: 'bottom', margin: .08});
 export const isText = clip => ['text', 'subtitle'].includes(clip?.text_kind);
 export const isTextTrack = track => ['text', 'subtitle'].includes(track?.kind);
@@ -26,6 +38,7 @@ export function cleanStyle(raw = {}, kind = 'text') {
         else if (key === 'align') check(['left', 'center', 'right'].includes(value));
         else if (key === 'position') check(['top', 'bottom'].includes(value));
         else if (key === 'bold' || key === 'fade') check(typeof value === 'boolean');
+        else if (key === 'animate') check(ANIMATIONS.includes(value));
         else check(typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1);
         const normalized = key === 'color' ? value.toLowerCase() : value;
         if (normalized !== base[key]) result[key] = normalized;
@@ -101,7 +114,11 @@ export function setTextTrack(record, id, flag, value) {
 }
 export function activeText(record, frame) {
     return record.tracks.filter(t => isTextTrack(t) && !t.hidden).sort((a,b) => (a.kind === 'text' ? -1 : 1) - (b.kind === 'text' ? -1 : 1))
-        .flatMap(t => t.clips.filter(c => c.start <= frame && c.start+c.frames > frame).map(c => ({...c, style: styleOf(record,c), opacity: c.text_kind === 'text' && styleOf(record,c).fade ? Math.min(1,(frame-c.start+.5)/7.2,(c.start+c.frames-frame-.5)/7.2) : 1})));
+        .flatMap(t => t.clips.filter(c => c.start <= frame && c.start+c.frames > frame).map(c => {
+            const style = styleOf(record, c), motion = animation(style, c, frame);
+            const fade = c.text_kind === 'text' && style.fade ? Math.min(1,(frame-c.start+.5)/7.2,(c.start+c.frames-frame-.5)/7.2) : 1;
+            return {...c, style, opacity: fade * motion.alpha, motion};
+        }));
 }
 // A subtitle file's bytes as text: UTF-8, UTF-16 with its byte-order mark, or else the older local encoding
 // (`legacy`, e.g. GBK for Chinese), so such a file never turns into replacement characters.

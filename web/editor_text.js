@@ -168,7 +168,7 @@ export function createEditorText({element,state,t,actions,adjust,player,toolbar,
         colors.append(customButton,custom);host.append(row(t('Color','颜色'),colors));
         const backing=segmented([['none','None','无'],['outline','Outline','描边'],['box','Box','底色']].map(([value,en,zh])=>({value,label:t(en,zh)})),{onChange:backing=>modifyStyle({backing})});
         host.append(row(t('Backing','衬底'),backing));
-        let bold,align,fade;
+        let bold,align,fade,animate;
         if(kind==='text'){
             bold=toggle(t('Bold','加粗'),{onChange:bold=>modifyStyle({bold})});host.append(bold);
             align=segmented([['left','Left','左'],['center','Center','中'],['right','Right','右']].map(([value,en,zh])=>({value,label:t(en,zh)})),{onChange:align=>modifyStyle({align})});host.append(row(t('Align','对齐'),align));
@@ -176,7 +176,17 @@ export function createEditorText({element,state,t,actions,adjust,player,toolbar,
         const positions=kind==='text'?[[.15,'Top','上'],[.5,'Middle','中'],[.85,'Bottom','下']]:[['bottom','Bottom','下'],['top','Top','上']];
         const position=segmented(positions.map(([value,en,zh])=>({value,label:t(en,zh)})),{onChange:value=>modifyStyle(kind==='text'?{x:.5,y:value}:{position:value,margin:.08})});host.append(row(t('Position','位置'),position));
         if(kind==='text'){
+            // Ready-made looks for a title, a name strap and a caption: they only set the style below.
+            const looks=el('div','fv-ed-text-looks');
+            for(const [en,zh,style] of [['Title','标题',{size:96/1080,bold:true,backing:'outline',align:'center',x:.5,y:.45,animate:'pop',fade:true}],
+                ['Lower third','名条',{size:44/1080,bold:true,backing:'box',align:'left',x:.3,y:.82,animate:'rise',fade:true}],
+                ['Caption','说明',{size:40/1080,bold:false,backing:'outline',align:'center',x:.5,y:.9,animate:'none',fade:true}]]){
+                const b=button(t(en,zh),{onClick:()=>modifyStyle(style)});b.dataset.textLook=en.toLowerCase().replace(' ','_');looks.append(b);
+            }
+            host.append(row(t('Quick look','快速样式'),looks));
             host.append(durationRow);fade=toggle(t('Fade in and out','淡入淡出'),{onChange:fade=>modifyStyle({fade})});host.append(fade);
+            animate=segmented([['none','Still','静止'],['rise','Rise','上升'],['pop','Grow','放大'],['type','Type','打字']].map(([value,en,zh])=>({value,label:t(en,zh)})),{onChange:animate=>modifyStyle({animate})});
+            host.append(row(t('Comes in','进场'),animate));
             host.append(button(t('Reset style','恢复默认样式'),{onClick:()=>{const c=selectedText();if(c)apply(t('Reset style','恢复默认样式'),r=>changeText(r,c.id,{text_style:{}}));lastStyle={};}}));
         }else{
             const file=el('input');file.type='file';file.accept='.srt';file.hidden=true;
@@ -205,7 +215,7 @@ export function createEditorText({element,state,t,actions,adjust,player,toolbar,
             if(e.key==='Escape'){e.preventDefault();finishContent();content.blur();}
             else if(kind==='subtitle' && e.key==='Enter' && !e.shiftKey && !e.isComposing){e.preventDefault();const c=selectedText();if(!c||!model.find(record(),c.id)?.text.trim())return;commitDraft();add('subtitle',c.start+c.frames);content.value='';}
         };
-        panels.set(kind,{presetRow,content,warning,overflow,font,size,sizeNumber,custom,backing,bold,align,position,duration,fade,host});
+        panels.set(kind,{presetRow,content,warning,overflow,font,size,sizeNumber,custom,backing,bold,align,position,duration,fade,animate,host});
         updatePanel(kind);
     }
     // One press saves the subtitle look as a preset; one press on a preset sets it on every subtitle.
@@ -247,7 +257,7 @@ export function createEditorText({element,state,t,actions,adjust,player,toolbar,
         p.font.value=s.font;p.font.style.fontFamily=textFontStack(s.font);
         if(!draft){p.size.value=s.size*1080;p.sizeNumber.value=Math.round(s.size*1080);p.custom.value=s.color;}
         p.backing.value=s.backing;p.position.value=kind==='text'?s.y:s.position;p.duration.value=c.frames/24;
-        if(p.bold){p.bold.value=s.bold;p.align.value=s.align;p.fade.value=s.fade;}
+        if(p.bold){p.bold.value=s.bold;p.align.value=s.align;p.fade.value=s.fade;p.animate.value=s.animate||'none';}
         if(p.presetRow&&!draft)renderPresets(p.presetRow,s);
         updateWarnings();
     }

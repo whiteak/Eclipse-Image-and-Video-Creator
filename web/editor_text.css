@@ -50,3 +50,5 @@
 @media(hover:none){.fv-editor .fv-ed-preset-remove{opacity:1}}
 .fv-ed-preset:hover .fv-ed-preset-remove,.fv-ed-preset:focus-within .fv-ed-preset-remove{opacity:1}
 .fv-editor .fv-ed-preset-save{height:32px;padding:0 10px;font-size:12px}
+.fv-ed-text-looks{display:flex;gap:4px;flex:1;min-width:0}
+.fv-editor .fv-ed-text-looks button{flex:1;min-width:0;height:28px;padding:0 4px;font-size:11px}

@@ -283,7 +283,9 @@ export function createEditorPlayer(host, transport, {state, sources, api, t, err
         if (picture.clip && picture.playing && !picture.preview && (video.seeking || video.readyState < 3)) return;
         videos.forEach(value => value.classList.toggle('fv-ed-visible', !!picture.clip && value === video));
         picturePreview.update(picture);
-        colorPreview.update({clip: picture.clip, preview: picture.preview, position: state.playhead});
+        colorPreview.update({clip: picture.clip, preview: picture.preview, position: state.playhead, video});
+        // The other picture slot never keeps a move from an earlier part.
+        videos.forEach(value => { if (value !== video && value.style.scale) { value.style.scale = ''; value.style.translate = ''; } });
         transitionPreview.update({record: state.record, position: state.playhead, playing, rate: playback.rate, preview: !!picture.preview || !picture.clip});
     }
     function render() {
