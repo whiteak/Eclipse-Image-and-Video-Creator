@@ -18,7 +18,10 @@ ASPECTS = {'3:4': (1536, 2048), '1:1': (2048, 2048), '4:3': (2048, 1536), '16:9'
 
 _C = 'the same person as in <Picture 1>'
 _KEEP_C = ('It is the same person as in <Picture 1>: the same face, facial features, skin tone, age, hairstyle, hair '
-           'colour and build. One photograph of one person, sharp focus, no text, no collage.')
+           'colour and build. Natural matte skin with real pores and soft highlights: no oily shine, no plastic smoothing, '
+           'no over-sharpening. One photograph of one person, sharp focus, no text, no collage.')
+# The matte-skin words: a set drawn with shiny, over-sharpened AI skin teaches the LoRA that shine, and no strength
+# or prompt word takes it out of the videos afterwards (Scarlett v6c, 7 Dec 2026: 39 of 49 pictures shiny).
 _KEEP_CLOTHES = ' Keep the same clothes and accessories as in <Picture 1>.'
 _O = 'the same object as in <Picture 1>'
 _KEEP_O = ('Keep exactly the same shape, proportions, colours, materials, markings and details as the object in '
