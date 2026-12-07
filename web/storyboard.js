@@ -190,13 +190,16 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     // 2026): from words alone every chest-up test came out hips- or knees-up.
                     if (lone && kind === 'start' && closeFramed(shot.framing)) {
                         const key = carded[0], mine = castPhotos[play.characters[key].card] || {}, name = play.characters[key].name || key;
-                        const refs = (mine.photos || []).slice(0, 2);
+                        // Only the face picture: the outfit photo is full length, and the picture drew her full length.
+                        const refs = (mine.photos || []).slice(0, 1);
                         const parts = [STILL, presetWords(play), `${shot.framing}.`, 'The frame runs from mid-chest to just above the head; nothing below the chest is in the picture.'];
                         if (play.style) parts.push(play.style + '.');
                         if (setText) parts.push(`The place: ${setText}.`);
                         parts.push(firstSentence(shot.action || shot.idea || shot.prompt), 'Show exactly this first moment.');
-                        if (refs.length) parts.push(refs.length > 1 ? `${name}: face exactly as in <Picture 1>; clothes as in <Picture 2>.` : `${name}: face exactly as in <Picture 1>.`);
-                        if (mine.wear) parts.push(`${name} wears ${mine.wear}`.replace(/\.?$/, '.'));
+                        if (refs.length) parts.push(`${name}: face exactly as in <Picture 1>.`);
+                        // What a chest-up frame shows of the card's wardrobe (storyboard.card_photos close_wear).
+                        const wear = String(mine.close_wear ?? '').trim().replace(/^(wearing|wears|in)\s+/i, '').replace(/[.\s]+$/, '');
+                        if (wear) parts.push(`${name} wears ${wear}.`);
                         parts.push('A calm, natural expression, mouth closed; the film plays any smile or laugh.');
                         const file = await picture(parts.filter(Boolean).join(' '), refs, size, seed);
                         const kept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file})})).json();
