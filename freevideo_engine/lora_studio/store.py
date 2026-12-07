@@ -329,7 +329,7 @@ class Store:
                 item['slot'] = _text(body['slot'], 40, 'slot') or None
             return self._save(value)
 
-    def replace_image(self, identity, item_id, image, note):
+    def replace_image(self, identity, item_id, image, note, drop=()):
         with _LOCK:
             value = self._load(identity)
             item = next((row for row in value['items'] if row['id'] == item_id), None)
@@ -337,7 +337,7 @@ class Store:
                 raise ValueError('invalid_item')
             images.save_png(image, self.item_path(identity, item))
             item.update(width=image.width, height=image.height, hash=images.dhash(image),
-                        quality=images.quality(image), notes=sorted(set(item.get('notes', [])) | {note}))
+                        quality=images.quality(image), notes=sorted((set(item.get('notes', [])) - set(drop)) | {note}))
             return self._save(value)
 
     def delete_item(self, identity, item_id):

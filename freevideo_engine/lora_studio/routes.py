@@ -140,6 +140,45 @@ class Context:
                     added += 1
         return dict(added=added, no_face=skipped, dataset=self.store.get(dataset['id']))
 
+    SHINY = 0.03   # deshine.shine_share above this: the picture's skin is lowered
+
+    def lower_shine(self, body):
+        """Tone down oily AI skin shine in a character set's pictures (CPU), so the LoRA doesn't learn it. Each
+        changed picture's original is kept beside the set (originals/<item>.png); undo=True puts them back."""
+        from . import deshine
+        dataset = self.store.get(body.get('dataset'))
+        if dataset['kind'] != 'character':
+            raise ValueError('invalid_kind')
+        keep = self.store.root / dataset['id'] / 'originals'
+        changed, matte, restored, shares = 0, 0, 0, []
+        for row in list(dataset['items']):
+            if row.get('source') == 'reg' or row.get('excluded'):
+                continue
+            path, original = self.store.item_path(dataset['id'], row), keep / ('%s.png' % row['id'])
+            if body.get('undo'):
+                if original.is_file() and 'shine_lowered' in (row.get('notes') or ()):
+                    image = images.open_image(original.read_bytes())
+                    self.store.replace_image(dataset['id'], row['id'], image, 'shine_restored', drop=('shine_lowered',))
+                    original.unlink()
+                    restored += 1
+                continue
+            if 'shine_lowered' in (row.get('notes') or ()):
+                continue
+            image = images.open_image(path.read_bytes())
+            before = deshine.shine_share(image)
+            if before <= self.SHINY:
+                matte += 1
+                continue
+            lowered = deshine.matte(image)
+            keep.mkdir(parents=True, exist_ok=True)
+            if not original.exists():
+                original.write_bytes(path.read_bytes())
+            self.store.replace_image(dataset['id'], row['id'], lowered, 'shine_lowered', drop=('shine_restored',))
+            shares.append([round(before, 3), round(deshine.shine_share(lowered), 3)])
+            changed += 1
+        return dict(changed=changed, already_matte=matte, restored=restored, shares=shares,
+                    dataset=self.store.get(dataset['id']))
+
     def free_for_pictures(self, body=None):
         """Make room for the picture model: the video model, ComfyUI's idle models and the prompt model let go (a picture
         failed with no_memory on Jason's PC while the video model was still resident). Nothing running is touched."""
@@ -1159,6 +1198,7 @@ def register():
         'train-status': lambda body: context.runner.status(),
         'free-gpu': context.free_for_pictures,
         'face-crops': context.add_face_crops,
+        'lower-shine': context.lower_shine,
         'train-cancel': lambda body: context.runner.cancel(),
         'checkpoints': context.checkpoint_list,
         'promote': context.promote,

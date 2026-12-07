@@ -483,6 +483,41 @@ class OneStopTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.context.from_card(dict(cast_id='../x'))
 
+    def test_lower_shine_tones_down_shiny_skin_and_can_be_undone(self):
+        import numpy as np
+        from freevideo_engine.lora_studio import deshine
+        h, w = 1000, 800
+        y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+        art = np.full((h, w, 3), 0.75, np.float32)
+        face = ((x - 400) ** 2 / 180 ** 2 + (y - 380) ** 2 / 240 ** 2) < 1
+        art[face] = np.array([0.85, 0.62, 0.50]) * (0.85 + 0.15 * np.sin(x / 80))[face][:, None]
+        dress = y > 700
+        art[dress] = (0.05, 0.05, 0.06)
+        for cx, cy, r in ((400, 250, 30), (400, 400, 18), (320, 410, 15)):
+            glow = np.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (2 * r * r)) * face
+            art += glow[..., None] * (1 - art) * 0.85
+        shiny = Image.fromarray((art * 255).astype(np.uint8))
+        lowered = deshine.matte(shiny)
+        self.assertGreater(deshine.shine_share(shiny), 0.03)
+        self.assertLess(deshine.shine_share(lowered), deshine.shine_share(shiny) / 2)
+        before, after = np.asarray(shiny).astype(int), np.asarray(lowered).astype(int)
+        self.assertLessEqual(np.abs(before - after)[~face].max(), 1)    # the wall and the dress stay as they were
+        dataset = self.store.create(dict(name='Shine', kind='character', trigger='shnv', class_word='woman'))
+        buffer = io.BytesIO()
+        shiny.save(buffer, format='PNG')
+        item = self.store.add_image(dataset['id'], shiny, source='import')['dataset']['items'][0]
+        result = self.context.lower_shine(dict(dataset=dataset['id']))
+        self.assertEqual(result['changed'], 1)
+        row = result['dataset']['items'][0]
+        self.assertIn('shine_lowered', row['notes'])
+        self.assertTrue((self.store.root / dataset['id'] / 'originals' / ('%s.png' % item['id'])).is_file())
+        self.assertEqual(self.context.lower_shine(dict(dataset=dataset['id']))['changed'], 0)   # never twice
+        undone = self.context.lower_shine(dict(dataset=dataset['id'], undo=True))
+        self.assertEqual(undone['restored'], 1)
+        self.assertNotIn('shine_lowered', undone['dataset']['items'][0]['notes'])
+        back = Image.open(self.store.item_path(dataset['id'], undone['dataset']['items'][0])).convert('RGB')
+        self.assertEqual(np.abs(np.asarray(back).astype(int) - before).max(), 0)
+
     def test_a_new_version_counts_lettered_sets_and_outside_folders(self):
         with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
             first = self.context.from_card(dict(cast_id='c0000000000a1'))['dataset']
