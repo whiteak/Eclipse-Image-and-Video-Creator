@@ -45,12 +45,12 @@ PRESETS = {
     # Soft bright glow and lifted shadows.
     # The grades of the look presets (drama.LOOK_PRESETS, 7 Dec 2026): light touches that match each look's words, no
     # glow or vignette; only Classic film has a little grain.
-    'night': {**_N, 'gamma': (1.04, 1.04, 1.04), 'con': .1},
-    'luxury': {**_N, 'con': .14, 'sat': .96},
-    'lifestyle': {**_N, 'gain': (1.03, 1.0, .96), 'sat': 1.04, 'con': .05},
-    'social': {**_N, 'sat': 1.08, 'con': .05},
+    'night': {**_N, 'gamma': (1.06, 1.06, 1.06), 'sh': (-.005, .0, .012), 'con': .15},
+    'luxury': {**_N, 'hi': (.02, .01, -.012), 'con': .2, 'sat': .94},
+    'lifestyle': {**_N, 'lift': (.012, .008, .0), 'gain': (1.06, 1.0, .92), 'sat': 1.06, 'con': .04},
+    'social': {**_N, 'sat': 1.14, 'con': .08},
     'classic': {**_N, 'lift': (.03, .025, .015), 'gain': (1.04, 1.0, .93), 'sat': .9, 'con': .06, 'glow': .08, 'grain': .02},
-    'mono': {**_N, 'mono': True, 'con': .15},
+    'mono': {**_N, 'mono': True, 'con': .2},
     'dream': {**_N, 'lift': (.03, .025, .035), 'gain': (1.02, 1.0, 1.02), 'hi': (.02, .0, .02), 'sat': 1.04,
               'glow': .38, 'glow_threshold': .55, 'glow_tint': (1.0, .85, .9), 'vignette': .15, 'grain': .012},
 }
