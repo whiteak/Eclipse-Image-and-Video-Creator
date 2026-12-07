@@ -655,35 +655,37 @@ CAMERA_LOOKS = {
 # web/look_presets.js holds the same words), the light grade the joined film gets unless a film look is picked
 # (film_look.PRESETS), and a music style the page offers for the film score.
 LOOK_PRESETS = {
+    # Light, colour and contrast only, never a time of day or a place (7 Dec 2026 test: "daylight" moved a bar scene to a
+    # daytime window): the script's set and style say where and when.
     'commercial': dict(
         name='Clean commercial', grade='modern', music='modern, bright and confident, light electronic pulse',
-        words=('Clean modern commercial look: shot on a large-sensor digital cinema camera, crisp high-definition '
-               'detail, bright soft light from large sources, neutral white balance, true-to-life colours and skin '
-               'tones, clean controlled highlights.')),
+        words=('Clean commercial look: crisp high-definition detail, bright soft even light, neutral white balance, '
+               'true-to-life colours and natural skin tones, clean bright highlights, gentle contrast.')),
     'night': dict(
-        name='Premium night', grade='night', music='sleek late-night electronic, deep bass, slow groove',
-        words=('Premium night look: low-key lighting from the scene\'s own lamps, screens and city glow, deep true blacks '
-               'with pools of shadow, controlled highlights, rich but natural colour, faces lit softly and clearly.')),
+        name='Premium night (low-key)', grade='night', music='sleek late-night electronic, deep bass, slow groove',
+        words=('Premium low-key look: light only from the scene\'s own lamps and screens, deep true blacks with pools of '
+               'shadow, controlled highlights, rich natural colour, faces lit softly and clearly.')),
     'luxury': dict(
         name='Luxury', grade='luxury', music='elegant and minimal, soft piano and strings, slow tempo',
-        words=('Luxury look: high-contrast, glossy image with rich deep blacks, a sculpted soft key light shaping the face '
-               'from one side, polished reflective surfaces, a refined muted colour palette, immaculate detail.')),
+        words=('Luxury look: high contrast with rich deep blacks, one sculpted soft key light shaping the face from the '
+               'side with a gentle fall into shadow, glossy reflections on polished surfaces, a refined palette of '
+               'blacks, golds and creams.')),
     'lifestyle': dict(
         name='Warm lifestyle', grade='lifestyle', music='warm acoustic guitar and light percussion, easy and upbeat',
-        words=('Warm lifestyle look: soft golden natural daylight, warm and inviting colour, glowing true-to-life skin, '
-               'gentle contrast, airy bright shadows, a relaxed and welcoming feel.')),
+        words=('Warm lifestyle look: warm golden light on the faces, inviting honey-toned colour, glowing natural skin, '
+               'soft low contrast, open bright shadows.')),
     'documentary': dict(
         name='Natural documentary', grade='none', music='soft ambient piano, understated and honest',
-        words=('Natural documentary look: available natural light, true-to-life colour and skin, gentle contrast, a '
-               'slightly handheld camera with small natural movement, real and unpolished.')),
+        words=('Natural documentary look: plain available light as the place really has it, true-to-life muted colour, '
+               'low contrast, natural matte skin, a slightly handheld camera with small natural movement.')),
     'social': dict(
         name='Social phone style', grade='social', music='upbeat modern pop beat, punchy and short',
-        words=('Social phone look: a bright, clear image as if filmed on a modern smartphone, natural daylight or bright '
-               'room light, vivid true colour, close and personal, casual and authentic.')),
+        words=('Social phone look: a bright, flat, evenly lit image like a modern smartphone camera, vivid saturated '
+               'colour, sharp detail everywhere with little background blur, casual and authentic.')),
     'classic': dict(
         name='Classic film', grade='classic', music='warm orchestral strings, emotional and timeless',
-        words=('Classic film look: shot on 35mm motion picture film, soft highlight roll-off, gentle fine grain, rich '
-               'natural colour with a subtle warmth, a timeless feel.')),
+        words=('Classic film look: shot on 35mm colour negative film, visible fine film grain, soft creamy highlight '
+               'roll-off, gently faded blacks, warm amber-tinted colour, slightly softer detail.')),
     'mono': dict(
         name='Black and white', grade='mono', music='sparse solo piano, moody and dramatic',
         words=('Black and white look: a monochrome image with deep blacks, bright clean whites and a full range of greys, '
@@ -1046,6 +1048,52 @@ def person_pictures(card, *, alone=True, continues=False):
     return [sheet] + [view for view in views[:1] if view.get('file') != sheet.get('file')]
 
 
+# A close shot of one person carries only close pictures (Jason, 7 Dec 2026): with the full-length sheet as a reference,
+# nine "medium close-up, chest up" look tests and the YNH office shot all came out knees-up or full length, the model
+# drawing the whole figure the sheet shows. Only the face close-up goes in (on the PC's cards every other label, 'other'
+# too, is a full-length picture); the card's words and LoRA keep the clothes.
+CLOSE_LABELS = ('face',)
+
+
+def close_framed(shot):
+    """Whether a shot's framing is a close-up or chest-up (not a medium shot from the waist, not wide)."""
+    framing = (shot or {}).get('framing') or ''
+    return bool(CLOSE_FRAMING.search(framing) and 'medium shot' not in framing.lower() or CHEST_FRAMING.search(framing))
+
+
+# Words for what a chest-up frame cannot show. With only the face picture, the close test still came out knees-up
+# (7 Dec 2026): the card's words (height, over-knee boots) were read as a whole figure to draw. A close shot's
+# definition keeps the face, hair and top; the LoRA and pictures still hold the rest when a wider shot shows it.
+BELOW_CHEST = re.compile(r'\b(\d{2,3}\s?cm|\d\s?(?:ft|foot|feet)|\d\s?\'|tall|height|boots?|heels?|stilettos?|shoes?|'
+                         r'sneakers?|trainers?|sandals?|pumps|loafers|legs?|thighs?|knees?|calf|calves|ankles?|feet|foot|'
+                         r'stockings?|tights|hosiery|trousers|pants|jeans|leggings|shorts|hem|full[- ]length|figure)\b', re.I)
+
+
+def above_chest(description):
+    """A card description with the parts a chest-up frame cannot show taken out (sentences, then comma parts)."""
+    if not isinstance(description, str) or not description.strip():
+        return description
+    kept = []
+    for sentence in re.split(r'(?<=[.;])\s+', description.strip()):
+        parts = [part for part in re.split(r',\s*', sentence.rstrip('.;')) if part.strip() and not BELOW_CHEST.search(part)]
+        if parts:
+            kept.append(', '.join(parts).strip())
+    text = '. '.join(kept)
+    # A dress's length is only seen in a wide frame: "mini dress" pulled back to show it.
+    text = re.sub(r'\b(?:mini|micro|short|knee[- ]length|midi|maxi|floor[- ]length)[- ](?=(?:dress|skirt)\b)', '', text, flags=re.I)
+    return text or None
+
+
+CLOSE_RETENTION = 'the frame stays chest-up'
+
+
+def close_pictures(card):
+    """The card's face close-up for a close shot; [] when it has none, and the shot then carries the usual sheet and face."""
+    rows = [row for row in card.get('images') or [] if row.get('label') in CLOSE_LABELS]
+    rows.sort(key=lambda row: CLOSE_LABELS.index(row['label']))
+    return [row['media'] for row in rows][:1]
+
+
 def cast_references(play, shot, cards, *, continues=False):
     """Which cast cards a shot carries, as references and a prompt prefix.
 
@@ -1109,6 +1157,10 @@ def cast_references(play, shot, cards, *, continues=False):
             continue
         if photos and not continues:
             images = person_photos(card, 3 if len(keys) <= 2 else 2)
+        elif alone and not continues and close_framed(shot) and close_pictures(card):
+            images = close_pictures(card)
+            card = dict(card, description=above_chest(card.get('description')))
+            result['close'] = True
         else:
             images = person_pictures(card, alone=alone, continues=continues)
         if continues:
@@ -1228,6 +1280,12 @@ def ref2va(text, resolved):
         if not subject.get('pictures'):
             lines.append('<Subject %d> (appears in %s): described - identity, hair, clothing and accessories follow '
                          'the written description.' % (number, appears(number)))
+            continue
+        if resolved.get('close'):
+            # A close shot shows only the face picture; "clothing kept exactly" asked for the whole outfit.
+            lines.append('<Subject %d> (appears in %s): fully_preserved - face, hair and the clothing at the neckline are '
+                         'kept exactly as in the reference pictures; %s, nothing below the chest is seen.'
+                         % (number, appears(number), CLOSE_RETENTION))
             continue
         lines.append('<Subject %d> (appears in %s): fully_preserved - identity, hair, clothing and accessories are kept '
                      'exactly as in the reference pictures.' % (number, appears(number)))

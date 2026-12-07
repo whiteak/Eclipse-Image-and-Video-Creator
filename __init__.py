@@ -59,6 +59,13 @@ async def comfy_entrypoint():
         logging.warning('[Eclipse] Page file caching not registered: %s', error)
     from .freevideo_engine.comfy_launcher_api import register as launcher_routes
     launcher_routes()
+    try:
+        # Lets a script or helper on this computer stop Eclipse like Ctrl+C, without killing the process.
+        from .freevideo_engine.comfy_quit import register as quit_route
+        quit_route()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Shut-down route not registered: %s', error)
     from .freevideo_engine.comfy_updates import register as update_routes
     update_routes()
     from .freevideo_engine.comfy_library import register as library_routes
