@@ -16,7 +16,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from . import captions, export, images, plans, store as store_module, training
+from . import autocheck, captions, export, images, plans, store as store_module, training
 
 PAGE = Path(__file__).resolve().parent / 'page'
 STATIC = {'app.js': 'text/javascript', 'app.css': 'text/css', 'index.html': 'text/html'}
@@ -32,6 +32,8 @@ class Context:
         self.server = server
         self.store = store_module.Store(folders.get_input_directory())
         self.runner = training.Runner()
+        port = lambda: 'http://127.0.0.1:%d' % getattr(server, 'port', 8188)
+        self.autocheck = autocheck.AutoCheck(self, port)
 
     # Folders ----------------------------------------------------------------------------------------------
     def loras_root(self):
@@ -455,7 +457,19 @@ class Context:
         status = self.runner.status()
         dataset_ids = {row['id'] for row in sets} | ({link.get('dataset')} if isinstance(link, dict) else set())
         training_now = status if status.get('phase') == 'running' and status.get('dataset') in dataset_ids else None
-        return dict(link=link if isinstance(link, dict) else None,
+        # The pictures of the card's set (the linked one first), so the card can take one as its own picture.
+        pictures = []
+        order = ([link.get('dataset')] if isinstance(link, dict) else []) + [row['id'] for row in sets]
+        for identity in dict.fromkeys(i for i in order if i):
+            try:
+                value = self.store.get(identity)
+            except ValueError:
+                continue
+            pictures = [row['input'] for row in value['items'] if row.get('source') != 'reg' and not row.get('excluded')
+                        and 'face_crop' not in (row.get('notes') or ())][:60]
+            if pictures:
+                break
+        return dict(link=link if isinstance(link, dict) else None, pictures=pictures,
                     sets=[dict(id=row['id'], name=row['name'], count=row['count'], lora=(row.get('lora') or {}).get('name'))
                           for row in sets],
                     training=dict(step=training_now.get('step'), total=training_now.get('total'),
@@ -665,10 +679,43 @@ class Context:
             self.store.record(dataset_id, 'runs', entry)
         except ValueError:
             pass
-        self.tell(dataset_id, result)
+        auto = self.auto_check_wanted(dataset_id, result)
+        self.tell(dataset_id, result, checking=auto)
+        if auto:
+            self.autocheck.start(dataset_id)
         return result
 
-    def tell(self, dataset_id, result):
+    def auto_check_wanted(self, dataset_id, result):
+        """A finished character run with checkpoints to compare picks its best one by itself (setting auto_pick)."""
+        if result.get('phase') != 'complete' or not result.get('lora'):
+            return False
+        try:
+            dataset = self.store.get(dataset_id)
+        except ValueError:
+            return False
+        return dataset['kind'] == 'character' and (dataset.get('settings') or {}).get('auto_pick', True) is not False
+
+    def auto_check(self, body):
+        dataset = self.store.get(body.get('dataset'))
+        if dataset['kind'] != 'character':
+            raise ValueError('invalid_kind')
+        if self.runner.busy():
+            raise ValueError('training_running')
+        return self.autocheck.start(dataset['id'])
+
+    def tell_auto(self, dataset_id, chosen, cells):
+        try:
+            name = self.store.get(dataset_id).get('name') or 'LoRA'
+            from .. import keeping
+            if chosen:
+                keeping.notify('LoRA ready', '%s: compared %d checkpoints and now uses %s (likeness %.2f).' % (
+                    name, len(cells), 'the final file' if chosen.get('step') is None else 'step %d' % chosen['step'], chosen['score']))
+            else:
+                keeping.notify('LoRA ready', '%s: compared %d checkpoints, but no face could be scored. Pick one by eye on Use & test.' % (name, len(cells)))
+        except Exception as error:  # noqa: BLE001
+            log.info('[Eclipse] LoRA Studio notice not sent: %s', error)
+
+    def tell(self, dataset_id, result, checking=False):
         """A phone notice when a run ends (Settings > Storage > Keep work safe), as films send one."""
         if result.get('phase') not in ('complete', 'failed'):
             return
@@ -678,7 +725,9 @@ class Context:
             name = 'LoRA'
         try:
             from .. import keeping
-            if result['phase'] == 'complete' and result.get('lora'):
+            if result['phase'] == 'complete' and result.get('lora') and checking:
+                pass   # the notice comes when the checkpoints are compared
+            elif result['phase'] == 'complete' and result.get('lora'):
                 keeping.notify('LoRA ready', '%s has finished training. Open LoRA Studio > Use & test to compare checkpoints.' % name)
             elif result['phase'] == 'failed':
                 keeping.notify('LoRA training stopped', '%s: %s' % (name, result.get('message') or 'the trainer stopped with an error.'))
@@ -1067,6 +1116,8 @@ def register():
     actions = {
         'list': lambda body: dict(datasets=context.store.list()),
         'from-card': context.from_card,
+        'auto-check': context.auto_check,
+        'auto-check-status': lambda body: context.autocheck.state(body.get('dataset')),
         'outside-folders': context.outside_folders,
         'import-folder': context.import_folder,
         'trainer-install': context.trainer_install,

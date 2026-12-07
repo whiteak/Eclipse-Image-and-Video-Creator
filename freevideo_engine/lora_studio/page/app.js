@@ -221,6 +221,7 @@ async function pump() {
     state.running = false; pump();
 }
 function stopQueue() {
+    state.stopReady = true;
     for (const job of state.queue.splice(0)) job.reject(new Failure('cancelled'));
     state.abort?.abort(); state.abort = null; renderQueueNote();
 }
@@ -243,8 +244,10 @@ async function refreshList() {
     if (!state.datasets.length) list.append(el('div', {class: 'muted', text: 'No LoRA sets yet.'}));
 }
 async function openDataset(id) {
+    // Get the set ready works on the open set; another set opens once it ends or is stopped.
+    if (state.preparing && id !== state.ds?.id) { toast('The set is being made ready. Wait for it, or press Stop on Coverage first.', true); return; }
     state.ds = await studio('get', {dataset: id}); state.bust = Date.now();
-    state.questions = null;
+    state.questions = null; state.readyNote = null;
     $('#welcome').hidden = true; $('#editor').hidden = false;
     try { localStorage.setItem('loraStudio.last', id); } catch {}
     renderHead(); renderTab(); refreshList();
@@ -373,7 +376,8 @@ function renderCoverage() {
     for (const slot of plan) (groups[slot.group] ||= []).push(slot);
     const controls = el('div', {class: 'card'}, el('div', {class: 'row'},
         el('h2', {class: 'grow', style: 'margin:0', text: `Coverage: ${filled} of ${plan.length} slots filled`}),
-        el('button', {class: 'btn primary', text: 'Fill empty slots', disabled: !ref || !model, onclick: () => fillSlots(plan.filter(s => !bySlot.has(s.id)).map(s => s.id))}),
+        el('button', {class: 'btn primary', text: 'Get the set ready', disabled: !ref || state.preparing, title: 'Fills the gaps, checks likeness, redraws pictures that drifted, adds face close-ups and writes captions, one after the other', onclick: () => getReady()}),
+        el('button', {class: 'btn', text: 'Fill empty slots', disabled: !ref || !model, onclick: () => fillSlots(plan.filter(s => !bySlot.has(s.id)).map(s => s.id))}),
         el('button', {class: 'btn', text: 'Regenerate drifted', disabled: !ref || !model, onclick: () => fillSlots(plan.filter(s => (bySlot.get(s.id)?.drift?.score ?? 10) < state.info.drift_limit).map(s => s.id))}),
         el('button', {class: 'btn ghost', text: 'Stop', onclick: stopQueue})),
         el('p', {class: 'muted', text: 'Each slot takes about half a minute to a minute with H3 Image. Pictures you don\'t like: Regenerate makes a new one in the same slot (the old one is kept, excluded).'}),
@@ -382,7 +386,64 @@ function renderCoverage() {
             return ownOnly ? el('p', {style: 'color:var(--warn)', text: `You gave ${own} pictures of your own, so training uses those (and close-ups cut from them) and leaves generated pictures out. Real pictures teach the face better. To train on generated ones too, set Train on to "My pictures and generated ones" on the Train tab.`}) : null; })(),
         Object.entries(groups).map(([group, slots]) => el('div', {class: 'slot-group'}, el('h3', {text: group}),
             el('div', {class: 'grid'}, slots.map(slot => slotTile(slot, bySlot.get(slot.id), Boolean(ref && model)))))));
+    if (state.readyNote) controls.querySelector('.row').after(state.readyNote);
     host.replaceChildren(header, controls, regularisationCard());
+}
+// One button for the whole set: the steps a person did by hand over three tabs, in order. When the person gave 8 or more
+// pictures of their own, training uses those alone, so no slots are drawn: only close-ups and captions are added.
+const OWN_ENOUGH = 8;
+async function getReady() {
+    const ds = state.ds, datasetId = ds.id, plan = state.info.plans[planKey(ds)];
+    const note = state.readyNote = el('p', {class: 'muted'});
+    const say = text => { note.textContent = text; };
+    const settle = list => Promise.allSettled(list);
+    const live = () => state.ds?.id === datasetId ? state.ds : null;
+    state.preparing = true; state.stopReady = false; if (state.tab === 'coverage') renderCoverage();
+    const step = () => { if (state.stopReady) throw new Failure('cancelled'); };
+    try {
+        const own = ds.items.filter(i => i.source === 'import' && !i.excluded && !(i.notes || []).includes('face_crop')).length;
+        const ownOnly = (ds.settings?.pictures || 'auto') === 'mine' || ((ds.settings?.pictures || 'auto') === 'auto' && own >= OWN_ENOUGH);
+        if (!ownOnly && ds.kind !== 'style') {
+            if (!imageGen.editModel()) throw new Failure('no_model', {message: 'No picture model that edits from a reference is installed (H3 Image or Qwen-Image).'});
+            const filled = new Set(ds.items.filter(i => i.slot && !i.excluded && i.source === 'generated').map(i => i.slot));
+            const empty = plan.filter(slot => !filled.has(slot.id)).map(slot => slot.id);
+            if (empty.length) {
+                say(`1 of 4 · Drawing ${empty.length} pictures from the reference…`);
+                await settle(empty.map(id => enqueue(`Making pictures (${id.replace(/_/g, ' ')})`, () => generateSlot(id, datasetId))));
+            }
+            step();
+            const ref = reference();
+            const unchecked = () => (live()?.items || []).filter(i => i.source === 'generated' && !i.excluded && i.id !== ref?.id && i.drift?.score == null);
+            say('2 of 4 · Checking each picture still looks like the reference…');
+            if (unchecked().length) await checkDrift(unchecked(), note);
+            const drifted = () => (live()?.items || []).filter(i => i.source === 'generated' && i.slot && !i.excluded && i.drift?.score != null && i.drift.score < state.info.drift_limit);
+            const again = drifted().map(i => i.slot);
+            step();
+            if (again.length) {
+                say(`2 of 4 · Redrawing ${again.length} that drifted…`);
+                await settle(again.map(id => enqueue(`Redrawing (${id.replace(/_/g, ' ')})`, () => generateSlot(id, datasetId))));
+                if (unchecked().length) await checkDrift(unchecked(), note);
+                for (const item of drifted()) setDataset(await studio('item-update', {dataset: datasetId, item: item.id, excluded: true}));   // twice off: left out
+            }
+        }
+        step();
+        if (ds.kind === 'character') {
+            say('3 of 4 · Cutting face close-ups so the face is learned, not only the outfit…');
+            setDataset((await studio('face-crops', {dataset: datasetId})).dataset);
+        }
+        step();
+        const missing = (live()?.items || []).filter(i => !i.excluded && i.source !== 'reg' && !i.caption);
+        say('4 of 4 · Writing captions…');
+        if (missing.length) await captionItems(missing, note);
+        step();
+        const plan_ = await studio('train-plan', {dataset: datasetId});
+        say(`Ready to train: ${plan_.pictures} pictures${plan_.warnings.length ? `. Worth a look first: ${plan_.warnings.join(' ')}` : '.'} Go to Train when you're happy with them.`);
+    } catch (error) {
+        say(error.code === 'cancelled' ? 'Stopped.' : `Stopped: ${message(error)}`);
+    } finally {
+        state.preparing = false;
+        if (state.tab === 'coverage' && state.ds?.id === datasetId) renderCoverage();
+    }
 }
 function slotTile(slot, item, possible) {
     const job = state.jobs.get(slot.id);
@@ -533,8 +594,11 @@ async function renderTrain() {
     const pictures = el('select', {}, [['auto', 'Auto: my pictures only when I gave 8 or more'], ['mine', 'My pictures only (and crops of them)'], ['all', 'My pictures and generated ones']]
         .map(([value, label]) => el('option', {value, text: label, selected: (s.pictures || 'auto') === value})));
     form.append(el('label', {class: 'f'}, 'Train on', pictures));
+    const autoPick = el('input', {type: 'checkbox', checked: s.auto_pick !== false});
+    autoPick.style.width = 'auto';
+    const autoRow = ds.kind !== 'character' ? null : el('label', {style: 'display:flex;gap:8px;align-items:center;margin:10px 0'}, autoPick, ' When training ends, film each checkpoint, score the face and use the best one (about 15 minutes on the graphics card)');
     const save = async () => {
-        const settings = {pictures: pictures.value};
+        const settings = {pictures: pictures.value, ...(ds.kind === 'character' ? {auto_pick: autoPick.checked} : {})};
         for (const input of form.querySelectorAll('input')) settings[input.dataset.key] = input.dataset.key === 'offload' && input.value.trim() === '' ? 'auto' : Number(input.value);
         setDataset(await studio('update', {dataset: ds.id, settings}));
     };
@@ -547,7 +611,7 @@ async function renderTrain() {
     const setupBox = el('div', {style: 'margin-top:12px'});
     const models = el('input', {type: 'text', value: trainer.models_dir, placeholder: 'Where the H3 training files go (about 40 GB), e.g. D:\\h3-train-models', style: 'width:100%'});
     host.replaceChildren(
-        el('div', {class: 'card'}, el('h2', {text: 'Training settings'}), form,
+        el('div', {class: 'card'}, el('h2', {text: 'Training settings'}), form, autoRow,
             el('div', {class: 'row'}, act('Save settings', async () => { await save(); toast('Saved.'); renderTrain(); }),
                 el('span', {class: 'muted', text: ds.kind === 'character' ? 'Character defaults are what trained the working cast LoRAs on a 16 GB card: rank 32, 768 px, 1000 steps, a checkpoint every 125 steps. The best one is usually between step 625 and 1000, so compare checkpoints on Use & test and use the best.' : 'Defaults suit an object or style on a 16 GB card: 1500 steps, rank 16, 512 px, a checkpoint every 125 steps. The best one is often well before the end, so compare checkpoints on Use & test and use the best.'}))),
         el('div', {class: 'card'}, el('h2', {text: 'Train on this PC (MiniMax H3 video LoRA)'}), planBox, progressBox),
@@ -628,6 +692,27 @@ async function pollTraining(box, once = false) {
         await checkpointList());
     if (status.phase === 'running') state.trainTimer = setTimeout(() => pollTraining(box), 5000);
     else if (status.lora && state.ds?.lora?.name !== status.lora.name) setDataset(await studio('get', {dataset: state.ds.id}));
+    if (status.phase === 'complete' && state.ds?.kind === 'character') { const auto = el('div'); box.append(auto); followAuto(auto, state.ds.id); }
+}
+
+// The comparison of checkpoints that runs by itself after a character trains (or from Use & test): its progress, the
+// test videos with their likeness, and which checkpoint it chose.
+async function followAuto(box, datasetId) {
+    clearTimeout(box._timer);
+    let run;
+    try { run = await studio('auto-check-status', {dataset: datasetId}); } catch { return; }
+    if (!box.isConnected || state.ds?.id !== datasetId) return;
+    if (!run || run.phase === 'idle') { box.replaceChildren(); return; }
+    const cells = (run.cells || []).map(cell => el('div', {class: 'card', style: 'margin:0' + (run.chosen?.name === cell.name ? ';outline:2px solid #4caf50' : '')},
+        el('b', {text: cell.step == null ? 'Final' : `Step ${cell.step}`}),
+        cell.video ? el('video', {src: '/view?' + new URLSearchParams({filename: cell.video.filename, subfolder: cell.video.subfolder || '', type: cell.video.type || 'output'}), controls: true, loop: true, muted: true, playsInline: true}) : null,
+        el('div', {class: 'muted', text: cell.error ? cell.error : typeof cell.score === 'number' ? `Likeness ${cell.score.toFixed(2)} (lowest ${cell.worst.toFixed(2)})` : cell.video ? 'Face not scored.' : 'Waiting…'})));
+    box.replaceChildren(el('div', {class: 'row', style: 'margin-top:12px'},
+            el('b', {text: run.phase === 'running' ? `Comparing checkpoints: ${run.done || 0} of ${run.total || '…'} filmed` : run.phase === 'done' ? 'Checkpoints compared' : run.phase === 'failed' ? 'The comparison stopped' : 'Comparison skipped'}),
+            run.message ? el('span', {class: 'muted', text: run.message}) : null),
+        cells.length ? el('div', {class: 'tests'}, cells) : null);
+    if (run.phase === 'running') box._timer = setTimeout(() => followAuto(box, datasetId), 6000);
+    else if (run.phase === 'done' && run.chosen && state.ds?.lora?.name && !state.ds.lora.name.includes(`step${run.chosen.step}`)) setDataset(await studio('get', {dataset: datasetId}));
 }
 async function checkpointList() {
     const list = (await studio('checkpoints', {dataset: state.ds.id}).catch(() => ({checkpoints: []}))).checkpoints;
@@ -660,6 +745,7 @@ async function renderUse() {
     const seed = el('input', {type: 'number', value: 1234});
     const portrait = el('input', {type: 'checkbox'});
     const grid = el('div', {class: 'tests'}), compare = el('div', {class: 'tests'});
+    const autoBox = el('div');
     host.replaceChildren(
         el('div', {class: 'card'}, el('h2', {text: 'Your LoRA'}),
             lora ? el('div', {class: 'row'}, el('code', {text: lora.name}), lora.step != null ? el('span', {class: 'muted', text: `(step ${lora.step})`}) : null,
@@ -678,8 +764,10 @@ async function renderUse() {
             grid),
         ds.kind === 'character' ? el('div', {class: 'card'}, el('h2', {text: 'Compare checkpoints'}),
             el('p', {class: 'muted', text: 'Makes the same short test video from each checkpoint of the last training run, scores how much the face looks like your character, and recommends the earliest checkpoint that is as good as the best (later ones tend to repeat the training pictures). Uses the prompt, seconds and seed above. Each takes a few minutes.'}),
-            el('div', {class: 'row'}, el('button', {class: 'btn primary', text: 'Compare checkpoints', onclick: event => compareCheckpoints(event.target)})),
-            compare) : null);
+            el('div', {class: 'row'}, el('button', {class: 'btn primary', text: 'Compare checkpoints', onclick: event => compareCheckpoints(event.target)}),
+                act('Compare and use the best by itself', async () => { await studio('auto-check', {dataset: ds.id}); toast('Comparing the checkpoints. You can close this page; the best one is used when it ends.'); followAuto(autoBox, ds.id); })),
+            compare, autoBox) : null);
+    if (ds.kind === 'character') followAuto(autoBox, ds.id);
     async function compareCheckpoints(button) {
         const all = (await studio('checkpoints', {dataset: ds.id}).catch(() => ({checkpoints: []}))).checkpoints;
         if (!all.length) { toast('No checkpoints found: train the LoRA first.', true); return; }
