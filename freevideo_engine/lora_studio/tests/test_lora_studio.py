@@ -147,6 +147,9 @@ class StoreTests(unittest.TestCase):
         self.folders = Folders(self.tmp)
         self.context = Context(self.folders)
         self.store = self.context.store
+        starting = mock.patch.object(self.context.autocheck, 'start')   # nothing is filmed in a test
+        starting.start()
+        self.addCleanup(starting.stop)
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
@@ -584,7 +587,8 @@ class OneStopTests(unittest.TestCase):
         def score(body):
             step = order[int(body['video']['filename'][5:-4]) - 1]
             return dict(score=scores[step][0], worst=scores[step][1])
-        order = [250, 500, 750, None]
+        # Six first-pass shots, then 500 (recommended) and 750 (best score) twice more each with other seeds.
+        order = [250, 500, 750, None, 500, 500, 750, 750]
         with mock.patch('freevideo_engine.keeping.notify'):
             result = self.context.finished(dict(dataset=dataset['id'], id='r1', phase='complete', output=str(output), steps=1000))
         self.assertTrue(self.context.auto_check_wanted(dataset['id'], result))
@@ -593,7 +597,8 @@ class OneStopTests(unittest.TestCase):
             self.context.autocheck._run(dataset['id'])
         state = self.context.autocheck.state(dataset['id'])
         self.assertEqual(state['phase'], 'done', state)
-        self.assertEqual(len(films), 4)
+        self.assertEqual(len(films), 8)
+        self.assertEqual([c.get('seeds') for c in state['cells']], [None, 3, 3, None])
         self.assertEqual(state['chosen']['step'], 500)        # 750 scores higher but loses the face at its worst
         self.assertEqual(self.store.get(dataset['id'])['lora']['step'], 500)
         self.assertEqual(self.store.links()['c0000000000a1']['lora'].rsplit('_', 1)[-1], 'step500.safetensors')

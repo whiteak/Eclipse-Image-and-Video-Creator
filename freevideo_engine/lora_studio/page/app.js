@@ -596,7 +596,7 @@ async function renderTrain() {
     form.append(el('label', {class: 'f'}, 'Train on', pictures));
     const autoPick = el('input', {type: 'checkbox', checked: s.auto_pick !== false});
     autoPick.style.width = 'auto';
-    const autoRow = ds.kind !== 'character' ? null : el('label', {style: 'display:flex;gap:8px;align-items:center;margin:10px 0'}, autoPick, ' When training ends, film each checkpoint, score the face and use the best one (about 8 minutes on the graphics card)');
+    const autoRow = ds.kind !== 'character' ? null : el('label', {style: 'display:flex;gap:8px;align-items:center;margin:10px 0'}, autoPick, ' When training ends, film each checkpoint, score the face and use the best one (about 15 minutes on the graphics card)');
     const save = async () => {
         const settings = {pictures: pictures.value, ...(ds.kind === 'character' ? {auto_pick: autoPick.checked} : {})};
         for (const input of form.querySelectorAll('input')) settings[input.dataset.key] = input.dataset.key === 'offload' && input.value.trim() === '' ? 'auto' : Number(input.value);

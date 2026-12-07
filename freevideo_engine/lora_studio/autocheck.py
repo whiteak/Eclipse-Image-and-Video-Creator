@@ -17,6 +17,7 @@ from . import training
 log = logging.getLogger(__name__)
 MOST = 6              # checkpoints filmed: about 75 s each on a 16 GB card at 480x832, 3 s
 SEED = 1234
+CONFIRM_SEEDS = (42, 7)   # one shot's score swings 0.05-0.1 between seeds: the two front-runners film twice more
 SECONDS = 3.0
 WAIT_FOR_QUEUE = 6 * 3600   # a render someone is waiting on goes first
 
@@ -105,6 +106,15 @@ class AutoCheck:
             if status.get('completed'):
                 raise RuntimeError('no video came back')
 
+    @staticmethod
+    def leaders(cells, count=2):
+        """The checkpoints worth a second look: the recommended one and the best-scoring other one."""
+        scored = [c for c in cells if isinstance(c.get('score'), (int, float)) and isinstance(c.get('worst'), (int, float))]
+        first = training.recommend([dict(name=c['name'], step=c['step'], score=c['score'], worst=c['worst']) for c in scored])
+        chosen = [c for c in scored if c['name'] == first]
+        others = sorted((c for c in scored if c['name'] != first), key=lambda c: -c['score'])
+        return (chosen + others)[:count]
+
     def _run(self, dataset_id):
         context = self.context
         try:
@@ -129,7 +139,28 @@ class AutoCheck:
                     cell['error'] = str(error)[:200]
                     log.info('[Eclipse] LoRA auto-check: %s failed: %s', cell['name'], error)
                 self._set(dataset_id, done=index + 1, cells=cells)
-            best = training.recommend([dict(name=c['name'], step=c['step'], score=c.get('score'), worst=c.get('worst')) for c in cells])
+            rows = lambda: [dict(name=c['name'], step=c['step'], score=c.get('score'), worst=c.get('worst')) for c in cells]
+            # On James's saves one seed put step 625 first (7 Dec 2026) where the day before another seed preferred 875:
+            # the two front-runners are filmed with two more seeds and judged on all three.
+            leaders = self.leaders(cells)
+            if len(leaders) > 1:
+                self._set(dataset_id, total=len(cells) + len(leaders) * len(CONFIRM_SEEDS), confirming=[c['name'] for c in leaders])
+                for cell in leaders:
+                    scores, worsts = [cell['score']], [cell['worst']]
+                    for seed in CONFIRM_SEEDS:
+                        try:
+                            graph = context.test_graph(dict(dataset=dataset_id, checkpoint=cell['name'], strength=strength, seed=seed,
+                                                            seconds=SECONDS, portrait=True))
+                            video = self._film(graph['prompt'])
+                            found = context.test_score(dict(dataset=dataset_id, video=dict(filename=video['filename'], subfolder=video.get('subfolder') or '', type=video.get('type') or 'output')))
+                            if isinstance(found.get('score'), (int, float)):
+                                scores.append(found['score'])
+                                worsts.append(found['worst'])
+                        except Exception as error:  # noqa: BLE001
+                            log.info('[Eclipse] LoRA auto-check: %s seed %d failed: %s', cell['name'], seed, error)
+                        self._set(dataset_id, done=(self.state(dataset_id).get('done') or 0) + 1, cells=cells)
+                    cell.update(score=round(sorted(scores)[len(scores) // 2], 3), worst=round(min(worsts), 3), seeds=len(scores))
+            best = training.recommend(rows())
             context.store.record(dataset_id, 'tests', dict(id='auto-%d' % int(time.time()), kind='checkpoints', strength=strength,
                                                            seed=SEED, cells=cells, chosen=best, at=training_now()), limit=10)
             if best is None:
