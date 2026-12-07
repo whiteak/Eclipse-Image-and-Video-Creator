@@ -1,0 +1,31 @@
+"""A chest-up start picture goes in as a hard first frame with the card's LoRA and no reference pictures (7 Dec 2026:
+beside her face picture it was only a soft guide and the take opened hips-up)."""
+import json
+from types import SimpleNamespace
+
+from freevideo_engine.agent.productions import Productions
+
+
+def run(tmp_path, link):
+    (tmp_path / 'lora-studio').mkdir()
+    (tmp_path / 'lora-studio' / 'links.json').write_text(json.dumps({'ann': link} if link else {}), encoding='utf-8')
+    me = SimpleNamespace(jobs=SimpleNamespace(port=SimpleNamespace(input_root=tmp_path)))
+    item = dict(prompt='integrated_multimodal_description: [Shot 1] medium close-up. Ann sits.',
+                media=dict(first=dict(file='freevideo/storyboard/p.png'), references=[dict(file='f.png')]))
+    resolved = dict(people=[dict(card='ann')], subjects=[dict(name='Ann', description='long dark hair')])
+    return Productions._first_with_lora(me, item, resolved), item
+
+
+def test_hard_first_frame_and_lora(tmp_path):
+    done, item = run(tmp_path, dict(lora='lora-studio/ann.safetensors', strength=.9, trigger_words='nnwmn',
+                                    prompt_suffix='Wearing a black dress, over-knee boots'))
+    assert done
+    assert item['media'] == dict(first=dict(file='freevideo/storyboard/p.png'))
+    assert item['loras'] == [dict(name='lora-studio/ann.safetensors', strength=.9)]
+    assert item['prompt'].startswith('integrated_multimodal_description: nnwmn. Ann is long dark hair. Wearing a black dress.')
+    assert 'boots' not in item['prompt'] and 'chest-up' in item['prompt'] and item['prompt'].endswith('Ann sits.')
+
+
+def test_no_link_changes_nothing(tmp_path):
+    done, item = run(tmp_path, None)
+    assert not done and 'references' in item['media'] and 'loras' not in item
