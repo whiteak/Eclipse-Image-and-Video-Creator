@@ -63,12 +63,12 @@ class AutoCheck:
         with self.lock:
             self.states[dataset_id] = dict(self.states.get(dataset_id) or {}, **values)
 
-    def start(self, dataset_id):
+    def start(self, dataset_id, previous=None):
         current = self.state(dataset_id)
         if current.get('phase') == 'running':
             return current
         self._set(dataset_id, phase='running', done=0, total=0, cells=[], chosen=None, message='', started=time.time())
-        threading.Thread(target=self._run, args=(dataset_id,), name='freevideo-lora-autocheck', daemon=True).start()
+        threading.Thread(target=self._run, args=(dataset_id, previous), name='freevideo-lora-autocheck', daemon=True).start()
         return self.state(dataset_id)
 
     @property
@@ -115,7 +115,7 @@ class AutoCheck:
         others = sorted((c for c in scored if c['name'] != first), key=lambda c: -c['score'])
         return (chosen + others)[:count]
 
-    def _run(self, dataset_id):
+    def _run(self, dataset_id, previous=None):
         context = self.context
         try:
             dataset = context.store.get(dataset_id)
@@ -167,14 +167,44 @@ class AutoCheck:
                 self._set(dataset_id, phase='done', chosen=None, message='No face could be scored: judge the test videos by eye on Use & test.')
                 context.tell_auto(dataset_id, None, cells)
                 return
-            context.promote(dict(dataset=dataset_id, checkpoint=best))
             chosen = next(c for c in cells if c['name'] == best)
+            if previous and previous.get('lora') and isinstance(chosen.get('score'), (int, float)):
+                # A new version only replaces the card's earlier one when it is at least as like the person on the same
+                # test shots (Scarlett v7-v7d scored 0.58-0.60 here and none was better than v6c, 8 Dec 2026).
+                before = self._score_lora(dataset_id, previous)
+                chosen['previous'] = dict(name=previous['lora'], score=before)
+                if isinstance(before, (int, float)) and chosen['score'] < before - training.CLOSE:
+                    context.keep_previous(dataset_id, previous)
+                    context.store.record(dataset_id, 'tests', dict(id='auto-%d' % int(time.time()), kind='checkpoints', strength=strength,
+                                                                   seed=SEED, cells=cells, chosen=None, kept=previous['lora'], at=training_now()), limit=10)
+                    self._set(dataset_id, phase='done', chosen=None, kept=previous['lora'],
+                              message='Kept the earlier LoRA on the card: likeness %.2f against %.2f for this one. Use & test can still switch.' % (before, chosen['score']))
+                    context.tell_auto(dataset_id, None, cells, kept=(previous['lora'], before, chosen['score']))
+                    return
+            context.promote(dict(dataset=dataset_id, checkpoint=best))
             self._set(dataset_id, phase='done', chosen=chosen,
                       message='Using %s (likeness %.2f).' % ('the final file' if chosen['step'] is None else 'step %d' % chosen['step'], chosen['score']))
             context.tell_auto(dataset_id, chosen, cells)
         except Exception as error:  # noqa: BLE001 - the LoRA stays installed as it was
             log.exception('[Eclipse] LoRA auto-check failed')
             self._set(dataset_id, phase='failed', message=str(error)[:300])
+
+
+    def _score_lora(self, dataset_id, previous):
+        """The median likeness of the card's earlier LoRA over the same seeds the new one was judged on, or None."""
+        scores = []
+        strength = float(previous.get('strength') or 1.0)
+        for seed in (SEED,) + CONFIRM_SEEDS:
+            try:
+                graph = self.context.test_graph(dict(dataset=dataset_id, lora=previous['lora'], strength=strength, seed=seed,
+                                                     seconds=SECONDS, portrait=True))
+                video = self._film(graph['prompt'])
+                found = self.context.test_score(dict(dataset=dataset_id, video=dict(filename=video['filename'], subfolder=video.get('subfolder') or '', type=video.get('type') or 'output')))
+                if isinstance(found.get('score'), (int, float)):
+                    scores.append(found['score'])
+            except Exception as error:  # noqa: BLE001 - without a score the new one is used as before
+                log.info('[Eclipse] LoRA auto-check: earlier LoRA seed %d failed: %s', seed, error)
+        return round(sorted(scores)[len(scores) // 2], 3) if scores else None
 
 
 def training_now():

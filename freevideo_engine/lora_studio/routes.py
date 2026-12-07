@@ -753,6 +753,7 @@ class Context:
             else:
                 # A later run of the same set gets its own file (_v2, _v3...), so the earlier LoRA stays to compare.
                 version = 1 + sum(1 for r in earlier if r.get('lora') and r.get('id') != entry['id'])
+                result['previous'] = self.card_link_before(dataset_id)
                 lora = self.install(dataset_id, final['path'], None, version)
                 entry['version'] = version
                 result['lora'] = lora
@@ -764,8 +765,33 @@ class Context:
         auto = self.auto_check_wanted(dataset_id, result)
         self.tell(dataset_id, result, checking=auto)
         if auto:
-            self.autocheck.start(dataset_id)
+            self.autocheck.start(dataset_id, previous=result.get('previous'))
         return result
+
+    def card_link_before(self, dataset_id):
+        """The card's LoRA link from another set (an earlier version), kept so the auto-check can film it beside the new
+        one and leave it on the card when the new one is no better."""
+        try:
+            cast_id = (self.store.get(dataset_id).get('lora') or {}).get('cast_id')
+        except ValueError:
+            return None
+        entry = self.store.links().get(cast_id) if cast_id else None
+        if not isinstance(entry, dict) or not entry.get('lora') or entry.get('dataset') == dataset_id:
+            return None
+        return dict(entry, cast_id=cast_id)
+
+    def keep_previous(self, dataset_id, previous):
+        """Put the earlier version back on the card: its link and its set's claim. The new set remembers the card
+        (held_card) so Use & test can still put the new LoRA on it by hand."""
+        cast_id = previous['cast_id']
+        self.store.link(cast_id, {k: v for k, v in previous.items() if k != 'cast_id'})
+        try:
+            old = self.store.get(previous.get('dataset'))
+            self.store.set_lora(old['id'], dict(old.get('lora') or {}, cast_id=cast_id))
+        except ValueError:
+            pass
+        new = self.store.get(dataset_id)
+        self.store.set_lora(dataset_id, dict(new.get('lora') or {}, cast_id=None, held_card=cast_id))
 
     def auto_check_wanted(self, dataset_id, result):
         """A finished character run with checkpoints to compare picks its best one by itself (setting auto_pick)."""
@@ -785,11 +811,14 @@ class Context:
             raise ValueError('training_running')
         return self.autocheck.start(dataset['id'])
 
-    def tell_auto(self, dataset_id, chosen, cells):
+    def tell_auto(self, dataset_id, chosen, cells, kept=None):
         try:
             name = self.store.get(dataset_id).get('name') or 'LoRA'
             from .. import keeping
-            if chosen:
+            if kept:
+                keeping.notify('LoRA ready', '%s: not better than the card\'s earlier LoRA (likeness %.2f against %.2f), so the card keeps %s.' % (
+                    name, kept[2], kept[1], kept[0]))
+            elif chosen:
                 keeping.notify('LoRA ready', '%s: compared %d checkpoints and now uses %s (likeness %.2f).' % (
                     name, len(cells), 'the final file' if chosen.get('step') is None else 'step %d' % chosen['step'], chosen['score']))
             else:
@@ -841,7 +870,7 @@ class Context:
             log.info('[Eclipse] LoRA Studio could not save the trigger words: %s', error)
         lora = dict(name=name, file=path, step=step, installed_at=store_module.now(),
                     strength=(dataset.get('lora') or {}).get('strength', 1.0),
-                    cast_id=(dataset.get('lora') or {}).get('cast_id'),
+                    cast_id=(dataset.get('lora') or {}).get('cast_id') or (dataset.get('lora') or {}).get('held_card'),
                     # The card's recipe stays: a promoted checkpoint or a retrain used to drop its stills and outfit words.
                     **({'recipe': dataset['lora']['recipe']} if (dataset.get('lora') or {}).get('recipe') else {}))
         self.store.set_lora(dataset_id, lora)
@@ -1057,6 +1086,8 @@ class Context:
         lora = dataset.get('lora') or {}
         if body.get('checkpoint'):
             lora = dict(lora, name=self.staged_checkpoint(dataset, body['checkpoint']))
+        elif isinstance(body.get('lora'), str) and 0 < len(body['lora']) <= 300:
+            lora = dict(lora, name=body['lora'])   # another LoRA (the card's earlier version) filmed the same way
         if not lora.get('name'):
             raise ValueError('no_lora')
         strength = body.get('strength', 1.0)

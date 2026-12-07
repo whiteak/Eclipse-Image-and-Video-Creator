@@ -626,6 +626,47 @@ class OneStopTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.context.hf_login(dict(token=token))
 
+    def test_a_new_version_no_more_like_the_person_leaves_the_earlier_one_on_the_card(self):
+        with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
+            dataset = self.context.from_card(dict(cast_id='c0000000000a1'))['dataset']
+        earlier = dict(dataset=dataset['id'] + 'x', lora='Maya_v6c.safetensors', strength=1.0, trigger='mya', prompt_suffix='red coat')
+        self.store.link('c0000000000a1', earlier)
+        output = Path(self.tmp) / 'output' / 'run2'
+        output.mkdir()
+        name = 'Maya_%s' % dataset['trigger']
+        for step in (500, 1000):
+            (output / ('%s_%09d.safetensors' % (name, step))).write_bytes(b'%d' % step)
+        (output / ('%s.safetensors' % name)).write_bytes(b'final')
+        films = []
+
+        def film(graph):
+            films.append(graph)
+            return dict(filename='t%d.mp4' % len(films), subfolder='', type='output')
+
+        def score(body):
+            graph = films[int(body['video']['filename'][1:-4]) - 1]
+            adapters = json.loads(graph['2']['inputs']['adapters'])
+            return dict(score=0.70 if adapters[0]['name'] == 'Maya_v6c.safetensors' else 0.60, worst=0.55)
+        with mock.patch('freevideo_engine.keeping.notify'), mock.patch.object(self.context.autocheck, 'start') as start:
+            result = self.context.finished(dict(dataset=dataset['id'], id='r2', phase='complete', output=str(output), steps=1000))
+        previous = start.call_args.kwargs['previous']
+        self.assertEqual(previous['lora'], 'Maya_v6c.safetensors')
+        self.assertNotEqual(self.store.links()['c0000000000a1']['lora'], 'Maya_v6c.safetensors')   # the final file went on first
+        with mock.patch.object(self.context.autocheck, '_film', film), mock.patch.object(self.context, 'test_score', score), \
+                mock.patch('freevideo_engine.keeping.notify') as notify:
+            self.context.autocheck._run(dataset['id'], previous)
+        state = self.context.autocheck.state(dataset['id'])
+        self.assertEqual(state['kept'], 'Maya_v6c.safetensors', state)
+        self.assertEqual(self.store.links()['c0000000000a1'], {k: v for k, v in earlier.items()})
+        lora = self.store.get(dataset['id'])['lora']
+        self.assertIsNone(lora['cast_id'])
+        self.assertEqual(lora['held_card'], 'c0000000000a1')
+        self.assertIn('keeps Maya_v6c', notify.call_args[0][1])
+        # Putting the new one on by hand still links the card.
+        self.context.promote(dict(dataset=dataset['id'], checkpoint=self.context.checkpoint_rows(self.store.get(dataset['id']))[0][-1]['name']))
+        self.assertNotEqual(self.store.links()['c0000000000a1']['lora'], 'Maya_v6c.safetensors')
+        self.assertTrue(result['lora'])
+
     def test_after_training_the_best_checkpoint_is_found_and_used(self):
         from freevideo_engine.lora_studio import autocheck
         with mock.patch('freevideo_engine.lora_studio.routes.find_faces', return_value=None):
