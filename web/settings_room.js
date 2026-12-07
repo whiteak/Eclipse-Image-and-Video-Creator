@@ -399,8 +399,8 @@ export async function openSetup(options) {
     const loraCard = card(); const loraStatus = slot('st-under');
     // Making a LoRA happens in LoRA Studio (its own page): a few photos in, a trained file out, landing in this folder.
     const studioOpen = button(t('Open LoRA Studio', '打开 LoRA 工作室'), {kind: 'fill'});
-    tip(studioOpen, t('LoRA Studio', 'LoRA 工作室'), t('Opens in a new tab', '在新标签页打开'));
-    studioOpen.onclick = () => window.open('/freevideo/lora-studio/', '_blank', 'noopener');
+    tip(studioOpen, t('LoRA Studio', 'LoRA 工作室'), t('Opens over Eclipse', '在 Eclipse 中打开'));
+    studioOpen.onclick = () => import('./lora_studio_room.js').then(({openLoraStudio}) => openLoraStudio(t)).catch(() => window.open('/freevideo/lora-studio/', '_blank', 'noopener'));
     const studioCard = card(); studioCard.append(row({iconName: 'layers', title: t('Make your own', '自己制作'),
         sub: t('Train a character, object or style from a few photos. The finished file lands in this folder.', '用几张照片训练人物、物体或风格，完成的文件会放进这个文件夹。'), end: [studioOpen]}).element);
     lora.append(loraHead, loraCard, loraStatus,

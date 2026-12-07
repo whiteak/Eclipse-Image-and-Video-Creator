@@ -1,4 +1,4 @@
-// Fork addition: a "LoRA" entry in the top bar that opens LoRA Studio (freevideo_engine/lora_studio) in a new tab.
+// Fork addition: a "LoRA" entry in the top bar that opens LoRA Studio (freevideo_engine/lora_studio) over Eclipse (web/lora_studio_room.js); a middle click opens its own tab.
 // The top bar is rebuilt by topbar.js, so the entry is added to every bar as it appears instead of editing that file.
 const browser = typeof document !== 'undefined' && typeof MutationObserver !== 'undefined';
 const ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg>';
@@ -17,6 +17,12 @@ function entry() {
     link.innerHTML = ICON;
     const text = document.createElement('span'); text.className = 'fv-tb-lbl'; text.textContent = 'LoRA';
     link.append(text);
+    // A plain click opens it over Eclipse; a middle or Ctrl click still opens its own tab.
+    link.addEventListener('click', event => {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        event.preventDefault();
+        import('./lora_studio_room.js').then(({openLoraStudio}) => openLoraStudio()).catch(() => window.open(link.href, '_blank', 'noopener'));
+    });
     return link;
 }
 

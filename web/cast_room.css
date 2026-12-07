@@ -76,3 +76,5 @@ html .fv-cast-empty-actions button.fv-action.fv-action-primary:hover:not(:disabl
 .fv-cast-lora-words { margin: 4px 0 8px; font-size: 12px; color: var(--fv-muted, #9a9a9a); }
 .fv-cast-lora-words summary { cursor: pointer; }
 .fv-cast-lora-words p { margin: 6px 0 0; line-height: 1.45; }
+.fv-cast-lora-outfit { width: 100%; box-sizing: border-box; margin: 6px 0; font: inherit; font-size: 13px; resize: vertical; }
+.fv-cast-lora-said { font-size: 12px; }

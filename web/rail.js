@@ -18,6 +18,7 @@ const ICONS = {
     picture: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M3.8 15.5l4.2-4 3.4 3 2.6-2.3 6.2 5.3"/><circle cx="15.5" cy="9" r="1.5"/>',
     film: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 4.5v15M16.5 4.5v15M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4"/>',
     cast: '<circle cx="9" cy="9" r="3.5"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="8" r="2.5"/><path d="M16 13.2c2.4.2 4.2 1.8 5 4.3"/>',
+    lora: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
     library: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
     edit: '<path d="M4 7h16M4 12h10M4 17h13"/><circle cx="18" cy="12" r="2"/>',
     autopilot: '<path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"/>',
@@ -44,6 +45,8 @@ export function railItems(t, can = {}) {
         {id: 'picture', name: t('Pictures', '图片'), view: 'image'},
         can.video !== false && {id: 'film', name: t('Films', '影片')},
         {id: 'cast', name: t('Cast', '角色')},
+        // Training a character's (or prop's, or scene's) trained look, right under the cast it is for.
+        can.video !== false && {id: 'lora', name: t('LoRA Studio', 'LoRA 工作室')},
         {id: 'edit', name: t('Edit', '剪辑'), view: 'editor'},
         {id: 'library', name: t('Creations', '作品')},
         can.autopilot && {id: 'autopilot', name: t('Autopilot', '全自动'), view: 'autopilot'},
@@ -325,6 +328,11 @@ function makeRail({api, t, can = {}, actions = {}}) {
             try { return (await import('./library.js')).openLibrary(t, {tab: 'cast', back: t('Back', '返回')}); }
             catch (error) { console.warn('Eclipse cast:', error); }
         }
+        // LoRA Studio: its page over the view; the menu stays where it was.
+        if (id === 'lora') {
+            try { return (await import('./lora_studio_room.js')).openLoraStudio(t); }
+            catch (error) { console.warn('Eclipse LoRA Studio:', error); return; }
+        }
         // Creations: the library room on its works shelf.
         if (id === 'library') {
             try { return (await import('./library.js')).openLibrary(t, {tab: 'works'}); }
@@ -336,6 +344,7 @@ function makeRail({api, t, can = {}, actions = {}}) {
     async function pick(item) {
         // The user has gone somewhere: the welcome Home must not open over it when Eclipse finishes starting.
         autoShown = true;
+        if (item.id === 'lora') return run('lora');   // a room over whatever is open; nothing is left
         if (item.id === 'settings' && settingsRoom()) return;
         await leaveSettings();
         if (item.id !== 'library' && item.id !== 'cast') await leaveLibrary();

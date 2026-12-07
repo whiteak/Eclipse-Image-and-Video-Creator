@@ -513,6 +513,40 @@ class OneStopTests(unittest.TestCase):
             warnings = self.context.train_plan(dict(dataset=dataset['id']))['warnings']
         self.assertTrue(any('stopped when Eclipse closed' in w for w in warnings))
 
+    def test_a_training_folder_made_outside_a_set_comes_in_with_its_captions(self):
+        folder = Path(self.tmp) / 'output' / 'lora-studio' / 'Maya_v6-ai-toolkit'
+        (folder / 'images').mkdir(parents=True)
+        for index in range(3):
+            (folder / 'images' / ('%03d.png' % index)).write_bytes(picture(index * 5 + 1))
+            (folder / 'images' / ('%03d.txt' % index)).write_text('myav woman, Full body, standing in a lobby %d' % index, encoding='utf-8')
+        (folder / 'config.yaml').write_text('        linear: 32\n        linear_alpha: 32\n        steps: 1500\n          resolution: [768]\n', encoding='utf-8')
+        (folder / 'output' / 'Maya_v6_myav').mkdir(parents=True)
+        (folder / 'output' / 'Maya_v6_myav' / 'Maya_v6_myav.safetensors').write_bytes(b'1')
+        listed = self.context.outside_folders()['folders']
+        self.assertEqual([(r['name'], r['pictures'], r['captioned'], r['trained'], r['held']) for r in listed],
+                         [('Maya_v6-ai-toolkit', 3, 3, True, False)])
+        made = self.context.import_folder(dict(folder='Maya_v6-ai-toolkit', cast_id='c0000000000a1'))
+        dataset = made['dataset']
+        self.assertEqual((made['added'], dataset['name'], dataset['trigger'], dataset['class_word']), (3, 'Maya v6', 'myav', 'woman'))
+        self.assertEqual(sorted(i['caption'] for i in dataset['items'])[0], 'Full body, standing in a lobby 0')
+        self.assertEqual({k: dataset['settings'][k] for k in ('rank', 'alpha', 'steps', 'resolution')}, dict(rank=32, alpha=32, steps=1500, resolution=768))
+        self.assertEqual(dataset['lora']['cast_id'], 'c0000000000a1')
+        self.assertEqual([r['name'] for r in self.context.checkpoint_list(dict(dataset=dataset['id']))['checkpoints']], ['Maya_v6_myav.safetensors'])
+        for bad in ('../input', 'a/b', '', None):
+            with self.assertRaises(ValueError):
+                self.context.import_folder(dict(folder=bad))
+
+    def test_trainer_setup_and_login_are_guarded(self):
+        import sys
+        if sys.platform != 'win32':
+            with self.assertRaises(ValueError) as caught:
+                self.context.trainer_install({})
+            self.assertEqual(str(caught.exception), 'setup_windows_only')
+        self.assertEqual(self.context.trainer_install_status()['phase'], 'idle')
+        for token in ('', 'abc', 'hf_short', 'hf_' + 'a' * 30 + '; rm'):
+            with self.assertRaises(ValueError):
+                self.context.hf_login(dict(token=token))
+
     def test_practice_pictures_stay_natural(self):
         words = ' '.join(row['prompt'] for row in plans.CHARACTER).lower()
         for exaggerated in ('mouth wide open', 'teeth clenched', 'furious', 'neon', 'big warm smile showing the teeth'):
