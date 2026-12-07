@@ -1061,6 +1061,29 @@ def close_framed(shot):
     return bool(CLOSE_FRAMING.search(framing) and 'medium shot' not in framing.lower() or CHEST_FRAMING.search(framing))
 
 
+# Words for what a chest-up frame cannot show. With only the face picture, the close test still came out knees-up
+# (7 Dec 2026): the card's words (height, over-knee boots) were read as a whole figure to draw. A close shot's
+# definition keeps the face, hair and top; the LoRA and pictures still hold the rest when a wider shot shows it.
+BELOW_CHEST = re.compile(r'\b(\d{2,3}\s?cm|\d\s?(?:ft|foot|feet)|\d\s?\'|tall|height|boots?|heels?|stilettos?|shoes?|'
+                         r'sneakers?|trainers?|sandals?|pumps|loafers|legs?|thighs?|knees?|calf|calves|ankles?|feet|foot|'
+                         r'stockings?|tights|hosiery|trousers|pants|jeans|leggings|shorts|hem|full[- ]length|figure)\b', re.I)
+
+
+def above_chest(description):
+    """A card description with the parts a chest-up frame cannot show taken out (sentences, then comma parts)."""
+    if not isinstance(description, str) or not description.strip():
+        return description
+    kept = []
+    for sentence in re.split(r'(?<=[.;])\s+', description.strip()):
+        parts = [part for part in re.split(r',\s*', sentence.rstrip('.;')) if part.strip() and not BELOW_CHEST.search(part)]
+        if parts:
+            kept.append(', '.join(parts).strip())
+    return '. '.join(kept) or None
+
+
+CLOSE_RETENTION = 'the frame stays chest-up'
+
+
 def close_pictures(card):
     """The card's face close-up for a close shot; [] when it has none, and the shot then carries the usual sheet and face."""
     rows = [row for row in card.get('images') or [] if row.get('label') in CLOSE_LABELS]
@@ -1133,6 +1156,8 @@ def cast_references(play, shot, cards, *, continues=False):
             images = person_photos(card, 3 if len(keys) <= 2 else 2)
         elif alone and not continues and close_framed(shot) and close_pictures(card):
             images = close_pictures(card)
+            card = dict(card, description=above_chest(card.get('description')))
+            result['close'] = True
         else:
             images = person_pictures(card, alone=alone, continues=continues)
         if continues:
@@ -1252,6 +1277,12 @@ def ref2va(text, resolved):
         if not subject.get('pictures'):
             lines.append('<Subject %d> (appears in %s): described - identity, hair, clothing and accessories follow '
                          'the written description.' % (number, appears(number)))
+            continue
+        if resolved.get('close'):
+            # A close shot shows only the face picture; "clothing kept exactly" asked for the whole outfit.
+            lines.append('<Subject %d> (appears in %s): fully_preserved - face, hair and the clothing at the neckline are '
+                         'kept exactly as in the reference pictures; %s, nothing below the chest is seen.'
+                         % (number, appears(number), CLOSE_RETENTION))
             continue
         lines.append('<Subject %d> (appears in %s): fully_preserved - identity, hair, clothing and accessories are kept '
                      'exactly as in the reference pictures.' % (number, appears(number)))

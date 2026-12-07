@@ -72,6 +72,11 @@ def recipe(text, media, width, height, *, folders=None):
         return text, media, width, height
     shot = shot_of(text)  # from the user's words, before the card's own are added
     suffix = link.get('prompt_suffix')
+    if isinstance(suffix, str) and isinstance(text, str) and film(text) and 'the frame stays chest-up' in text:
+        # A chest-up film shot (agent.drama.CLOSE_RETENTION): the card's outfit words keep only what the frame shows,
+        # or "over-knee boots" pulls the camera back to knees-up (7 Dec 2026).
+        from ..agent.drama import above_chest
+        suffix = above_chest(suffix) or ''
     if isinstance(suffix, str) and suffix and isinstance(text, str) and suffix.lower() not in text.lower():
         text = '%s %s' % (text.rstrip().rstrip('.') + '.', suffix)
     size = link.get('size')

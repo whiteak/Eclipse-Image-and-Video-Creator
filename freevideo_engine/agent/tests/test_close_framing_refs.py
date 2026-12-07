@@ -28,6 +28,24 @@ class CloseFraming(unittest.TestCase):
     def test_a_card_without_a_face_keeps_the_sheet(self):
         self.assertEqual(self.files('close-up', ('sheet', 'front')), ['ann-sheet.png', 'ann-front.png'])
 
+    def test_close_definition_drops_what_the_frame_cannot_show(self):
+        film = solo('medium close-up, chest up')
+        ann = dict(card('ann', ('sheet', 'face')), description='Caucasian woman, 170 cm, long dark hair, ruby earrings, '
+                   'black lace-up mini dress, over-knee boots. Long coat. Black heels and sheer stockings.')
+        found = drama.cast_references(film, film['shots'][0], dict(ann=ann))
+        self.assertTrue(found['close'])
+        self.assertIn('long dark hair, ruby earrings, black lace-up mini dress', found['prefix'])
+        for word in ('170', 'boots', 'heels', 'stockings'):
+            self.assertNotIn(word, found['prefix'])
+        wide = drama.cast_references(film, dict(film['shots'][0], framing='wide shot'), dict(ann=ann))
+        self.assertIn('over-knee boots', wide['prefix'])
+        self.assertFalse(wide.get('close'))
+
+    def test_above_chest(self):
+        self.assertEqual(drama.above_chest('Tall man, 185 cm. Black boots.'), None)
+        self.assertEqual(drama.above_chest('Short grey hair, black suit, polished shoes'), 'Short grey hair, black suit')
+        self.assertIsNone(drama.above_chest(None))
+
 
 if __name__ == '__main__':
     unittest.main()
