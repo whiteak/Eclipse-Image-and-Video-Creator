@@ -3,7 +3,7 @@
 The page draws the same thing with an SVG filter and two overlays (web/editor_color_fields.js); both follow the
 order below, so what is seen while editing is what is exported:
 
-0. blur, then sharpen (an unsharp mask), sized by the frame's width
+0. blur, then sharpen (an unsharp mask), sized by the frame's width; then an imported LUT (editor_lut.py)
 1. one straight line per channel: white balance, exposure, highlights, shadows (lift), contrast; kept within 0..1
 2. midtones as a power curve; kept within 0..1
 3. saturation with Rec. 709 weights; kept within 0..1
@@ -38,6 +38,8 @@ def color_fields(value):
         item = _number(value.get(key), default, *COLOR_RANGES[key])
         if item != default:
             result[key] = round(item, 4)
+    from .editor_lut import lut_fields
+    result.update(lut_fields(value))
     return result
 
 
@@ -202,6 +204,12 @@ def apply(pixels, clip, local):
     image = pixels.astype(np.float32) * (1 / 255.)
     if color.get('blur') or color.get('sharpen'):
         pixels = _detail(pixels, color)
+    if color.get('lut'):
+        # An imported LUT comes first; the sliders work on what it gives. A LUT whose file is gone is left out.
+        from .editor_lut import load, apply as apply_lut
+        lut = load(color['lut'])
+        if lut is not None:
+            pixels = apply_lut(pixels, lut, color.get('lut_amount', 1))
     if color:
         table = _table(color)
         image = np.stack([table[pixels[..., c], c] for c in range(3)], axis=2)

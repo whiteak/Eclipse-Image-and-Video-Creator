@@ -6,6 +6,7 @@ export const COLOR_DEFAULTS = Object.freeze({exposure: 0, contrast: 0, midtones:
 export const COLOR_RANGES = Object.freeze({exposure: [-2, 2], contrast: [-1, 1], midtones: [-1, 1], shadows: [-1, 1], highlights: [-1, 1],
     saturation: [0, 2], temperature: [-1, 1], tint: [-1, 1], vignette: [0, 1], blur: [0, 1], sharpen: [0, 1]});
 export const FADE_FRAMES = 240;
+import {lutFields, lutFit} from './editor_lut.js';
 const LUMA = [.2126, .7152, .0722];
 const VIGNETTE_START = .4, VIGNETTE_DEPTH = .75;
 export const BLUR_SIZE = .01, SHARPEN_SIZE = .0015, SHARPEN_AMOUNT = 1.5;
@@ -21,7 +22,7 @@ export function colorFields(value) {
         const item = typeof v !== 'number' || !Number.isFinite(v) ? fallback : Math.min(high, Math.max(low, v));
         if (item !== fallback) result[key] = round4(item);
     }
-    return result;
+    return Object.assign(result, lutFields(value));
 }
 export function fadeFields(value) {
     value = value && typeof value === 'object' ? value : {};
@@ -138,15 +139,22 @@ export function createColorFilter(host) {
     const funcs = ['R', 'G', 'B'].map(c => { const f = document.createElementNS(SVG, `feFunc${c}`); f.setAttribute('type', 'linear'); transfer.append(f); return f; });
     const gammas = ['R', 'G', 'B'].map(c => { const f = document.createElementNS(SVG, `feFunc${c}`); f.setAttribute('type', 'gamma'); f.setAttribute('amplitude', '1'); f.setAttribute('offset', '0'); curve.append(f); return f; });
     const matrix = document.createElementNS(SVG, 'feColorMatrix'); matrix.setAttribute('type', 'matrix');
-    transfer.setAttribute('in', 'detail');
-    filter.append(blur, blurred, soft, softened, sharpen, transfer, curve, matrix); svg.append(filter); host.append(svg);
-    let signature = null;
+    // An imported LUT, before the sliders: its fitted curves and matrix (editor_lut.js); flat while there is none.
+    const lutCurve = document.createElementNS(SVG, 'feComponentTransfer'), lutMatrix = document.createElementNS(SVG, 'feColorMatrix');
+    const lutFuncs = ['R', 'G', 'B'].map(c => { const f = document.createElementNS(SVG, `feFunc${c}`); f.setAttribute('type', 'table'); f.setAttribute('tableValues', '0 1'); lutCurve.append(f); return f; });
+    lutMatrix.setAttribute('type', 'matrix'); lutMatrix.setAttribute('values', '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0');
+    lutCurve.setAttribute('in', 'detail');
+    filter.append(blur, blurred, soft, softened, sharpen, lutCurve, lutMatrix, transfer, curve, matrix); svg.append(filter); host.append(svg);
+    let signature = null, last = null;
     return {
         url: `url(#${id})`,
         // width: the shown frame's width in CSS pixels, which sizes the blur as the export's frame width does.
         set(color, width = 0) {
             const key = JSON.stringify([color || {}, Math.round(width)]);
-            if (key === signature) return; signature = key;
+            if (key === signature) return; signature = key; last = [color, width];
+            const fit = color?.lut ? lutFit(color.lut, Math.round((color.lut_amount ?? 1) * 20) / 20, () => { signature = null; if (last) this.set(...last); }) : null;
+            lutFuncs.forEach((f, i) => f.setAttribute('tableValues', fit ? fit.curves[i].map(v => v.toFixed(5)).join(' ') : '0 1'));
+            lutMatrix.setAttribute('values', fit ? [...fit.matrix.flatMap(row => [row[0], row[1], row[2], 0, row[3]]), 0, 0, 0, 1, 0].map(v => +v.toFixed(5)).join(' ') : '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0');
             const {slopes, intercept} = lines(color || {}), p = exponent(color || {});
             funcs.forEach((f, i) => { f.setAttribute('slope', String(slopes[i])); f.setAttribute('intercept', String(intercept)); });
             gammas.forEach(f => f.setAttribute('exponent', String(p)));
