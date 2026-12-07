@@ -376,8 +376,8 @@ function renderCoverage() {
     for (const slot of plan) (groups[slot.group] ||= []).push(slot);
     const controls = el('div', {class: 'card'}, el('div', {class: 'row'},
         el('h2', {class: 'grow', style: 'margin:0', text: `Coverage: ${filled} of ${plan.length} slots filled`}),
-        el('button', {class: 'btn primary', text: 'Get the set ready', disabled: !ref || state.preparing, title: 'Fills the gaps, checks likeness, redraws pictures that drifted, lowers shiny skin, adds face close-ups and writes captions, one after the other', onclick: () => getReady()}),
-        state.ds?.kind === 'character' ? el('button', {class: 'btn', text: 'Lower skin shine', disabled: state.preparing, title: 'Tones down oily, shiny AI skin in every picture (the originals are kept); shiny training pictures make shiny videos', onclick: () => lowerShine()}) : null,
+        el('button', {class: 'btn primary', text: 'Get the set ready', disabled: !ref || state.preparing, title: 'Fills the gaps, checks likeness, redraws pictures that drifted, adds face close-ups and writes captions, one after the other', onclick: () => getReady()}),
+        state.ds?.kind === 'character' ? el('button', {class: 'btn', text: 'Lower skin shine', disabled: state.preparing, title: 'Tones down the brightest oily highlights on skin in every picture (the originals are kept). A light touch: it trims glints, it does not make shiny skin matte', onclick: () => lowerShine()}) : null,
         el('button', {class: 'btn', text: 'Fill empty slots', disabled: !ref || !model, onclick: () => fillSlots(plan.filter(s => !bySlot.has(s.id)).map(s => s.id))}),
         el('button', {class: 'btn', text: 'Regenerate drifted', disabled: !ref || !model, onclick: () => fillSlots(plan.filter(s => (bySlot.get(s.id)?.drift?.score ?? 10) < state.info.drift_limit).map(s => s.id))}),
         el('button', {class: 'btn ghost', text: 'Stop', onclick: stopQueue})),
@@ -420,19 +420,19 @@ async function getReady() {
             const filled = new Set(ds.items.filter(i => i.slot && !i.excluded && i.source === 'generated').map(i => i.slot));
             const empty = plan.filter(slot => !filled.has(slot.id)).map(slot => slot.id);
             if (empty.length) {
-                say(`1 of 5 · Drawing ${empty.length} pictures from the reference…`);
+                say(`1 of 4 · Drawing ${empty.length} pictures from the reference…`);
                 await settle(empty.map(id => enqueue(`Making pictures (${id.replace(/_/g, ' ')})`, () => generateSlot(id, datasetId))));
             }
             step();
             const ref = reference();
             const unchecked = () => (live()?.items || []).filter(i => i.source === 'generated' && !i.excluded && i.id !== ref?.id && i.drift?.score == null);
-            say('2 of 5 · Checking each picture still looks like the reference…');
+            say('2 of 4 · Checking each picture still looks like the reference…');
             if (unchecked().length) await checkDrift(unchecked(), note);
             const drifted = () => (live()?.items || []).filter(i => i.source === 'generated' && i.slot && !i.excluded && i.drift?.score != null && i.drift.score < state.info.drift_limit);
             const again = drifted().map(i => i.slot);
             step();
             if (again.length) {
-                say(`2 of 5 · Redrawing ${again.length} that drifted…`);
+                say(`2 of 4 · Redrawing ${again.length} that drifted…`);
                 await settle(again.map(id => enqueue(`Redrawing (${id.replace(/_/g, ' ')})`, () => generateSlot(id, datasetId))));
                 if (unchecked().length) await checkDrift(unchecked(), note);
                 for (const item of drifted()) setDataset(await studio('item-update', {dataset: datasetId, item: item.id, excluded: true}));   // twice off: left out
@@ -440,17 +440,12 @@ async function getReady() {
         }
         step();
         if (ds.kind === 'character') {
-            say('3 of 5 · Lowering shiny skin, so the LoRA learns natural skin…');
-            setDataset((await studio('lower-shine', {dataset: datasetId})).dataset);
-        }
-        step();
-        if (ds.kind === 'character') {
-            say('4 of 5 · Cutting face close-ups so the face is learned, not only the outfit…');
+            say('3 of 4 · Cutting face close-ups so the face is learned, not only the outfit…');
             setDataset((await studio('face-crops', {dataset: datasetId})).dataset);
         }
         step();
         const missing = (live()?.items || []).filter(i => !i.excluded && i.source !== 'reg' && !i.caption);
-        say('5 of 5 · Writing captions…');
+        say('4 of 4 · Writing captions…');
         if (missing.length) await captionItems(missing, note);
         step();
         const plan_ = await studio('train-plan', {dataset: datasetId});
