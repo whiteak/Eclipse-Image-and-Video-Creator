@@ -59,7 +59,11 @@ def card_photos(output_root, input_root, card_ids):
         # What the card says they wear (the LoRA recipe's wardrobe words, else the card's description): one wardrobe for
         # every shot, whatever a script's own "look" says.
         wear = ' '.join(str(link.get('prompt_suffix') or card.get('description') or '').split())[:700]
-        result[identity] = dict(name=card.get('name') or identity, photos=photos, front=front, wear=wear,
+        # A chest-up picture is told only what a chest-up frame shows: with the whole wardrobe ("very short", "boots
+        # just above the knee", "flat stomach") the picture model drew her full length twice (7 Dec 2026).
+        from .agent.drama import above_chest
+        close_wear = above_chest(wear) or ''
+        result[identity] = dict(name=card.get('name') or identity, photos=photos, front=front, wear=wear, close_wear=close_wear,
                                 still=still if isinstance(still, str) and (root / still).is_file() else None)
     return result
 

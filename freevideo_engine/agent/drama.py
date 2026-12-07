@@ -1066,7 +1066,8 @@ def close_framed(shot):
 # definition keeps the face, hair and top; the LoRA and pictures still hold the rest when a wider shot shows it.
 BELOW_CHEST = re.compile(r'\b(\d{2,3}\s?cm|\d\s?(?:ft|foot|feet)|\d\s?\'|tall|height|boots?|heels?|stilettos?|shoes?|'
                          r'sneakers?|trainers?|sandals?|pumps|loafers|legs?|thighs?|knees?|calf|calves|ankles?|feet|foot|'
-                         r'stockings?|tights|hosiery|trousers|pants|jeans|leggings|shorts|hem|full[- ]length|figure)\b', re.I)
+                         r'stockings?|tights|hosiery|trousers|pants|jeans|leggings|shorts|hem|hemline|full[- ]length|figure|stomach|'
+                         r'midriff|belly|waist|waistline|hips?|very short)\b', re.I)
 
 
 def above_chest(description):
