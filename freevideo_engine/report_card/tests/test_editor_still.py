@@ -10,6 +10,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import media_fixtures
+
 from freevideo_engine import editor_layer, editor_still
 from freevideo_engine.comfy_editor import validate
 
@@ -85,15 +87,13 @@ class Saved(unittest.TestCase):
         self.assertEqual((page['later']['start'], page['later']['in']), (48, 0))
 
 
-@unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg makes the test clip')
 class Export(unittest.TestCase):
     def test_see_through_parts_show_the_picture_under(self):
         from freevideo_engine import editor_export
         import av
         with tempfile.TemporaryDirectory() as folder:
             red = Path(folder) / 'red.mp4'
-            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0xff0000:s=64x36:r=24:d=2',
-                            '-pix_fmt', 'yuv420p', str(red)], check=True)
+            media_fixtures.clip(red, (255, 0, 0))
             editor_still.set_root(folder)
             try:
                 item = editor_still.save('logo.png', logo_png(64, 36), folder)

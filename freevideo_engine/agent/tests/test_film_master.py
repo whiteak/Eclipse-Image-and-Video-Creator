@@ -64,7 +64,7 @@ class Master(unittest.TestCase):
     def test_a_branded_film_waits_for_its_end_card_and_masters_that_copy(self):
         films, calls = self.films(brand='my-brand'), []
         def upscale_file(video, out, *, long_side, interrupted=None):
-            calls.append((str(video), Path(out).name, long_side))
+            calls.append((Path(video), Path(out).name, long_side))
             return dict(width=3840, height=2160)
         with mock.patch('freevideo_engine.comfy_bridge.upscale_file', upscale_file):
             self.run_master(films)
@@ -72,7 +72,7 @@ class Master(unittest.TestCase):
             films.records['d1']['branded'] = {'join1': dict(done=True, video='/out/finished/film-my-brand-speech.mp4')}
             films.records['d1']['state']['screenplay']['master'] = '4k'
             self.run_master(films)
-        self.assertEqual(calls, [('/out/finished/film-my-brand-speech.mp4', 'film-my-brand-speech-4k.mp4', 3840)])
+        self.assertEqual(calls, [(Path('/out/finished/film-my-brand-speech.mp4'), 'film-my-brand-speech-4k.mp4', 3840)])
 
     def test_cuts_joined_before_master_copies_are_left_alone(self):
         films = self.films()

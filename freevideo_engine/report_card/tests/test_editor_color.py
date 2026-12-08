@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import media_fixtures
+
 from freevideo_engine import editor_color
 from freevideo_engine.comfy_editor import validate
 
@@ -130,15 +132,13 @@ class PreviewMatchesExport(unittest.TestCase):
         self.assertEqual(saved['tracks'][0]['clips'][0]['color'], page['one']['color'])
 
 
-@unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg makes the test clip')
 class Export(unittest.TestCase):
     def test_the_saved_frame_and_the_export_carry_the_colour(self):
         from freevideo_engine import editor_export
         import av
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / 'grey.mp4'
-            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x808080:s=64x36:r=24:d=1',
-                            '-pix_fmt', 'yuv420p', str(source)], check=True)
+            media_fixtures.clip(source, seconds=1)
             project = record(color={'saturation': 0, 'exposure': -1}, picture_fade={'in': 4})
             resolve = lambda key: {'video': source}
             middle = editor_export.render_frame(project, resolve, 12)
@@ -193,16 +193,14 @@ class Transitions(unittest.TestCase):
         self.assertAlmostEqual(tr.dip_amount(.5), 1)
         self.assertAlmostEqual(tr.dip_amount(0), 0)
 
-    @unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg makes the test clips')
     def test_export_dissolve_and_dip(self):
         from freevideo_engine import editor_export
         import av
         with tempfile.TemporaryDirectory() as folder:
             paths = {}
-            for name, colour in (('red', '0xff0000'), ('blue', '0x0000ff')):
+            for name, colour in (('red', (255, 0, 0)), ('blue', (0, 0, 255))):
                 paths[name] = Path(folder) / f'{name}.mp4'
-                subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'color=c={colour}:s=64x36:r=24:d=2',
-                                '-pix_fmt', 'yuv420p', str(paths[name])], check=True)
+                media_fixtures.clip(paths[name], colour)
             resolve = lambda key: {'video': paths[key.split(':')[1]]}
             project = two_parts({'kind': 'dissolve', 'frames': 12})
             middle = editor_export.render_frame(project, resolve, 24).astype(int)   # at the cut, a little past half

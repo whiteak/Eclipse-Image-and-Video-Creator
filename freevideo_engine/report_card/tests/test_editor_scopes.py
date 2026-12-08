@@ -13,7 +13,7 @@ WEB = Path(__file__).resolve().parents[3] / 'web'
 
 
 def node(script):
-    out = subprocess.run(['node', '--input-type=module', '-e', script], cwd=WEB, capture_output=True, text=True, timeout=120)
+    out = subprocess.run(['node', '--input-type=module'], input=script, cwd=WEB, capture_output=True, encoding='utf-8', timeout=120)
     if out.returncode:
         raise AssertionError(out.stderr)
     return json.loads(out.stdout)
