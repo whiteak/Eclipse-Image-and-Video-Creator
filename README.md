@@ -65,6 +65,30 @@ Afterwards, type `freevideo` to open it again. See the [Linux guide](docs/Linux.
 2. Open **Settings › Page check › Film checks** and press **Set up** for the face check and the speech check. Each gets its own Python under your home folder (`~/.eclipse/checkers`), so nothing on the computer needs to be set up by hand.
 3. Add your characters in **Cast** and your brand in **Settings › Brand**. Cast cards, LoRAs and brands stay on the computer they were made on; there is no one-step way to move them to another computer yet.
 
+## Second PC
+
+Make a backup from Eclipse on your first PC and copy the **whole folder** containing
+`last-backup.json` to the second PC. Close Eclipse and ComfyUI on the second PC.
+In the Eclipse checkout, double-click **second-pc.cmd** and give it the backup folder
+when asked, or run:
+
+```bat
+second-pc.cmd --backup "path to your backup folder"
+```
+
+The helper checks the PC and model files, opens normal Eclipse setup for review if
+needed, sets up the Apache 2.0 AuraFace checker, and restores the backup without
+deleting files or replacing newer copies. It saves the backup location and prints
+the path to its log. A backup includes film scripts and records, not rendered takes
+or exported films. Copy those videos separately if you want them on the second PC.
+Recreate any additional ComfyUI LoRA folder mappings before restoring.
+
+Use `--check-only` to inspect without installing, restoring, or writing a log.
+Use `--yes` to skip prompts on a PC that already has Eclipse. For unattended first
+setup, also pass `--accept-model-license` **only after** reviewing the existing
+installer's plan and accepting its licenses. The helper does not fetch optional
+studio model packs. Review their licenses and install the ones you need from Eclipse.
+
 ## Update
 
 Close Eclipse, run `git pull` in the Eclipse folder (or in `custom_nodes/FreeVideo`), and start it again. A change to the page only needs a browser refresh; a change to the engine needs a restart.
