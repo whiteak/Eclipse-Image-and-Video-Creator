@@ -144,6 +144,13 @@ class _PlanningMixin:
             from ..report_card.checkers import ready
             faces, speech = ready()   # really started once, not only found: a broken one fails on every take
             result['preview']['warnings'] = film_warnings.warnings(play, cards, faces=faces, speech=speech)
+            try:
+                from ..disk_space import free_bytes
+                room = film_warnings.disk_warning(play, free_bytes(self.jobs.port.output_root))
+            except (OSError, ValueError, AttributeError):
+                room = None
+            if room:
+                result['preview']['warnings'].append(room)
             if isinstance(play.get('brand'), str):
                 from ..finish import brands
                 if play['brand'] not in [row['id'] for row in brands(self.jobs.port.input_root)]:

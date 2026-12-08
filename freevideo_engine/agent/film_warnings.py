@@ -18,6 +18,29 @@ def _list(ids, limit=6):
     return ', '.join(ids[:limit]) + (' and %d more' % (len(ids) - limit) if len(ids) > limit else '')
 
 
+# Room a film needs on the drive of the output folder, in GB: takes, retakes and spares (kept for days), the joined cuts
+# and the 1080p master, then more for a 4K master. A rough upper end: a film that runs out of room fails hours in.
+DISK_BASE_GB, DISK_SHOT_GB, DISK_4K_GB = 3., .5, 6.
+
+
+def disk_needed_gb(play):
+    """About how many GB a film of this screenplay can write before it is finished."""
+    need = DISK_BASE_GB + DISK_SHOT_GB * len(play.get('shots') or ())
+    return need + (DISK_4K_GB if str(play.get('master') or '').startswith('4k') else 0.)
+
+
+def disk_warning(play, free_bytes):
+    """A sentence when the output folder's drive has less room than the film can need, else None."""
+    if not isinstance(free_bytes, (int, float)):
+        return None
+    free, need = free_bytes / 1e9, disk_needed_gb(play)
+    if free >= need:
+        return None
+    return ('Only %.1f GB is free on the drive that holds the output folder, and this film can need about %.0f GB '
+            '(takes, retakes and the master copy). Free some space first (Settings, Storage, Clear up), or the film '
+            'may stop part way.' % (free, need))
+
+
 def warnings(play, cards, *, faces=True, speech=True):
     """play: a checked screenplay. cards: {card id: card or None}. faces / speech: whether this computer can run the
     face check and the speech check."""
