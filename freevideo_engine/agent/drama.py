@@ -770,6 +770,12 @@ HOLD_CLOSE = ('The framing stays this close for the whole shot: the head and sho
               'never pulls back to show the body, legs or feet.')
 HOLD_MEDIUM = ('The framing stays waist-up for the whole shot: the camera never pulls back to show the legs or feet.')
 HOLD_CHEST = ('The framing stays chest-up for the whole shot: the camera never pulls back to show the waist, legs or feet.')
+# A close shot's setting is a blurred background, and nobody "stands" in it: on 8 Dec 2026 the same chest-up film shot
+# (Scarlett, seed 111) came out mid-thigh up with "stands at the counter" and the card's full outfit words (face 20% of
+# the frame height), and chest-up for the whole take with "is at a modern bar, the counter softly blurred behind her"
+# and only the neckline described (face 31%). Rendering at the high level instead changed nothing.
+STANDING = re.compile(r'\b(?:stands|is standing)\b(?=\s+(?:at|by|behind|beside|near|against|in front of)\b)', re.I)
+CLOSE_SET = 'The setting is only a softly blurred background behind the face.'
 CHEST_FRAMING = re.compile(r'\b(medium close[- ]?up|chest[- ]?up)\b', re.I)
 LISTEN_ONE = ('While the line is spoken, %s listens with the lips closed: halfway through, %s gives a small nod, then '
               'shifts a little in the seat and settles again.')
@@ -920,9 +926,9 @@ def prompt(play, shot):
         body += ' ' + (EYE_LINE if len(names) == 2 else EYE_LINE_MANY) % (', '.join(names[:-1]) + ' and ' + names[-1])
     framing = shot.get('framing') or ''
     if people and not cuts and CLOSE_FRAMING.search(framing) and 'medium' not in framing.lower():
-        body += ' ' + HOLD_CLOSE
+        body = STANDING.sub('is', body) + ' ' + CLOSE_SET + ' ' + HOLD_CLOSE
     elif people and not cuts and CHEST_FRAMING.search(framing):
-        body += ' ' + HOLD_CHEST
+        body = STANDING.sub('is', body) + ' ' + CLOSE_SET + ' ' + HOLD_CHEST
     elif people and not cuts and MEDIUM_FRAMING.search(framing):
         body += ' ' + HOLD_MEDIUM
     listeners = [key for key in people if key not in speakers]
@@ -1074,6 +1080,25 @@ BELOW_CHEST = re.compile(r'\b(\d{2,3}\s?cm|\d\s?(?:ft|foot|feet)|\d\s?\'|tall|he
                          r'midriff|belly|waist|waistline|hips?|very short)\b', re.I)
 
 
+# Whole garments named in a close shot pull the camera back to show them (8 Dec 2026, see STANDING): a coat becomes its
+# collar and a dress or jumpsuit a top, so only what the chest-up frame holds is described.
+OUTERWEAR = re.compile(r'\b((?:an?|the)\s+)?((?:[\w-]+\s+){0,5}?)(coat|jacket|blazer|cardigan)\b', re.I)
+LENGTH_WORDS = re.compile(r'\b(?:open|long|longline|trench|over|knee[- ]length|ankle[- ]length|full[- ]length|floor[- ]length)\s+', re.I)
+WHOLE_GARMENT = re.compile(r'\b(dress|gown|jumpsuit|playsuit|romper|catsuit)\b', re.I)
+
+
+def neckline_only(text):
+    """Garments as the chest-up frame shows them: "an open black leather trench coat" -> "black leather coat collar",
+    "a black dress with a laced neckline" -> "a black top with a laced neckline"."""
+    def collar(m):
+        words = LENGTH_WORDS.sub('', m.group(2))
+        lead = 'the ' if m.group(1) else ''
+        return ('%s%s%s collar' % (lead, words, m.group(3).lower())).capitalize() if m.start() == 0 or text[m.start() - 2:m.start()].strip() in ('.', ';') \
+            else '%s%s%s collar' % (lead, words, m.group(3).lower())
+    text = OUTERWEAR.sub(collar, text)
+    return WHOLE_GARMENT.sub('top', text)
+
+
 def above_chest(description):
     """A card description with the parts a chest-up frame cannot show taken out (sentences, then comma parts)."""
     if not isinstance(description, str) or not description.strip():
@@ -1086,7 +1111,7 @@ def above_chest(description):
     text = '. '.join(kept)
     # A dress's length is only seen in a wide frame: "mini dress" pulled back to show it.
     text = re.sub(r'\b(?:mini|micro|short|knee[- ]length|midi|maxi|floor[- ]length)[- ](?=(?:dress|skirt)\b)', '', text, flags=re.I)
-    return text or None
+    return neckline_only(text) or None
 
 
 CLOSE_RETENTION = 'the frame stays chest-up'

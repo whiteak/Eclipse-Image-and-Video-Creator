@@ -34,7 +34,7 @@ class CloseFraming(unittest.TestCase):
                    'black lace-up mini dress, over-knee boots. Long coat. Black heels and sheer stockings.')
         found = drama.cast_references(film, film['shots'][0], dict(ann=ann))
         self.assertTrue(found['close'])
-        self.assertIn('long dark hair, ruby earrings, black lace-up dress', found['prefix'])
+        self.assertIn('long dark hair, ruby earrings, black lace-up top', found['prefix'])
         for word in ('170', 'boots', 'heels', 'stockings', 'mini'):
             self.assertNotIn(word, found['prefix'])
         wide = drama.cast_references(film, dict(film['shots'][0], framing='wide shot'), dict(ann=ann))
@@ -45,6 +45,28 @@ class CloseFraming(unittest.TestCase):
         self.assertEqual(drama.above_chest('Tall man, 185 cm. Black boots.'), None)
         self.assertEqual(drama.above_chest('Short grey hair, black suit, polished shoes'), 'Short grey hair, black suit')
         self.assertIsNone(drama.above_chest(None))
+
+    def test_close_definition_names_only_the_neckline(self):
+        # 8 Dec 2026: the full coat and dress words framed a chest-up shot mid-thigh up; the neckline alone held chest-up.
+        text = drama.above_chest('Long brown hair. Wears an open black leather trench coat over a black dress with a '
+                                 'laced neckline, and ruby earrings.')
+        self.assertEqual(text, 'Long brown hair. Wears the black leather coat collar over a black top with a laced '
+                               'neckline, and ruby earrings')
+        self.assertEqual(drama.above_chest('Long coat.'), 'Coat collar')
+        self.assertEqual(drama.neckline_only('black suit, white shirt'), 'black suit, white shirt')
+
+    def test_close_shot_prompt_blurs_the_set_and_drops_standing(self):
+        film = solo('medium close-up, chest up')
+        film['shots'][0]['action'] = 'Ann stands at the counter of a modern bar and looks into the camera.'
+        job = drama.shot_job(film, film['shots'][0], 0, None)
+        self.assertNotIn('stands at', job['prompt'])
+        self.assertIn('Ann is at the counter of a modern bar', job['prompt'])
+        self.assertIn(drama.CLOSE_SET, job['prompt'])
+        wide = solo('wide shot')
+        wide['shots'][0]['action'] = 'Ann stands at the counter.'
+        job = drama.shot_job(wide, wide['shots'][0], 0, None)
+        self.assertIn('Ann stands at the counter', job['prompt'])
+        self.assertNotIn(drama.CLOSE_SET, job['prompt'])
 
     def test_close_shot_with_a_picture_keeps_the_lora_path(self):
         film = solo('medium close-up, chest up')
