@@ -63,7 +63,7 @@ Afterwards, type `freevideo` to open it again. See the [Linux guide](docs/Linux.
 
 1. Open **Settings › Models** and press **Check and install** for the video and picture models.
 2. Open **Settings › Page check › Film checks** and press **Set up** for the face check and the speech check. Each gets its own Python under your home folder (`~/.eclipse/checkers`), so nothing on the computer needs to be set up by hand.
-3. Add your characters in **Cast** and your brand in **Settings › Brand**. Cast cards, LoRAs and brands stay on the computer they were made on; there is no one-step way to move them to another computer yet.
+3. Add your characters in **Cast** and your brand in **Settings › Brand**. To move cast cards, LoRAs and brands to another computer, see [Second PC](#second-pc).
 
 ## Second PC
 
