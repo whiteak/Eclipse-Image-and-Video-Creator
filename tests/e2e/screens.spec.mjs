@@ -151,6 +151,7 @@ test('Home, Video, Pictures, Films, Cast, Edit, Creations and Settings open clea
     await shot(page, '01-settings');
 
     expect(diagnostics.uncaught).toEqual([]);
+    expect(diagnostics.health.at(-1)?.state).toBe('ready');
     expect(diagnostics.health.flatMap(row => row.problems)).toEqual([]);
     expect(diagnostics.health.flatMap(row => row.errors)).toEqual([]);
     const startupConsoleError = ({ text, url }) => {
@@ -245,6 +246,7 @@ test('open the film as a two-shot edit, add a title and export a playable video'
     expect(video.seconds).toBeGreaterThan(3.5);
     const { project: saved } = await json(await page.request.get('/api/freevideo/editor/project?id=' + project.id));
     expect(saved.tracks.flatMap(t => t.clips).map(c => c.text)).toContain('A room in sunlight');
+    await expect(button(editor(page), 'View')).toBeVisible();
     await shot(page, '08-export-ready');
 });
 
@@ -257,15 +259,34 @@ test('make a delivery pack with four framed videos, a thumbnail and caption stat
     await shot(page, '09-delivery-pack-running');
     const response = await ready;
     const result = await response.json();
-    await shot(page, '10-delivery-pack-result');
+    if (!response.ok()) {
+        await expect(dialog.getByText(result.error, { exact: true })).toBeVisible();
+        await shot(page, '10-delivery-pack-result');
+    }
     expect(response.ok(), JSON.stringify(result)).toBe(true);
     await expect(dialog.getByText(/^Saved in the output folder under finished\/pack:/)).toBeVisible();
-    expect(result.videos.map(leaf).sort().map(name => /-(\d+x\d+)\.mp4$/.exec(name)?.[1]).sort())
-        .toEqual(['16x9', '1x1', '4x5', '9x16']);
-    expect(result.files.map(leaf)).toEqual(expect.arrayContaining([expect.stringMatching(/-thumbnail\.jpg$/)]));
-    if (!result.files.some(path => path.endsWith('.srt'))) {
+    const videos = result.videos.map(leaf).map(name => [name, /-(\d+x\d+)\.mp4$/.exec(name)?.[1]]);
+    expect(videos.map(([, shape]) => shape).sort()).toEqual(['16x9', '1x1', '4x5', '9x16']);
+    for (const [name, shape] of videos) {
+        const [w, h] = shape.split('x').map(Number);
+        const video = await inspectVideo(page, fileView('finished/pack', name));
+        expect(video.width / video.height).toBeCloseTo(w / h, 2);
+        expect(video.seconds).toBeGreaterThan(3.5);
+    }
+    const thumbnail = result.files.map(leaf).find(name => name.endsWith('-thumbnail.jpg'));
+    expect(thumbnail).toBeTruthy();
+    const thumb = await page.request.get(fileView('finished/pack', thumbnail));
+    expect(thumb.ok()).toBe(true);
+    expect(thumb.headers()['content-type']).toContain('image/jpeg');
+    const captions = result.files.map(leaf).find(name => name.endsWith('.srt'));
+    if (captions) {
+        const srt = await page.request.get(fileView('finished/pack', captions));
+        expect(srt.ok()).toBe(true);
+        expect(await srt.text()).toMatch(/\d\d:\d\d:\d\d,\d{3} --> /);
+    } else {
         await expect(dialog.getByText(/No captions were made/)).toBeVisible();
     }
+    await shot(page, '10-delivery-pack-result');
 });
 
 test('the Look picker offers the presets with None selected', async ({ page }) => {

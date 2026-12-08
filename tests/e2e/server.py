@@ -78,6 +78,7 @@ def serve(comfy, python, root):
     for label in ('output', 'user', 'temp', 'engine', 'keeping'):
         (root / label).mkdir()
     env = dict(os.environ, ECLIPSE_FAKE_TAKES='1', FREEVIDEO_AGENT='1', FREEVIDEO_HOME=str(root / 'engine'),
+               FREEVIDEO_MODEL_ROOT=str(root / 'engine' / 'models'), FREEVIDEO_KEEP_MODELS='off',
                ECLIPSE_HOME=str(root / 'keeping'), PYTHONUNBUFFERED='1', HF_HUB_OFFLINE='1',
                TRANSFORMERS_OFFLINE='1', FREEVIDEO_COMFY_ROOT=str(comfy))
     cmd = [str(python), '-B', 'main.py', '--cpu', '--listen', '127.0.0.1', '--port', str(PORT),
