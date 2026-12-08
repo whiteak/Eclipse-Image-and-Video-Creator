@@ -1351,8 +1351,14 @@ def upscale_frames(upscale_from, output_directory, *, source=None, environ=None,
         OWNER.release(frame_upscale.STAGE)
     try:
         send({'label': label, 'done': 0, 'total': frames, 'unit': 'frames'})
-        result = frame_upscale.upscale(video, output, root=root, device=backend, python=machine['python'],
-                                       environ=environment, progress=send, interrupted=interrupted, release_models=release)
+        # Kandinsky Video SR 2.0 by default (8 Dec 2026); the small frame-wise model when it cannot run here.
+        from .kandinsky_upscale import upscale_or_fallback
+        result = upscale_or_fallback(
+            video, output, width, height, progress=send, release_models=release, interrupted=interrupted,
+            environ=environ, cuda=backend == 'cuda',
+            fallback=lambda: frame_upscale.upscale(video, output, root=root, device=backend, python=machine['python'],
+                                                   environ=environment, progress=send, interrupted=interrupted,
+                                                   release_models=release))
         if comfy_metadata:
             from .comfy_metadata import embed_comfy_metadata
             state['workflow_in_video'] = embed_comfy_metadata(output, **comfy_metadata)
@@ -1381,7 +1387,7 @@ def upscale_frames(upscale_from, output_directory, *, source=None, environ=None,
 
 
 def upscale_file(video, output, *, long_side=1920, source=None, environ=None, interrupted=None):
-    """A joined or finished film made larger frame by frame (frame_upscale, Real-ESRGAN general x4v3, BSD-3-Clause)
+    """A joined or finished film made larger (Kandinsky Video SR 2.0, else frame_upscale's Real-ESRGAN general x4v3)
     into output, long side long_side (1920: a 1080p master), its sound copied as is. Returns the worker's summary.
     Used by films after the join; a graphics card is needed, and the caller waits until no render is running."""
     from . import frame_upscale
@@ -1395,8 +1401,13 @@ def upscale_file(video, output, *, long_side=1920, source=None, environ=None, in
                        PYTHONUTF8='1', PYTHONIOENCODING='utf-8', NO_COLOR='1')
     for key in ('FREEVIDEO_RUNTIME_LOCK_FD', 'FREEVIDEO_RUNTIME_LOCK_HANDLE'):
         environment.pop(key, None)
-    return frame_upscale.upscale(video, output, root=root, device=backend, python=machine['python'], environ=environment,
-                                 interrupted=interrupted, long_side=long_side)
+    width, height = frame_upscale.inspect(video, long_side)['size']
+    # Kandinsky Video SR 2.0 by default (8 Dec 2026); the small frame-wise model when it cannot run here.
+    from .kandinsky_upscale import upscale_or_fallback
+    return upscale_or_fallback(
+        video, output, width, height, interrupted=interrupted, environ=environ, cuda=backend == 'cuda',
+        fallback=lambda: frame_upscale.upscale(video, output, root=root, device=backend, python=machine['python'],
+                                               environ=environment, interrupted=interrupted, long_side=long_side))
 
 
 def engine_environment(root, source, environ=None):
