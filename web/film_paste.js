@@ -197,7 +197,8 @@ function finishPicker(t) {
         const pick = el('select');
         for (const [key, en, zh] of options) { const option = el('option', t(en, zh)); option.value = key; pick.append(option); }
         pick.value = options.some(([key]) => key === value) ? value : options[0][0];
-        wrap.append(el('span', label), pick); row.append(wrap); return pick;
+        const name = el('span', label); name.style.whiteSpace = 'nowrap';   // "Look" and "End card" broke over two lines
+        wrap.append(name, pick); row.append(wrap); return pick;
     };
     const transition = select(t('Between shots', '镜头之间'), FINISH_TRANSITIONS, saved.transition || '');
     transition.title = t('Styled moves (whip, zoom, flash, fade, light dissolve) go only where the story cuts; a shot that carries on from the one before joins it with a plain cut.',
