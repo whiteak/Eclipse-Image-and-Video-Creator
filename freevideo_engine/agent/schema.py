@@ -278,6 +278,7 @@ def assemble(*, local=False):
         skin_shine_clips=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip, with skin_shine: whether that clip has its shine rolled off (chest-up close-ups keep their skin texture)')),
         master={'type': 'boolean', 'default': False, 'description': 'Save finer than usual, for a file that is finished (encoded) again afterwards'},
         speaking=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether somebody speaks in it. Clips nobody speaks in are then set under the level of the speech')),
+        speech_words=nullable(array(number(0, 400, integer=True), 1, 200, description='One per clip: how many words are spoken in it; a clip with words ends shortly after its last word (0: kept whole)')),
         strip_music=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: whether a score heard in it is taken out (the clip was meant to have no music). Needs sound separation; without it the clips are joined as they are')),
         room_tone=nullable(array({'type': 'boolean'}, 1, 200, description='One per clip: its sound is replaced with soft room tone without checking for music first (a clip with no lines under the film\'s own score)')),
         width=nullable(number(64, 4096, integer=True, multipleOf=2)), height=nullable(number(64, 4096, integer=True, multipleOf=2)),

@@ -1871,7 +1871,7 @@ class Productions:
                              for s in record['state']['screenplay'].get('shots') or ()}
                     spoken = {s.get('id'): bool(s.get('lines')) for s in record['state']['screenplay'].get('shots') or ()}
                     written_shots = {s.get('id'): s for s in record['state']['screenplay'].get('shots') or ()}
-                    laid, clip_shots = laid_ids(record['state']), []
+                    laid, clip_shots, words = laid_ids(record['state']), [], []
                     for r in item['takes']:
                         if shots.get(r) in laid:
                             continue   # shown over its host shot below, picture only
@@ -1887,6 +1887,15 @@ class Productions:
                         room += [bool(scored and not spoken.get(shots.get(r)) and quiet.get(shots.get(r))
                                       and not drama.music_in_scene(written_shots.get(shots.get(r)) or {}))] * len(added)
                         clip_shots += [shots.get(r)] * len(added)
+                        # A whole take with lines ends shortly after its last word (no silent mouthing after the line,
+                        # 8 Dec 2026), unless the next shot carries straight on from its last frame.
+                        written = written_shots.get(shots.get(r)) or {}
+                        ids = [s.get('id') for s in record['state']['screenplay'].get('shots') or ()]
+                        following = (record['state']['screenplay']['shots'][ids.index(shots.get(r)) + 1]
+                                     if shots.get(r) in ids and ids.index(shots.get(r)) + 1 < len(ids) else {})
+                        count = sum(len(str(l.get('line') or '').split()) for l in written.get('lines') or () if isinstance(l, dict))
+                        words += [count if count and not rows and not written.get('cuts') and not following.get('continue')
+                                  and record['state']['screenplay'].get('keep_lengths') is not True else 0] * len(added)
                     laying = overlays(record['state'], item['takes'], clip_shots)
                     for row in laying:
                         if 'job_ref' in row['source']:
@@ -1907,6 +1916,7 @@ class Productions:
                                 # Shots that asked for no music: a score the model added anyway is taken out.
                                 **({'strip_music': strip} if any(strip) else {}),
                                 **({'room_tone': room} if any(room) else {}),
+                                **({'speech_words': words} if any(words) else {}),
                                 # A film with an end card is saved once more by the finisher, so its join is kept finer.
                                 master=isinstance(record['state']['screenplay'].get('brand'), str),
                                 # Screens and cutaways laid over their host shots, picture only (media.assemble).

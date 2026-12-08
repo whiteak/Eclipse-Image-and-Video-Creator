@@ -131,5 +131,17 @@ class Lay(unittest.TestCase):
         self.assertGreater(shown[20][72, 5, 2], 150)
 
 
+class SpeechEnd(unittest.TestCase):
+    def test_a_take_ends_shortly_after_its_line_and_a_stray_sound_later_does_not_count(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'take.mp4'
+            clip(path, RED, frames=144, speech=[(.2, 1.4), (4.5, 4.8)])      # a 6 s take, a 1.2 s line, a stray sound
+            self.assertAlmostEqual(media.speech_end(path, 3), 2.1, delta=.15)
+            self.assertIsNone(media.speech_end(path, 0))
+            long = Path(folder) / 'long.mp4'
+            clip(long, RED, frames=96, speech=[(.2, 3.6)])                    # the line fills the take: kept whole
+            self.assertIsNone(media.speech_end(long, 8))
+
+
 if __name__ == '__main__':
     unittest.main()

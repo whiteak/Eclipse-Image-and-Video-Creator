@@ -635,6 +635,36 @@ def speech_spans(samples, rate, *, window=.02, gap=.35, shortest=.2):
     return [(round(a, 3), round(b, 3)) for a, b in joined if b - a >= shortest]
 
 
+SPEECH_TAIL = .7          # seconds a shot runs on after its last word before it is cut
+SPEECH_RATE = 2.          # words per second of the slowest read expected ("says clearly and slowly")
+SPEECH_SHORTEST = 2.      # a shot is never cut shorter than this
+
+
+def speech_end(path, words, *, start=0, end=None):
+    """Where a take with `words` spoken words should end: shortly after its last real word, or None to keep it whole.
+
+    The video model makes shots of a few fixed lengths, and a short line left time over that the person filled with
+    silent mouthing (8 Dec 2026). Sound heard well after the line could have ended (a made-up word, a stray breath) does
+    not count as the line."""
+    try:
+        plan = _clip(dict(path=str(path), start=start, end=end), 0)
+        if not plan['sample_rate'] or not words:
+            return None
+        rate = plan['sample_rate']
+        spans = speech_spans(_clip_audio(plan, _sample(plan['frames'], rate), rate), rate)
+    except Exception:  # noqa: BLE001 - a take that cannot be heard is kept whole
+        return None
+    if not spans:
+        return None
+    length = plan['frames'] / FPS
+    latest = spans[0][0] + words / SPEECH_RATE + .5
+    last = max(b for a, b in spans if a <= latest)
+    cut = max(SPEECH_SHORTEST, last + SPEECH_TAIL)
+    if cut >= length - .25:
+        return None
+    return round(float(plan['start']) + cut, 3)
+
+
 def line_start(spans, line, lines, length):
     """(seconds, how) where spoken line number `line` (1 = the first) of `lines` starts in a clip `length` seconds long.
 

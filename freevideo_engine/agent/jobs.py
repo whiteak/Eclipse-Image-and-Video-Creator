@@ -2536,6 +2536,18 @@ class Jobs:
                 clip['path'], finding = str(seen[clip['path']][0]), seen[clip['path']][1]
                 removed.append(dict(clip=index, **{k: v for k, v in finding.items() if k != 'take'}))
             row['_detail'] = None
+        words = spec.get('speech_words')
+        trims = []
+        if spec['audio'] and isinstance(words, list) and len(words) == len(clips):
+            # A shot with lines ends shortly after its last word, not where the video model stopped (media.speech_end).
+            from .media import speech_end
+            for index, (clip, count) in enumerate(zip(clips, words)):
+                if not count:
+                    continue
+                cut = speech_end(clip['path'], count, start=clip.get('start') or 0, end=clip.get('end'))
+                if cut is not None:
+                    trims.append(dict(clip=index, end=cut, was=clip.get('end')))
+                    clip['end'] = cut
         laid = []
         for item in spec.get('overlays') or ():
             source = item['source']
@@ -2567,6 +2579,8 @@ class Jobs:
                         transitions=made.get('transitions'), look=made.get('look', 'none'), letterbox=made.get('letterbox', False))
         if made.get('overlays'):
             manifest['overlays'] = made['overlays']
+        if trims:
+            manifest['speech_trims'] = trims
         # Always written, so a film whose shots kept their music says why: 'not_asked' (no clip was marked), or a row per clip.
         manifest['music_removed'] = removed if removed is not None else 'not_asked'
         out.with_suffix('.json').write_text(json.dumps(manifest, indent=1), encoding='utf-8')
