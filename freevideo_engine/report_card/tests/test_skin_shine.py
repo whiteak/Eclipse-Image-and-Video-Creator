@@ -61,3 +61,10 @@ def test_shine_can_be_rolled_off_in_some_clips_only():
         assert abs(frames[36][120, 60].mean() - picture()[120, 60].mean()) < 5  # second clip as filmed
         with pytest.raises(ValueError):
             media.assemble([folder / 'a.mp4', folder / 'b.mp4'], folder / 'bad.mp4', audio=False, skin_shine=[True])
+        media.assemble([folder / 'a.mp4', folder / 'b.mp4'], folder / 'half.mp4', audio=False, skin_shine=[1., .5])
+        with av.open(str(folder / 'half.mp4')) as container:
+            halves = [f.to_ndarray(format='rgb24') for f in container.decode(container.streams.video[0])]
+        full, half, filmed = halves[12][120, 60].mean(), halves[36][120, 60].mean(), picture()[120, 60].mean()
+        assert full < half < filmed - 3                                         # a share softens less
+        with pytest.raises(ValueError):
+            media.assemble([folder / 'a.mp4', folder / 'b.mp4'], folder / 'bad.mp4', audio=False, skin_shine=[True, 2])
