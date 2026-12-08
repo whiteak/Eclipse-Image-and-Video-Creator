@@ -79,7 +79,18 @@ jobs:
             'freevideo_engine/lora_studio/tests',
             'freevideo_engine/image_gen/tests'
           )) {
-            python -m unittest discover -s $folder -t .
-            if ($LASTEXITCODE -ne 0) { $status = 1 }
+            $output = python -m unittest discover -s $folder -t . 2>&1
+            $failed = $LASTEXITCODE -ne 0
+            $output | ForEach-Object { Write-Host $_ }
+            if ($failed) {
+              $status = 1
+              $blocks = ($output -join "`n") -split '(?m)^={70}\r?$'
+              foreach ($block in $blocks) {
+                if ($block -match '(?m)^(ERROR|FAIL):') {
+                  $message = $block.Trim().Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+                  Write-Host "::error title=Windows unittest failure::$message"
+                }
+              }
+            }
           }
           exit $status
