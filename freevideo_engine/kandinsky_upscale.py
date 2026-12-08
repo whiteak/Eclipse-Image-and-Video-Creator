@@ -10,9 +10,9 @@ The nodes run in this ComfyUI process; Eclipse calls their classes directly, no 
 (x2, or x4 for a small source), then the frames are scaled to the exact target size with Lanczos and
 written with the source's own sound copied packet for packet, as frame_upscale does.
 
-When the nodes or their model files are missing, ComfyUI is too old, or the card runs out of memory, the caller falls
-back to frame_upscale, so a 4K upscale never fails only because Kandinsky is not there. FREEVIDEO_UPSCALER=realesrgan
-chooses the small model on purpose.
+When the nodes or their model files are missing, ComfyUI is too old, or the card runs out of memory, RelayVSR
+(relay_upscale, ComfyUI's own video upscaler) takes over, and when it cannot run either, frame_upscale, so a 4K upscale
+never fails only because a video model is not there. FREEVIDEO_UPSCALER=relayvsr or realesrgan chooses one on purpose.
 """
 import logging
 import math
@@ -43,9 +43,11 @@ class Unavailable(RuntimeError):
 
 
 def chosen(environ=None):
-    """'kandinsky' (default) or 'realesrgan', from FREEVIDEO_UPSCALER."""
+    """'kandinsky' (default), 'relayvsr' or 'realesrgan', from FREEVIDEO_UPSCALER."""
     value = ((os.environ if environ is None else environ).get('FREEVIDEO_UPSCALER') or '').strip().lower()
-    return 'realesrgan' if value in ('realesrgan', 'real-esrgan', 'esrgan', 'small', 'fast') else 'kandinsky'
+    if value in ('realesrgan', 'real-esrgan', 'esrgan', 'small', 'fast'):
+        return 'realesrgan'
+    return 'relayvsr' if value in ('relayvsr', 'relay-vsr', 'relay') else 'kandinsky'
 
 
 def scale_for(width, height, target_width, target_height):
@@ -238,12 +240,19 @@ def resize(made, source, target, video):
     """Frames of made scaled to video['size'] with Lanczos into target (libx264 CRF 18, as frame_upscale), the
     sound packets copied from source unchanged."""
     import av
+    width, height = video['size']
+    with av.open(str(made)) as reader:
+        return write_frames(reader.decode(reader.streams.video[0]), source, target, width, height, video['frames'])
+
+
+def write_frames(pictures, source, target, width, height, frames):
+    """pictures (av.VideoFrame, any size) scaled to width x height with Lanczos into target, the sound packets copied
+    from source unchanged. Shared by Kandinsky and RelayVSR; returns the frame count."""
+    import av
     import numpy as np
     from fractions import Fraction
     from . import video_threads
-    width, height = video['size']
-    with av.open(str(made)) as reader, av.open(str(source)) as sound_reader:
-        stream = reader.streams.video[0]
+    with av.open(str(source)) as sound_reader:
         sound = sound_reader.streams.audio[0] if sound_reader.streams.audio else None
         with av.open(str(target), 'w', format='mp4',
                      options={'movflags': 'use_metadata_tags+faststart', 'movie_timescale': '48000'}) as output:
@@ -271,8 +280,8 @@ def resize(made, source, target, video):
                     pending = None
 
             count = 0
-            for decoded in reader.decode(stream):
-                if count >= video['frames']:
+            for decoded in pictures:
+                if count >= frames:
                     break
                 pixels = decoded.reformat(width=width, height=height, format='rgb24', interpolation='LANCZOS').to_ndarray()
                 picture = av.VideoFrame.from_ndarray(np.ascontiguousarray(pixels), format='rgb24')
@@ -284,36 +293,61 @@ def resize(made, source, target, video):
             for packet in picture_stream.encode(None):
                 output.mux(packet)
             sound_until(None)
-    if count != video['frames']:
-        raise ValueError('Kandinsky returned %d frames for a %d-frame video' % (count, video['frames']))
+    if count != frames:
+        raise ValueError('the upscaler returned %d frames for a %d-frame video' % (count, frames))
     return count
+
+
+def _attempt(name, run, target):
+    """Run one upscaler; None when it ran out of memory (target removed, GPU freed), so the next one is tried.
+    Cancels and other errors pass through. Unavailable comes back as its reason too."""
+    try:
+        return run(), None
+    except Exception as error:
+        if type(error).__name__ == 'Unavailable':   # this module's or relay_upscale's
+            return None, str(error)
+        cancelled = isinstance(error, KeyboardInterrupt) or type(error).__name__ in (
+            'InterruptProcessingException', 'CancelledError')
+        Path(target).unlink(missing_ok=True)
+        if cancelled or not is_out_of_memory(error):
+            raise
+        _free_models()
+        return None, '%s ran out of graphics memory' % name
 
 
 def upscale_or_fallback(source, target, width, height, *, fallback, progress=None, release_models=None, interrupted=None,
                         environ=None, cuda=True):
-    """Kandinsky when chosen and available, else (or when it runs out of memory) fallback() — frame_upscale. Returns the
-    summary; 'fallback_reason' says why the small model was used."""
+    """Kandinsky when chosen and available; else (or when it runs out of memory) RelayVSR; else fallback() —
+    frame_upscale. Returns the summary; 'fallback_reason' says why Kandinsky was not used (both reasons when
+    Real-ESRGAN was)."""
+    from . import relay_upscale
+    choice = chosen(environ)
+    kwargs = dict(progress=progress, release_models=release_models, interrupted=interrupted)
+    reasons = []
     if not cuda:
-        reason = 'Kandinsky needs an NVIDIA card'
-    elif chosen(environ) == 'realesrgan':
-        reason = 'FREEVIDEO_UPSCALER=realesrgan'
+        reasons.append('Kandinsky and RelayVSR need an NVIDIA card')
+    elif choice == 'realesrgan':
+        reasons.append('FREEVIDEO_UPSCALER=realesrgan')
     else:
-        reason = available()
-    if reason is None:
-        try:
-            return upscale(source, target, width, height, progress=progress, release_models=release_models,
-                           interrupted=interrupted)
-        except Unavailable as error:
-            reason = str(error)
-        except Exception as error:
-            cancelled = isinstance(error, KeyboardInterrupt) or type(error).__name__ in (
-                'InterruptProcessingException', 'CancelledError')
-            if cancelled or not is_out_of_memory(error):
-                Path(target).unlink(missing_ok=True)
-                raise
-            reason = 'Kandinsky ran out of graphics memory'
-            Path(target).unlink(missing_ok=True)
-            _free_models()
+        if choice == 'relayvsr':
+            reasons.append('FREEVIDEO_UPSCALER=relayvsr')
+        else:
+            reason = available()
+            if reason is None:
+                result, reason = _attempt('Kandinsky', lambda: upscale(source, target, width, height, **kwargs),
+                                          target)
+                if result is not None:
+                    return result
+            reasons.append(reason)
+        reason = relay_upscale.available()
+        if reason is None:
+            logging.info('[Eclipse] Upscaling with RelayVSR: %s', reasons[-1])
+            result, reason = _attempt('RelayVSR', lambda: relay_upscale.upscale(source, target, width, height, **kwargs),
+                                      target)
+            if result is not None:
+                return dict(result, fallback_reason=reasons[-1])
+        reasons.append('RelayVSR: %s' % reason)
+    reason = '; '.join(reasons)
     logging.info('[Eclipse] Upscaling with Real-ESRGAN: %s', reason)
     result = fallback()
     if isinstance(result, dict):
