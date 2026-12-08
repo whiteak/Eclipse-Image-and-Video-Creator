@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import media_fixtures
+
 from freevideo_engine import editor_voice_clean
 from freevideo_engine.comfy_editor import validate
 
@@ -67,12 +69,12 @@ class Cleaning(unittest.TestCase):
         self.assertLess(spectrum(out)[bin40], spectrum(audio + hum)[bin40] / 4)
         self.assertLessEqual(np.abs(out).max(), .98 + 1e-6)
 
-    @unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg makes the test file')
     def test_file_is_made_once_and_kept_the_same_length(self):
         import av
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / 'talk.m4a'
-            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'anoisesrc=d=3:a=0.05', '-ar', '48000', str(source)], check=True)
+            noise = np.random.default_rng(1).uniform(-.05, .05, 3 * media_fixtures.RATE).astype(np.float32)
+            media_fixtures.sound(source, noise)
             made = editor_voice_clean.clean(folder, 'import:abc', .5, .5, resolve=lambda key: {'audio': source})
             self.assertTrue(made.startswith('generated:FreeVideo/cleaned-voice/') and made.endswith('.mp4'))
             path = Path(folder) / made.split(':', 1)[1]

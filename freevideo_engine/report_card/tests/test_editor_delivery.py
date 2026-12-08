@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from . import media_fixtures
+
 from freevideo_engine import editor_export_options, subtitle_files
 
 WEB = Path(__file__).resolve().parents[3] / 'web'
@@ -35,14 +37,12 @@ class Master(unittest.TestCase):
             with self.assertRaises(ValueError):
                 editor_export_options.validate(wrong, 1344, 768, 48)
 
-    @unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg makes the test clip')
     def test_render(self):
         from freevideo_engine import editor_export
         import av
         with tempfile.TemporaryDirectory() as folder:
             grey = Path(folder) / 'grey.mp4'
-            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=64x36:r=24:d=2',
-                            '-f', 'lavfi', '-i', 'sine=f=440:d=2', '-shortest', '-pix_fmt', 'yuv420p', str(grey)], check=True)
+            media_fixtures.clip(grey, tone=True)
             target = Path(folder) / 'out.mov'
             editor_export.render(project(), lambda key: {'video': grey}, target, options={'quality': 'master'})
             with av.open(str(target)) as movie:
@@ -63,7 +63,7 @@ class Captions(unittest.TestCase):
         for span in (None, {'start': 20, 'frames': 100}):
             script = ("import {subtitleSRT} from './editor_text_model.js';"
                       f"console.log(JSON.stringify(subtitleSRT({json.dumps(rec)}, {json.dumps(span)})))")
-            out = subprocess.run(['node', '--input-type=module'], input=script, cwd=WEB, capture_output=True, text=True, timeout=60)
+            out = subprocess.run(['node', '--input-type=module'], input=script, cwd=WEB, capture_output=True, encoding='utf-8', timeout=60)
             self.assertEqual(out.returncode, 0, out.stderr)
             page = json.loads(out.stdout)
             kwargs = {} if span is None else {'start': span['start'], 'frames': span['frames']}

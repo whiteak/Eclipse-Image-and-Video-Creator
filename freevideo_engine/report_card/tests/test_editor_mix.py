@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import media_fixtures
+
 from freevideo_engine import editor_audio, editor_export_options
 from freevideo_engine.comfy_editor import validate
 
@@ -97,16 +99,14 @@ class Delivery(unittest.TestCase):
         self.assertEqual(page['o'], {'aspect': '9:16', 'loudness': 'online'})
         editor_export_options.validate(page['o'], 1344, 768, 48)
 
-    @unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg makes the test clips')
     def test_export_reaches_the_loudness_and_shape(self):
         from freevideo_engine import editor_export
         from freevideo_engine.audio_loudness import integrated, true_peak
         import av
         with tempfile.TemporaryDirectory() as folder:
             grey, tone = Path(folder) / 'grey.mp4', Path(folder) / 'tone.wav'
-            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0x808080:s=64x36:r=24:d=2', '-pix_fmt', 'yuv420p', str(grey)], check=True)
-            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2',
-                            '-af', 'volume=-10dB', '-ac', '2', str(tone)], check=True)
+            media_fixtures.clip(grey)
+            media_fixtures.sound(tone, media_fixtures.sine(2, amplitude=.125 * 10 ** (-10 / 20)))
             resolve = lambda key: {'video': grey} if key.endswith('grey') else {'audio': tone}
             target = Path(folder) / 'out.mp4'
             seen = []

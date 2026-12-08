@@ -8,6 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import media_fixtures
+
 from freevideo_engine import editor_layer
 from freevideo_engine.comfy_editor import validate
 
@@ -105,17 +107,15 @@ class Page(unittest.TestCase):
         self.assertAlmostEqual(768 - (top + h), 1344 * .04, delta=1)
 
 
-@unittest.skipUnless(shutil.which('ffmpeg'), 'ffmpeg makes the test clips')
 class Export(unittest.TestCase):
     def test_the_layer_is_drawn_over_the_picture(self):
         from freevideo_engine import editor_export
         import av
         with tempfile.TemporaryDirectory() as folder:
             paths = {}
-            for name, colour in (('red', '0xff0000'), ('blue', '0x0000ff')):
+            for name, colour in (('red', (255, 0, 0)), ('blue', (0, 0, 255))):
                 paths[name] = Path(folder) / f'{name}.mp4'
-                subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'color=c={colour}:s=64x36:r=24:d=2',
-                                '-pix_fmt', 'yuv420p', str(paths[name])], check=True)
+                media_fixtures.clip(paths[name], colour)
             resolve = lambda key: {'video': paths[key.split(':')[1]]}
             rec = project({'x': .75, 'y': .5, 'size': .5})
             before = editor_export.render_frame(rec, resolve, 5).astype(int)
