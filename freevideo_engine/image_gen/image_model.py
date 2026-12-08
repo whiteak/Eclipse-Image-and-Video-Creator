@@ -42,13 +42,19 @@ def remember(root, model):
 
 
 def choose(info, remembered_model=None):
-    """The model id for a request that names none, from the service's `info()`; Qwen when it lists no models."""
+    """The model id for a request that names none, from the service's `info()`; Qwen when it lists no models.
+
+    Qwen-Image 2.1's licence is for non-commercial work, and a request that names no model (a storyboard picture, a
+    first frame, a cast card view) ends up in videos that are sold. So Qwen is only the answer when it is the one model
+    ready: the picture page's last choice of Qwen is never carried over to them while H3 Image or MOSS-Image is ready.
+    A request that names Qwen still gets it."""
     ready = [row['id'] for row in (info or {}).get('models') or () if row.get('ready') and row.get('id') in MODELS]
     if not ready:
         return QWEN
     if len(ready) == 1:
         return ready[0]
-    return remembered_model if remembered_model in ready else (H3 if H3 in ready else ready[0])
+    safe = [model for model in ready if model != QWEN]
+    return remembered_model if remembered_model in safe else (H3 if H3 in safe else safe[0])
 
 
 def size(model, aspect, tier='standard'):

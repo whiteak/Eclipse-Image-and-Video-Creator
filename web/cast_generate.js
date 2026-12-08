@@ -28,9 +28,9 @@ const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] >>> 1;
 // and that close-up (<Picture 2>), so every view keeps the person's face, and the side and back also see the front
 // (<Picture 3>) so they wear the same clothes. The engine reads each reference as <Picture N>. Every sentence says what
 // to show (no "no …" phrasing). These words stay here until cast-views takes `photo: true`; then use its answer.
-// The close-up names its model: Qwen-Image 2.1 when it is ready (it keeps a photo's likeness far better), else H3 Image
-// with the Chinese words H3 follows best. The front, side and back use the model the engine would use for any picture
-// (Qwen when a request names none); with H3 Image the only one ready, they name it too.
+// The close-up names its model: H3 Image when it is ready, with the Chinese words H3 follows best (Qwen-Image 2.1 keeps a
+// photo's likeness better, but its licence is non-commercial and cards go into sold films), else Qwen-Image 2.1. With
+// H3 Image named, the front, side and back name it too.
 export const PHOTO_FACE_MODELS = Object.freeze({qwen: 'qwen-image-2.1-turbo', h3: 'minimax-h3-image'});
 const PHOTO_WHO = 'The person in image 1';
 const BACKDROP = 'on a clean light grey background with soft even light';
@@ -69,10 +69,12 @@ export const PHOTO_PROMPTS = Object.freeze({
         + `relaxed, the whole body from the top of the head to the feet, ${BACKDROP}. The hair colour, hairstyle and hairline are `
         + `the same as in <Picture 2>. {BACKBODY} {CLOTHES} ${PHOTO_END}`,
 });
-// The close-up's model from the engine's model list: Qwen-Image 2.1 when ready, else H3 Image when ready, else none named.
+// The close-up's model from the engine's model list: H3 Image when ready, else Qwen-Image 2.1 when ready, else none
+// named. A card's pictures go into every film the person is in, and films are sold: Qwen-Image 2.1's licence is for
+// non-commercial work only, so it makes a card only on a computer that has no H3 Image (9 Dec 2026).
 export function photoFaceModel(info) {
     const ready = id => Array.isArray(info?.models) && info.models.some(row => row?.id === id && row.ready === true);
-    return ready(PHOTO_FACE_MODELS.qwen) ? PHOTO_FACE_MODELS.qwen : ready(PHOTO_FACE_MODELS.h3) ? PHOTO_FACE_MODELS.h3 : '';
+    return ready(PHOTO_FACE_MODELS.h3) ? PHOTO_FACE_MODELS.h3 : ready(PHOTO_FACE_MODELS.qwen) ? PHOTO_FACE_MODELS.qwen : '';
 }
 // From an uploaded picture of any style (a drawing, a render, a photo): the same steps and words as from a photo, in the
 // picture's own style. The close-up has its own words (the photo's stay as measured); the front, side and back swap the
@@ -155,8 +157,8 @@ export function photoPlan(plan, outfit = '', {outfitImage = false, frontAsThird 
 }
 
 // From a description: front, face close-up, side, back, in the order they are made. plan: the engine's view list (for the
-// front's size); outfitImage: a clothes picture is given; faceModel: photoFaceModel's answer (Qwen-Image 2.1 makes the
-// close-up when ready; with H3 Image the only one ready, every view names it).
+// front's size); outfitImage: a clothes picture is given; faceModel: photoFaceModel's answer (H3 Image when ready, and then
+// every view names it; Qwen-Image 2.1 only without H3 Image).
 export function aiPlan(plan, description, {outfitImage = false, faceModel = ''} = {}) {
     const who = String(description || '').trim().replace(/[.。]+$/, '');
     const front = plan.find(row => row.view === 'front') || {}, size = {width: front.width || 832, height: front.height || 1472};
