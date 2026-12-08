@@ -36,3 +36,14 @@ def test_the_trigger_is_never_a_sentence_of_its_own(tmp_path):
     done, item = run(tmp_path, dict(lora='lora-studio/ann.safetensors', trigger_words='nnwmn woman.'))
     assert done and 'Ann, a nnwmn woman, is long dark hair.' in item['prompt']
     assert 'nnwmn woman.' not in item['prompt']
+
+
+def test_saved_trigger_words_go_into_the_subject_definition():
+    from freevideo_engine.lora_triggers import prepend_words
+    one = 'subject_definitions: <Subject 1> is Ann: long dark hair. <Picture 1> shows its appearance. summary: Ann sits.'
+    assert prepend_words(one, 'nnwmn woman').startswith(
+        'subject_definitions: <Subject 1> is Ann, a nnwmn woman: long dark hair.')
+    two = 'subject_definitions: <Subject 1> is Ann: a. <Subject 2> is Bo: b. summary: x'
+    assert prepend_words(two, 'nnwmn').startswith('subject_definitions: The look is nnwmn. <Subject 1>')
+    assert prepend_words('a cat', 'sks') == 'sks, a cat'
+    assert prepend_words(prepend_words(one, 'nnwmn woman'), 'nnwmn woman') == prepend_words(one, 'nnwmn woman')

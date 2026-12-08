@@ -171,9 +171,20 @@ def _written(prompt, words):
     return re.search(ends, prompt, re.IGNORECASE) is not None
 
 
+_SUBJECT = re.compile(r'(<Subject 1> is )([^:.<]+?)(?=[:.])')
+
+
 def prepend_words(prompt, words):
     if not words or _written(prompt, words):
         return prompt
+    if prompt and 'subject_definitions:' in prompt:
+        # A reference-generation prompt: in front, alone, the video model read the words out as speech ("SCRL TV
+        # woman", 8 Dec 2026). They go into the person's own definition, or the definitions' opening, instead.
+        one = len(set(re.findall(r'<Subject (\d+)> is ', prompt))) == 1
+        if one and _SUBJECT.search(prompt):
+            return _SUBJECT.sub(lambda m: '%s%s, a %s' % (m.group(1), m.group(2).rstrip(), words.strip().rstrip('.,')),
+                                prompt, count=1)
+        return prompt.replace('subject_definitions:', 'subject_definitions: The look is %s.' % words.strip().rstrip('.,'), 1)
     return words + ', ' + prompt if prompt else words
 
 
