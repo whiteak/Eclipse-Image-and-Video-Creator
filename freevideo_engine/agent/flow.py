@@ -23,8 +23,12 @@ CUTAWAY_SHOW = {'glance': 1.8, 'place': 1.6, 'phone': 1.8}   # seconds each kind
 EVERY = 10.              # at most one cutaway per this many seconds of film, and never more than MOST
 MOST = 3
 
-MOVES = re.compile(r'\b(walk\w*|enter\w*|arriv\w*|sits?|sitting|sat|stand\w* up|turn\w*|open\w*|clos\w*|step\w*|'
-                   r'cross\w*|leav\w*|approach\w*|pour\w*|lift\w*|rais\w*|hand\w* over|pick\w* up)\b', re.I)
+# Motion that needs time beyond the words. Starting states ("sits at a table", "turned toward the camera") are not
+# motion: the voice sample "sits at a dressing table" kept 8 s for a 3 s line and mouthed the rest (8 Dec 2026).
+MOVES = re.compile(r'\b(walk(s|ing|ed)?|enter(s|ing|ed)?|arriv(e|es|ing|ed)|sits? down|sitting down|sat down|stands? up|'
+                   r'standing up|stood up|gets? up|turns? (to|toward|towards|around|away|back|and)|turning (to|toward|towards|around|away)|'
+                   r'opens?|opening|clos(e|es|ing) (the|a|her|his)|steps?|stepping|cross(es|ing)|leav(e|es|ing)|approach(es|ing)?|'
+                   r'pours?|pouring|lifts?|lifting|rais(e|es|ing)|hands? over|picks? up|dances?|dancing)\b', re.I)
 PHONE = re.compile(r'\b(phone|smartphone|mobile|app|apps|booking|books?|booked|tap\w*|scroll\w*|swip\w*|screen|order\w*|'
                    r'reserv\w*)\b', re.I)
 

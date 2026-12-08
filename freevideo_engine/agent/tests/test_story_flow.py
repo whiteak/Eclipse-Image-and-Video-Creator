@@ -170,5 +170,28 @@ class PlaceDetail(unittest.TestCase):
         self.assertIn('brass lamps', shot['action'])
 
 
+class Lengths(unittest.TestCase):
+    def test_a_short_line_in_a_long_shot_is_fitted_when_planned(self):
+        play = film()
+        del play['shots'][1]
+        play['shots'][0].update(seconds=8, action='Ava sits at a dressing table, turned slightly toward the camera, and smiles.',
+                                lines=[dict(who='ava', line='Welcome to Seven Sins Entertainment.')])
+        made = plan(play)
+        shot = made['request']['screenplay']['shots'][0]
+        self.assertLess(shot['seconds'], 6)
+        self.assertEqual(made['preview']['paced'][0]['was'], 8)
+        play['keep_lengths'] = True
+        self.assertEqual(plan(play)['request']['screenplay']['shots'][0]['seconds'], 8)
+
+    def test_a_shot_with_a_motion_keeps_its_length_and_is_warned_about(self):
+        from freevideo_engine.agent import film_warnings
+        play = film()
+        del play['shots'][1]
+        play['shots'][0].update(seconds=12, action='Ava walks to the window and smiles.')
+        self.assertEqual(plan(play)['request']['screenplay']['shots'][0]['seconds'], 12)
+        found = film_warnings.warnings(play, {}, faces=True, speech=True)
+        self.assertTrue(any('mouthing' in text for text in found))
+
+
 if __name__ == '__main__':
     unittest.main()

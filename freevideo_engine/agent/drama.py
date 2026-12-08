@@ -128,6 +128,8 @@ def check(play, single_seconds=BLOCK_SECONDS):
         problem('/transition', 'must be one of: %s' % ', '.join(TRANSITIONS))
     if 'look' in play and play['look'] not in LOOKS:
         problem('/look', 'must be one of: %s' % ', '.join(LOOKS))
+    if 'keep_lengths' in play and type(play['keep_lengths']) is not bool:
+        problem('/keep_lengths', 'must be true or false')
     if 'letterbox' in play and type(play['letterbox']) is not bool:
         problem('/letterbox', 'must be true or false')
     if 'match_skin' in play and type(play['match_skin']) is not bool:

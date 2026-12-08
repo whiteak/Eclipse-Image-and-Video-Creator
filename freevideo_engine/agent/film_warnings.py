@@ -74,4 +74,14 @@ def warnings(play, cards, *, faces=True, speech=True):
     if not speech and speakers:
         found.append('The speech check is not working on this computer, so spoken lines and lip sync are not checked. '
                      'Settings, Page check says what is missing.')
+    # A shot much longer than its words: the model fills the rest with silent mouthing (8 Dec 2026). Shots fitted when
+    # planned are already short; this is the one that keeps its length (a motion, a continuing shot, keep_lengths).
+    from . import flow
+    long = [shot['id'] for shot in shots if shot.get('lines') and not drama.laid_over(shot) and not shot.get('cuts')
+            and drama.shot_seconds(play, shot) > flow.needed(shot) + flow.SLACK + 1]
+    if long:
+        found.append('%s much longer than %s words (%s), so the person may keep mouthing after the line. Shorten it, '
+                     'or give them something to do after they speak.'
+                     % ('One shot runs' if len(long) == 1 else '%d shots run' % len(long),
+                        'its' if len(long) == 1 else 'their', _list(long)))
     return found

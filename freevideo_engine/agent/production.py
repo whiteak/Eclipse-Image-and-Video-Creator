@@ -154,6 +154,15 @@ def plan(request, *, fields=True, single_seconds=drama.BLOCK_SECONDS):
         _fields(play, problems)
     if play_ok:
         place_screens(play, problems)
+    paced = []
+    if play_ok and play.get('keep_lengths') is not True:
+        # Each shot fitted to its words: a shot far longer than its line was filled with silent mouthing, a shot too short
+        # rushed it (8 Dec 2026). keep_lengths: true keeps the script's lengths.
+        from . import flow
+        for i, old, seconds, why in flow.pace(play, single_seconds):
+            play['shots'][i]['seconds'] = seconds
+            paced.append(dict(shot=play['shots'][i]['id'], seconds=seconds, was=old,
+                              text='Shot "%s": %g s to %g s, %s.' % (play['shots'][i]['id'], old, seconds, why)))
     director = request.get('director', 'agent')
     if director not in ('agent', 'builtin'):
         problems.append(dict(path='/director', message='must be "agent" or "builtin"'))
@@ -197,6 +206,8 @@ def plan(request, *, fields=True, single_seconds=drama.BLOCK_SECONDS):
                                 takes=shot.get('takes', count), prompt=text))
     _invalid(problems)
     notice = {}
+    if paced:
+        notice['paced'] = paced
     if play_ok and play.get('screens'):
         notice['screens'] = [dict(id=row['id'], over=row['over'], **{k: row[k] for k in ('line', 'at', 'show', 'seconds') if k in row})
                              for row in play['screens']]
