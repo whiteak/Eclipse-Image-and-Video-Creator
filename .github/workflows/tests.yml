@@ -35,3 +35,51 @@ jobs:
             python -m unittest discover -s "$folder" -t . || status=1
           done
           exit $status
+
+  tests-windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+      - name: Check every browser module
+        run: |
+          foreach ($file in Get-ChildItem web/*.js) {
+            Get-Content -Raw -Encoding UTF8 $file.FullName | node --input-type=module --check
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          node scripts/test_freevideo_entry.mjs
+      - name: Install what the tests import
+        run: python -m pip install numpy pillow scipy av aiohttp opencv-python-headless
+      - name: Smoke-test the second-PC helper
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          .\second-pc.cmd --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $output = python scripts/second_pc.py --check-only 2>&1
+          $output | ForEach-Object { Write-Host $_ }
+          # Missing Eclipse, models, or GPU drivers are normal on this runner.
+          if ($output -match 'Traceback \(most recent call last\):') { exit 1 }
+          exit 0
+      - name: Unit tests
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $status = 0
+          foreach ($folder in @(
+            'freevideo_engine/report_card/tests',
+            'freevideo_engine/agent/tests',
+            'freevideo_engine/lora_studio/tests',
+            'freevideo_engine/image_gen/tests'
+          )) {
+            python -m unittest discover -s $folder -t .
+            if ($LASTEXITCODE -ne 0) { $status = 1 }
+          }
+          exit $status
