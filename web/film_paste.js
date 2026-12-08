@@ -670,6 +670,9 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
             const names = [...(result?.videos || []), ...(result?.files || [])].map(v => String(v).split(/[\\/]/).pop());
             packNote.textContent = response?.ok ? t('Saved in the output folder under finished/pack: {files}', '已保存到输出文件夹 finished/pack：{files}').replace('{files}', names.join(', '))
                 : (result?.error || t('Could not make the delivery pack.', '没能制作交付包。'));
+            if (response?.ok && !names.some(name => name.endsWith('.srt'))) {
+                packNote.textContent += ' No captions were made. No speech was detected or the speech checker is unavailable.';
+            }
             packNote.className = response?.ok ? 'fv-rc-pass' : 'fv-rc-fail';
             pack.disabled = false;
         };
