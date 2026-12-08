@@ -22,10 +22,17 @@ def test_hard_first_frame_and_lora(tmp_path):
     assert done
     assert item['media'] == dict(first=dict(file='freevideo/storyboard/p.png'))
     assert item['loras'] == [dict(name='lora-studio/ann.safetensors', strength=.9)]
-    assert item['prompt'].startswith('integrated_multimodal_description: nnwmn. Ann is long dark hair. Wearing a black dress.')
+    assert item['prompt'].startswith('integrated_multimodal_description: Ann, a nnwmn, is long dark hair. Wearing a black dress.')
     assert 'boots' not in item['prompt'] and 'chest-up' in item['prompt'] and item['prompt'].endswith('Ann sits.')
 
 
 def test_no_link_changes_nothing(tmp_path):
     done, item = run(tmp_path, None)
     assert not done and 'references' in item['media'] and 'loras' not in item
+
+
+def test_the_trigger_is_never_a_sentence_of_its_own(tmp_path):
+    # Alone it was read out as speech ("SCRL TV woman"), 8 Dec 2026.
+    done, item = run(tmp_path, dict(lora='lora-studio/ann.safetensors', trigger_words='nnwmn woman.'))
+    assert done and 'Ann, a nnwmn woman, is long dark hair.' in item['prompt']
+    assert 'nnwmn woman.' not in item['prompt']
