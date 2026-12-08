@@ -370,6 +370,12 @@ class Ensemble(unittest.TestCase):
         self.assertEqual(g['sched']['inputs']['steps'], 4)
         self.assertEqual(g['ref']['inputs']['ref_images.ref_image_4'], ['img4', 0])
         self.assertEqual(g['anchor']['inputs']['image'], ['img0', 0])
+        g = ensemble.graph('p', pictures, 832, 1472, 10, 1, turbo=True, fusion=True)
+        self.assertEqual((g['sched']['inputs']['steps'], g['sampler']['inputs']['sampler_name']), (8, 'euler'))
+        self.assertEqual(g['turbo']['inputs']['lora_name'], ensemble.FUSION)
+        self.assertEqual(g['shift']['inputs'], dict(model=['turbo', 0], shift_video=12., shift_audio=3.))
+        self.assertEqual(g['guider']['inputs']['model'], ['shift', 0])
+        self.assertNotIn('shift', ensemble.graph('p', pictures, 832, 1472, 10, 1, fusion=True))
 
     def test_voices(self):
         from freevideo_engine import ensemble

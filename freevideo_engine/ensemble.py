@@ -23,6 +23,10 @@ ENCODER = 'qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors'
 VIDEO_VAE = 'minimax_h3_video_vae_fp16.safetensors'
 AUDIO_VAE = 'minimax_h3_audio_vae_fp32.safetensors'
 TURBO = 'minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors'
+# LightX2V Turbo Fusion 8-step (MiniMax H3 Community Licence, as H3). 8 Dec 2026 PC test, one 5 s cast shot: 2.4x faster
+# than 20 steps with faces as good (AuraFace mean 0.794 vs 0.771). Used for drafts when it is in models/loras; its adaLN
+# layers do not load on the int8 files (attention/MLP do), which still rendered clean. Euler, video shift 12, audio 3.
+FUSION = 'minimax_h3_ref2v_turbo_fusion_8step_v1.0_comfyui.safetensors'
 MAX_REFERENCES = 9          # the H3 reference node takes up to nine pictures
 MAX_VOICES = 3      # voice clips one shot carries (the model limit, as the director uses)
 HYBRID_BLOCKS = range(25, 50)
@@ -151,17 +155,20 @@ def frames_for(seconds):
     return frames + (5 - frames % 17) % 17   # H3 takes 17n + 5 frames
 
 
-def graph(prompt, pictures, width, height, seconds, seed, *, steps=20, turbo=False, prefix='ensemble/shot'):
-    """The ComfyUI API prompt for one ensemble shot. `pictures` are input names, the opening picture first."""
-    model = ['turbo', 0] if turbo else ['unet', 0]
+def graph(prompt, pictures, width, height, seconds, seed, *, steps=20, turbo=False, fusion=False, prefix='ensemble/shot'):
+    """The ComfyUI API prompt for one ensemble shot. `pictures` are input names, the opening picture first. `turbo` is
+    a draft: the Turbo Fusion LoRA at 8 steps when `fusion`, else the older 4-step turbo LoRA."""
+    fusion = bool(turbo and fusion)
+    model = ['shift', 0] if fusion else ['turbo', 0] if turbo else ['unet', 0]
     g = {
         'unet': dict(class_type='UNETLoader', inputs=dict(unet_name=HYBRID, weight_dtype='default')),
         'clip': dict(class_type='CLIPLoader', inputs=dict(clip_name=ENCODER, type='minimax', device='default')),
         'vae': dict(class_type='VAELoader', inputs=dict(vae_name=VIDEO_VAE)),
         'avae': dict(class_type='VAELoader', inputs=dict(vae_name=AUDIO_VAE)),
         'noise': dict(class_type='RandomNoise', inputs=dict(noise_seed=seed)),
-        'sampler': dict(class_type='KSamplerSelect', inputs=dict(sampler_name='res_multistep')),
-        'sched': dict(class_type='BasicScheduler', inputs=dict(model=model, scheduler='simple', steps=4 if turbo else steps, denoise=1.)),
+        'sampler': dict(class_type='KSamplerSelect', inputs=dict(sampler_name='euler' if fusion else 'res_multistep')),
+        'sched': dict(class_type='BasicScheduler', inputs=dict(model=model, scheduler='simple',
+                                                               steps=8 if fusion else 4 if turbo else steps, denoise=1.)),
         'anchor': dict(class_type='MiniMaxH3AddGuide', inputs=dict(positive=['ref', 0], latent=['ref', 1], frame_idx=0, vae=['vae', 0], image=['img0', 0])),
         'guider': dict(class_type='BasicGuider', inputs=dict(model=model, conditioning=['anchor', 0])),
         'sample': dict(class_type='SamplerCustomAdvanced', inputs=dict(noise=['noise', 0], guider=['guider', 0], sampler=['sampler', 0],
@@ -172,7 +179,10 @@ def graph(prompt, pictures, width, height, seconds, seed, *, steps=20, turbo=Fal
         'save': dict(class_type='SaveVideo', inputs=dict(video=['video', 0], filename_prefix=prefix, format='auto', codec='auto')),
     }
     if turbo:
-        g['turbo'] = dict(class_type='LoraLoaderModelOnly', inputs=dict(model=['unet', 0], lora_name=TURBO, strength_model=1.))
+        g['turbo'] = dict(class_type='LoraLoaderModelOnly', inputs=dict(model=['unet', 0], lora_name=FUSION if fusion else TURBO,
+                                                                       strength_model=1.))
+    if fusion:
+        g['shift'] = dict(class_type='MiniMaxH3SigmaShift', inputs=dict(model=['turbo', 0], shift_video=12., shift_audio=3.))
     ref = {'clip': ['clip', 0], 'vae': ['vae', 0], 'audio_vae': ['avae', 0], 'prompt': prompt, 'width': width, 'height': height,
            'length': frames_for(seconds), 'ref_image_size': 'match'}
     for i, name in enumerate(pictures):
@@ -256,6 +266,15 @@ def takes(url, output_root, input_root, body, identity, update=lambda **v: None)
                                     faces=[f.get('median') for f in r['report']['faces']]) for r in done])
 
 
+def has_fusion():
+    """Whether the Turbo Fusion LoRA is in this ComfyUI's loras folder."""
+    try:
+        import folder_paths
+        return bool(folder_paths.get_full_path('loras', FUSION))
+    except Exception:
+        return False
+
+
 def engine_graph(prompt, pictures, width, height, seconds, seed, camera=None, voices=()):
     """The fast path: Eclipse's own video node on the ensemble package (hybrid_cache), opening picture as frame one;
     `camera` is a camera path guide clip (camera_paths.guide) given as a depth-only reference."""
@@ -298,7 +317,7 @@ def run(url, output_root, input_root, body, identity, update=lambda **v: None, w
         library = Path(output_root) / 'FreeVideo'
         before = set(library.glob('*/*/video.mp4'))
     else:
-        g = graph(prompt, pictures, width, height, seconds, seed, turbo=body.get('quality', 'full') == 'draft',
+        g = graph(prompt, pictures, width, height, seconds, seed, turbo=body.get('quality', 'full') == 'draft', fusion=has_fusion(),
                   prefix='ensemble/%s/video' % folder.name)
 
     def call(method, path, payload=None):
