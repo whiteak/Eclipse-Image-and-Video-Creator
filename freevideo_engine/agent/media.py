@@ -432,9 +432,9 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
     if type(match_skin) is not bool:
         raise ValueError('match_skin must be true or false')
     if isinstance(skin_shine, (list, tuple)):
-        if len(skin_shine) != len(plans) or any(type(flag) is not bool for flag in skin_shine):
-            raise ValueError('skin_shine must list true or false for each clip')
-        shine_clips = list(skin_shine)
+        if len(skin_shine) != len(plans) or any(type(flag) not in (bool, int, float) or not 0 <= flag <= 1 for flag in skin_shine):
+            raise ValueError('skin_shine must list true, false or a share from 0 to 1 for each clip')
+        shine_clips = [float(flag) for flag in skin_shine]
     elif type(skin_shine) is bool:
         shine_clips = [skin_shine] * len(plans)
     else:
@@ -461,8 +461,9 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
         if cancelled and cancelled():
             raise InterruptedError('Assembly cancelled')
         array = painter(array, written)
-        if shine_clips[max(i for i, start in enumerate(starts) if start <= written)]:
-            array = film_look.skin_shine(array)
+        share = shine_clips[max(i for i, start in enumerate(starts) if start <= written)]
+        if share:
+            array = film_look.skin_shine(array, amount=film_look.SHINE_AMOUNT * share)
         frame = av.VideoFrame.from_ndarray(np.ascontiguousarray(finisher(array, written)), format='rgb24')
         frame.pts, frame.time_base = written, Fraction(1, FPS)
         for packet in stream.encode(frame):
