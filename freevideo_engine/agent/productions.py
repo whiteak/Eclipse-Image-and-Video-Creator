@@ -71,6 +71,14 @@ _GOT = re.compile(r'missing|None|True|False|-?\d{1,20}(?:\.\d{1,20})?(?:e[+-]?\d
 _ROW_KEYS = frozenset(('path', 'field', 'allowed', 'got', 'message', 'next'))
 
 
+def written_lines(state, shot_id):
+    """The spoken lines the script gives shot `shot_id`. A production's own shots keep only their takes; the lines stay
+    in the screenplay. Read from the production's shot, every take counted as having no lines, so its real line was
+    taken out as made-up talking and never checked (1 to 8 Dec 2026)."""
+    written = next((s for s in state.get('screenplay', {}).get('shots') or () if s.get('id') == shot_id), {})
+    return [row['line'] for row in written.get('lines') or () if isinstance(row, dict) and row.get('line')]
+
+
 def laid_ids(state):
     """Ids of the filmed shots shown over another shot (picture only), which are not clips of their own in the join."""
     play = state.get('screenplay') if isinstance(state.get('screenplay'), dict) else {}
@@ -1728,7 +1736,7 @@ class Productions:
                     self._save(draft)
                     continue
                 self._inspecting.add((identity, job))
-                lines = [row['line'] for row in shot.get('lines') or [] if row.get('line')]
+                lines = written_lines(record['state'], shot['id'])
                 made = take.get('spec') or {}
                 prompt = made.get('prompt')
                 # A prompt that is not text (taken from another job) says nothing about its cuts.
