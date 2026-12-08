@@ -220,6 +220,12 @@ def check(play, single_seconds=BLOCK_SECONDS):
         for field in ('action', 'idea', 'prompt', 'camera', 'framing', 'sound', 'music', 'blocking'):
             if field in shot:
                 validate(specs._text, shot[field], path + '/' + field, 20000, empty=True)
+        if 'shot_size' in shot:
+            if shot['shot_size'] not in SHOT_SIZES:
+                problem(path + '/shot_size', 'must be one of %s' % ', '.join(SHOT_SIZES))
+            elif size_conflict(shot):
+                problem(path + '/shot_size', 'says %s but the framing words say %s; keep one'
+                        % (shot['shot_size'], size_conflict(shot)))
         if 'continuity' in shot:
             if not isinstance(shot['continuity'], dict):
                 problem(path + '/continuity', 'must be an object of text by character name, and optionally "set"')
@@ -777,6 +783,76 @@ HOLD_CHEST = ('The framing stays chest-up for the whole shot: the camera never p
 STANDING = re.compile(r'\b(?:stands|is standing)\b(?=\s+(?:at|by|behind|beside|near|against|in front of)\b)', re.I)
 CLOSE_SET = 'The setting is only a softly blurred background behind the face.'
 CHEST_FRAMING = re.compile(r'\b(medium close[- ]?up|chest[- ]?up)\b', re.I)
+
+# Opt-in shot sizes (Jason, 8 Dec 2026): the close-up fix above, extended. A one-person shot with "shot_size" says where
+# the frame cuts, holds it, and names only the clothes that frame can show (the card and continuity keep the full facts;
+# wider shots of the same film still name them). Absent, or on shots with two or more people, cuts, a continuation or a
+# raw prompt, nothing changes. Chest-up and close-ups keep their own proven path (close_framed, CLOSE_SET).
+FOOTWEAR = (r'boots?|heels?|stilettos?|shoes?|sneakers?|trainers?|sandals?|pumps|loafers|feet|foot|ankles?|calf|calves|'
+            r'\d{2,3}\s?cm|\d\s?(?:ft|foot|feet)|\d\s?\'|tall|height|full[- ]length|floor[- ]length|ankle[- ]length|hem|hemline')
+SHOT_SIZES = {
+    'medium_waist': dict(
+        framing='medium shot, waist-up',
+        lens='Shot on a 50mm lens at chest height: the frame runs from the waist to just above the head, waist-up and no wider.',
+        hold='The framing stays waist-up for the whole shot: the knees, legs and feet are never in frame.',
+        hidden=re.compile(r'\b(?:' + FOOTWEAR + r'|legs?|thighs?|knees?|stockings?|tights|hosiery|very short|over[- ]knee)\b', re.I),
+        lengths=True),
+    'medium_long_thigh': dict(
+        framing='medium long shot, mid-thigh up',
+        lens='Shot on a 40mm lens at chest height: the frame runs from mid-thigh to just above the head; the knees and feet stay out of frame.',
+        hold='The framing stays mid-thigh up for the whole shot: the knees and feet are never in frame.',
+        hidden=re.compile(r'\b(?:' + FOOTWEAR + r'|knees?|over[- ]knee)\b', re.I),
+        lengths=False),
+    'full_body_wide': dict(
+        framing='full-body wide shot',
+        lens='Shot on a 28mm wide lens at chest height: the whole body from the head to both feet is in frame, with floor visible below the feet and room above the head.',
+        hold='The whole figure stays in frame for the whole shot: both feet and the floor below them are always visible, never cropped.',
+        hidden=None, lengths=False),
+}
+# Framing words that name another size than shot_size: a contradiction is a validation problem, never two directions.
+SIZE_WORDS = (
+    ('close', re.compile(r'\b(extreme close[- ]?up|close[- ]?up|head and shoulders|head-and-shoulders|tight shot|chest[- ]?up)\b', re.I)),
+    ('medium_waist', re.compile(r'\b(medium shot|waist[- ]?up|mid shot)\b', re.I)),
+    ('medium_long_thigh', re.compile(r'\b(medium long|mid[- ]?thigh|thigh[- ]?up|knees[- ]?up|medium full|cowboy)\b', re.I)),
+    ('full_body_wide', re.compile(r'\b(wide|full[- ]?(body|length|shot)|establishing|head to toe)\b', re.I)),
+)
+
+
+def size_conflict(shot):
+    """The size the shot's framing words name when it differs from its shot_size, else None."""
+    size, framing = shot.get('shot_size'), shot.get('framing') or ''
+    for name, pattern in SIZE_WORDS:
+        if pattern.search(framing) and name != size:
+            return name
+    return None
+
+
+def shot_size(play, shot):
+    """The shot's SHOT_SIZES policy when it applies (one person, one generation, structured), else None."""
+    size = SHOT_SIZES.get(shot.get('shot_size'))
+    if size is None or shot.get('prompt') or shot.get('cuts') or shot.get('continue') or len(cast(play, shot)) != 1:
+        return None
+    return size
+
+
+def visible_only(text, size):
+    """Clothes words a size cannot show taken out (sentences, then comma parts), as above_chest does for chest-up."""
+    if size is None or size['hidden'] is None or not isinstance(text, str) or not text.strip():
+        return text
+    kept = []
+    for sentence in re.split(r'(?<=[.;])\s+', text.strip()):
+        parts = [part for part in re.split(r',\s*', sentence.rstrip('.;')) if part.strip() and not size['hidden'].search(part)]
+        if parts:
+            kept.append(', '.join(parts).strip())
+    out = '. '.join(kept)
+    if size['lengths']:
+        out = re.sub(r'\b(?:mini|micro|short|knee[- ]length|midi|maxi)[- ](?=(?:dress|skirt)\b)', '', out, flags=re.I)
+    return out or None
+
+
+def outside_lines(pattern, repl, text):
+    """pattern.sub on everything but spoken lines (<d>...</d>), which stay word for word."""
+    return ''.join(part if part.startswith('<d>') else pattern.sub(repl, part) for part in re.split(r'(<d>.*?</d>)', text, flags=re.S))
 LISTEN_ONE = ('While the line is spoken, %s listens with the lips closed: halfway through, %s gives a small nod, then '
               'shifts a little in the seat and settles again.')
 LISTEN_TWO = ('While the line is spoken, %s and %s listen with the lips closed: halfway through, they exchange a quick '
@@ -816,6 +892,9 @@ def prompt(play, shot):
         if shot.get('cuts'):
             shot['cuts'] = [dict(c, **{k: off_camera(c[k], many) for k in ('framing', 'action', 'camera') if isinstance(c.get(k), str)})
                             for c in shot['cuts']]
+    size = shot_size(play, shot)
+    if size is not None and not (shot.get('framing') or '').strip():
+        shot = dict(shot, framing=size['framing'])
     lead = ', '.join(x for x in (play.get('style'), shot.get('framing')) if x).rstrip().rstrip('.')
     # A speaker's number is its place in the order of vocal events of this video (the official rule): the first
     # voice heard is (S1), the next new one (S2); the number is reused at every later line of the same shot.
@@ -837,8 +916,9 @@ def prompt(play, shot):
         # A cast member looks as their card shows (its pictures, its own description, their LoRA's wardrobe line): the
         # script's own words for them ("white shirt, open collar") changed James's clothes away from his card, with a
         # storyboard picture (2 Dec 2026) and without one (3 Dec 2026). People with no card keep the script's words.
-        return ['%s is %s.' % (_cap(characters[key].get('name') or key), characters[key]['look'].rstrip('.'))
-                for key in people if characters[key].get('look') and not isinstance(characters[key].get('card'), str)]
+        return ['%s is %s.' % (_cap(characters[key].get('name') or key), (visible_only(characters[key]['look'], size) or '').rstrip('.'))
+                for key in people if characters[key].get('look') and not isinstance(characters[key].get('card'), str)
+                and (visible_only(characters[key]['look'], size) or '').strip()]
 
     def continuity():
         """The film's table of clothes, props and places, the rows of the people in this shot (and 'set'), in every shot.
@@ -847,8 +927,13 @@ def prompt(play, shot):
                  **(shot.get('continuity') if isinstance(shot.get('continuity'), dict) else {})}
         if not table:
             return []
-        rows = ['%s: %s.' % (_cap(characters[key].get('name') or key), table[key].strip().rstrip('.'))
-                for key in people if isinstance(table.get(key), str) and table[key].strip()]
+        # A person's row names only what the frame shows (chest-up: above_chest; a shot_size: visible_only), as their
+        # card description does, or a full outfit here undoes the framing.
+        trim = (above_chest if close_framed(shot) and len(people) == 1 and not cuts else
+                (lambda text: visible_only(text, size)))
+        rows = ['%s: %s.' % (_cap(characters[key].get('name') or key), trimmed.strip().rstrip('.'))
+                for key in people if isinstance(table.get(key), str) and table[key].strip()
+                for trimmed in [trim(table[key]) or ''] if trimmed.strip()]
         if isinstance(table.get('set'), str) and table['set'].strip():
             rows.append(table['set'].strip().rstrip('.') + '.')
         return ['Continuity - ' + ' '.join(rows)] if rows else []
@@ -891,7 +976,8 @@ def prompt(play, shot):
         parts = ['[Shot 1] ' + (lead + '.' if lead else '')]
         if shot.get('continue'):
             parts.append('Continuing from the opening frame, the scene keeps its exact layout, lighting and characters.')
-        parts.append(camera_brief(shot.get('framing'), shot.get('camera')))
+        parts.append(size['lens'] + (' ' + camera_brief('', shot.get('camera'))).rstrip() if size is not None
+                     else camera_brief(shot.get('framing'), shot.get('camera')))
         parts.append(camera_look(play, shot))
         parts += looks() + continuity() + blocking()
         parts.append(named(play, people, small(shot.get('action', ''))))
@@ -925,10 +1011,12 @@ def prompt(play, shot):
         names = [_cap(characters[key].get('name') or key) for key in people]
         body += ' ' + (EYE_LINE if len(names) == 2 else EYE_LINE_MANY) % (', '.join(names[:-1]) + ' and ' + names[-1])
     framing = shot.get('framing') or ''
-    if people and not cuts and CLOSE_FRAMING.search(framing) and 'medium' not in framing.lower():
-        body = STANDING.sub('is', body) + ' ' + CLOSE_SET + ' ' + HOLD_CLOSE
+    if size is not None:
+        body += ' ' + size['hold']
+    elif people and not cuts and CLOSE_FRAMING.search(framing) and 'medium' not in framing.lower():
+        body = outside_lines(STANDING, 'is', body) + ' ' + CLOSE_SET + ' ' + HOLD_CLOSE
     elif people and not cuts and CHEST_FRAMING.search(framing):
-        body = STANDING.sub('is', body) + ' ' + CLOSE_SET + ' ' + HOLD_CHEST
+        body = outside_lines(STANDING, 'is', body) + ' ' + CLOSE_SET + ' ' + HOLD_CHEST
     elif people and not cuts and MEDIUM_FRAMING.search(framing):
         body += ' ' + HOLD_MEDIUM
     listeners = [key for key in people if key not in speakers]
@@ -1080,23 +1168,23 @@ BELOW_CHEST = re.compile(r'\b(\d{2,3}\s?cm|\d\s?(?:ft|foot|feet)|\d\s?\'|tall|he
                          r'midriff|belly|waist|waistline|hips?|very short)\b', re.I)
 
 
-# Whole garments named in a close shot pull the camera back to show them (8 Dec 2026, see STANDING): a coat becomes its
-# collar and a dress or jumpsuit a top, so only what the chest-up frame holds is described.
+# Whole garments named in a close shot pull the camera back to show them (8 Dec 2026, see STANDING): a coat is named by
+# its collar and a dress or jumpsuit by its bodice, the visible part of the same garment (never a new "top").
 OUTERWEAR = re.compile(r'\b((?:an?|the)\s+)?((?:[\w-]+\s+){0,5}?)(coat|jacket|blazer|cardigan)\b', re.I)
 LENGTH_WORDS = re.compile(r'\b(?:open|long|longline|trench|over|knee[- ]length|ankle[- ]length|full[- ]length|floor[- ]length)\s+', re.I)
 WHOLE_GARMENT = re.compile(r'\b(dress|gown|jumpsuit|playsuit|romper|catsuit)\b', re.I)
 
 
 def neckline_only(text):
-    """Garments as the chest-up frame shows them: "an open black leather trench coat" -> "black leather coat collar",
-    "a black dress with a laced neckline" -> "a black top with a laced neckline"."""
+    """Garments as the chest-up frame shows them: "an open black leather trench coat" -> "the black leather coat collar",
+    "a black dress with a laced neckline" -> "a black dress bodice with a laced neckline"."""
     def collar(m):
         words = LENGTH_WORDS.sub('', m.group(2))
         lead = 'the ' if m.group(1) else ''
         return ('%s%s%s collar' % (lead, words, m.group(3).lower())).capitalize() if m.start() == 0 or text[m.start() - 2:m.start()].strip() in ('.', ';') \
             else '%s%s%s collar' % (lead, words, m.group(3).lower())
     text = OUTERWEAR.sub(collar, text)
-    return WHOLE_GARMENT.sub('top', text)
+    return WHOLE_GARMENT.sub(lambda m: m.group(1) + ' bodice', text)
 
 
 def above_chest(description):
@@ -1239,7 +1327,8 @@ def cast_references(play, shot, cards, *, continues=False):
         # With a storyboard frame the picture shows how everyone looks; the card's written description is left out so
         # it cannot pull the look away from the approved picture (Scarlett's card text brought back a sheer panel the
         # picture did not have). Ensemble shots, which name pictures only, kept it opaque.
-        subject = dict(name=person.get('name') or key, description=None if first_and_cast else card.get('description'),
+        subject = dict(name=person.get('name') or key,
+                       description=None if first_and_cast else visible_only(card.get('description'), shot_size(play, shot)),
                        pictures=(picture + 1, picture + len(images)) if images else None,
                        audio=len(clips) if voice else None)
         picture += len(images)

@@ -77,6 +77,12 @@ def recipe(text, media, width, height, *, folders=None):
         # or "over-knee boots" pulls the camera back to knees-up (7 Dec 2026).
         from ..agent.drama import above_chest
         suffix = above_chest(suffix) or ''
+    elif isinstance(suffix, str) and isinstance(text, str) and film(text):
+        # A shot_size film shot (agent.drama.SHOT_SIZES, found by its hold sentence): the same trim for its frame.
+        from ..agent.drama import SHOT_SIZES, visible_only
+        size = next((v for v in SHOT_SIZES.values() if v['hold'] in text), None)
+        if size is not None:
+            suffix = visible_only(suffix, size) or ''
     if isinstance(suffix, str) and suffix and isinstance(text, str) and suffix.lower() not in text.lower():
         text = '%s %s' % (text.rstrip().rstrip('.') + '.', suffix)
     size = link.get('size')

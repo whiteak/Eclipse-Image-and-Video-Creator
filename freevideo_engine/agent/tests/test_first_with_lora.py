@@ -22,7 +22,7 @@ def test_hard_first_frame_and_lora(tmp_path):
     assert done
     assert item['media'] == dict(first=dict(file='freevideo/storyboard/p.png'))
     assert item['loras'] == [dict(name='lora-studio/ann.safetensors', strength=.9)]
-    assert item['prompt'].startswith('integrated_multimodal_description: Ann, a nnwmn, is long dark hair. Wearing a black dress.')
+    assert item['prompt'].startswith('integrated_multimodal_description: Ann, a nnwmn, is long dark hair. Wearing a black dress bodice.')
     assert 'boots' not in item['prompt'] and 'chest-up' in item['prompt'] and item['prompt'].endswith('Ann sits.')
 
 

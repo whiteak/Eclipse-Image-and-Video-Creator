@@ -34,7 +34,7 @@ class CloseFraming(unittest.TestCase):
                    'black lace-up mini dress, over-knee boots. Long coat. Black heels and sheer stockings.')
         found = drama.cast_references(film, film['shots'][0], dict(ann=ann))
         self.assertTrue(found['close'])
-        self.assertIn('long dark hair, ruby earrings, black lace-up top', found['prefix'])
+        self.assertIn('long dark hair, ruby earrings, black lace-up dress bodice', found['prefix'])
         for word in ('170', 'boots', 'heels', 'stockings', 'mini'):
             self.assertNotIn(word, found['prefix'])
         wide = drama.cast_references(film, dict(film['shots'][0], framing='wide shot'), dict(ann=ann))
@@ -50,7 +50,7 @@ class CloseFraming(unittest.TestCase):
         # 8 Dec 2026: the full coat and dress words framed a chest-up shot mid-thigh up; the neckline alone held chest-up.
         text = drama.above_chest('Long brown hair. Wears an open black leather trench coat over a black dress with a '
                                  'laced neckline, and ruby earrings.')
-        self.assertEqual(text, 'Long brown hair. Wears the black leather coat collar over a black top with a laced '
+        self.assertEqual(text, 'Long brown hair. Wears the black leather coat collar over a black dress bodice with a laced '
                                'neckline, and ruby earrings')
         self.assertEqual(drama.above_chest('Long coat.'), 'Coat collar')
         self.assertEqual(drama.neckline_only('black suit, white shirt'), 'black suit, white shirt')
