@@ -29,6 +29,7 @@ GAP_EDGE = 0.5                # a gap counts as "in the middle" this far from bo
 SPEECH_DB = -35.0
 CLIP_PEAK = 0.999
 LINE_MATCH = 0.6
+EXTRA_WORDS = 3     # heard words beyond the script's that count as made-up talking
 CUT_MATCH = 0.6               # s, a detected cut this close to a planned one is that cut
 ASPECT_TOLERANCE = 0.03       # shape difference up to which a given frame is compared
 HOLD_DIFF = 12.0              # 0-255 mean difference between a given frame and the take's own end frame
@@ -247,6 +248,12 @@ def check(path, *, seconds=None, size=None, lines=None, transcribe=None, planned
             if best < LINE_MATCH:
                 missing.append(line)
         result['heard'] = ' '.join(heard)
+        # Made-up talking beside the script's lines (Jason, 8 Dec 2026: "I want no made up talking"): the join cuts a
+        # shot shortly after its last word, but talk before or between lines stays, so the judge hears of it.
+        extra = len(heard) - sum(len(_words(line)) for line in lines)
+        if extra >= EXTRA_WORDS:
+            notes.append('made-up talking: about %d words beyond the script' % extra)
+            result['extra_words'] = extra
         if missing:
             problems.append('line not heard: %s' % ' | '.join(missing))
     return dict(result, problems=problems, notes=notes, ok=not problems)

@@ -143,5 +143,19 @@ class SpeechEnd(unittest.TestCase):
             self.assertIsNone(media.speech_end(long, 8))
 
 
+class MadeUpTalk(unittest.TestCase):
+    def test_words_heard_beyond_the_script_are_told_to_the_judge(self):
+        from freevideo_engine.agent import take_qa
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'take.mp4'
+            clip(path, RED, frames=72, speech=[(.2, 1.4)])
+            line = ['Your night, handled.']
+            clean = take_qa.check(path, lines=line, transcribe=lambda p: 'your night handled')
+            self.assertFalse(any('made-up' in n for n in clean['notes']))
+            chatty = take_qa.check(path, lines=line, transcribe=lambda p: 'your night handled oh yes come on then')
+            self.assertTrue(any('made-up talking: about 5 words' in n for n in chatty['notes']))
+            self.assertFalse(any('made-up' in p for p in chatty['problems']))
+
+
 if __name__ == '__main__':
     unittest.main()
