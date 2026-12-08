@@ -454,7 +454,12 @@ def register():
     try:
         from .comfy import ComfyPort
         from .sessions import Confirmations, Sessions
-        port = ComfyPort(server)
+        if os.environ.get('ECLIPSE_FAKE_TAKES') == '1':
+            from .fake_port import FakePort
+            port = FakePort(server)
+            logging.getLogger(__name__).warning('[Eclipse] Test takes: no real video is being made')
+        else:
+            port = ComfyPort(server)
         jobs = Jobs(port, port.output_root / 'FreeVideo' / '.agent' / 'jobs')
         sessions = Sessions(port.output_root / 'FreeVideo' / '.agent' / 'sessions')
         # The user's stop also cancels this session's queued and running agent work and pauses its productions.
