@@ -97,6 +97,16 @@ class Fallback(unittest.TestCase):
             self.assertEqual(self.run_it(environ={'FREEVIDEO_UPSCALER': 'relay'})['model'], ru.MODEL)
             upscale.assert_not_called()
 
+    def test_quick_preview_prefers_relayvsr(self):
+        from freevideo_engine import relay_upscale
+        with mock.patch.object(ku, 'upscale') as kandinsky, \
+                mock.patch.object(relay_upscale, 'available', return_value=None), \
+                mock.patch.object(relay_upscale, 'upscale', return_value={'model': relay_upscale.MODEL}):
+            result = self.run_it(environ={}, prefer='relayvsr')
+        kandinsky.assert_not_called()
+        self.assertEqual(result['model'], relay_upscale.MODEL)
+        self.assertIn('quick preview', result['fallback_reason'])
+
     def test_out_of_memory_falls_back(self):
         oom = type('OutOfMemoryError', (RuntimeError,), {})
         with mock.patch.object(ku, 'available', return_value=None), \

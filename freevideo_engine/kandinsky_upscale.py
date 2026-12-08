@@ -316,12 +316,13 @@ def _attempt(name, run, target):
 
 
 def upscale_or_fallback(source, target, width, height, *, fallback, progress=None, release_models=None, interrupted=None,
-                        environ=None, cuda=True):
+                        environ=None, cuda=True, prefer=None):
     """Kandinsky when chosen and available; else (or when it runs out of memory) RelayVSR; else fallback() —
     frame_upscale. Returns the summary; 'fallback_reason' says why Kandinsky was not used (both reasons when
     Real-ESRGAN was)."""
     from . import relay_upscale
-    choice = chosen(environ)
+    # prefer: 'relayvsr' for the quick 4K preview (8 Dec 2026), else FREEVIDEO_UPSCALER / Kandinsky.
+    choice = prefer if prefer in ('kandinsky', 'relayvsr', 'realesrgan') else chosen(environ)
     kwargs = dict(progress=progress, release_models=release_models, interrupted=interrupted)
     reasons = []
     if not cuda:
@@ -330,7 +331,7 @@ def upscale_or_fallback(source, target, width, height, *, fallback, progress=Non
         reasons.append('FREEVIDEO_UPSCALER=realesrgan')
     else:
         if choice == 'relayvsr':
-            reasons.append('FREEVIDEO_UPSCALER=relayvsr')
+            reasons.append('quick preview with RelayVSR' if prefer == 'relayvsr' else 'FREEVIDEO_UPSCALER=relayvsr')
         else:
             reason = available()
             if reason is None:

@@ -10,7 +10,7 @@ from . import production
 from .jobs import JobError
 
 from .productions_support import (
-    _LOGGER_NAME, DEFAULT_MASTER, laid_ids, MASTER_WAIT, MASTERS, SCORE_EXTRA, score_words,
+    _LOGGER_NAME, DEFAULT_MASTER, laid_ids, MASTER_UPSCALERS, MASTER_WAIT, MASTERS, SCORE_EXTRA, score_words,
 )
 
 
@@ -135,7 +135,8 @@ class _FinishMixin:
             source = (branded.get(join) or {}).get('video')
             self._mastering.add((identity, join))
             threading.Thread(target=self._master_run, daemon=True, name='master-' + identity,
-                             args=(identity, join, output['library_id'], source, long_side)).start()
+                             args=(identity, join, output['library_id'], source, long_side,
+                                   MASTER_UPSCALERS.get(play.get('master', DEFAULT_MASTER)))).start()
             return
 
     def _notify(self, identity):
@@ -174,9 +175,11 @@ class _FinishMixin:
         return any(getattr(thing, name, lambda: False)() for thing, name in (
             (self.jobs, 'runner_busy'), (port, 'queue_busy'), (port, 'image_busy'), (port, 'vlm_busy')))
 
-    def _master_run(self, identity, join, library, source, long_side):
+    def _master_run(self, identity, join, library, source, long_side, upscaler=None):
         from ..report_card import take_folder
         label = '4k' if long_side >= 3840 else '%dp' % round(long_side * 9 / 16)
+        if upscaler:
+            label += '-quick'
         try:
             video = Path(source) if source else take_folder(self.jobs.port.output_root, library) / 'video.mp4'
             out = Path(self.jobs.port.output_root) / 'finished' / ('%s-%s.mp4' % (
@@ -193,7 +196,8 @@ class _FinishMixin:
             def closing():
                 if self._closed.is_set():
                     raise InterruptedError('Eclipse is closing')
-            made = upscale_file(video, out, long_side=long_side, interrupted=closing)
+            made = upscale_file(video, out, long_side=long_side, interrupted=closing,
+                                **({'upscaler': upscaler} if upscaler else {}))
             saved = dict(done=True, video=str(out), size='%dx%d' % (made['width'], made['height']), seconds=made.get('seconds'))
             words = 'Master copy made at %s: %s' % (saved['size'], out)
         except Exception as error:  # noqa: BLE001 - the film is there either way

@@ -74,10 +74,15 @@ export const UPSCALE_USE = ['Make a larger copy as a new creation', '生成一�
 export const UPSCALE_QUEUED = ['Queued. It appears in "Creations" when done.', '已加入队列，完成后在“作品”里。'];
 export const UPSCALE_FAILED = ['Could not start upscaling: ', '无法开始放大：'];
 export function upscaleChoices(row, offer) {
-    return [['upscale', offer?.offer(row), {}], ['upscale-4k', upscale4kOffer(row), {to: '4k'}]]
+    // 4K two ways (8 Dec 2026): a quick preview (RelayVSR, about a minute for 5 s) to check, then the best copy
+    // (Kandinsky Video SR 2.0, about five minutes for 5 s).
+    const big = upscale4kOffer(row);
+    return [['upscale', offer?.offer(row), {}, ['Upscale to {size}', '放大到 {size}']],
+            ['upscale-4k-quick', big, {to: '4k-quick'}, ['Quick 4K preview ({size})', '快速 4K 预览（{size}）']],
+            ['upscale-4k', big, {to: '4k'}, ['Upscale to 4K, best quality ({size})', '放大到 4K，最佳画质（{size}）']]]
         .filter(([, larger]) => larger)
-        .map(([id, larger, options]) => {
+        .map(([id, larger, options, [en, zh]]) => {
             const size = `${larger.width} × ${larger.height}`;
-            return {id, width: larger.width, height: larger.height, options, label: ['Upscale to {size}', '放大到 {size}', { size }]};
+            return {id, width: larger.width, height: larger.height, options, label: [en, zh, { size }]};
         });
 }

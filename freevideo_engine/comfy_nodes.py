@@ -201,8 +201,8 @@ class FreeVideoGenerate(io.ComfyNode):
         refine_from = optional_text(refine_from)
         if optional_text(upscale_from):
             # The bridge reads the finished video's own request; the node's widgets do not apply.
-            return (True if optional_text(upscale_to) in (None, '', '4k', *FACE_DETAILS)
-                    else 'Upscale size must be empty, 4k, detail or detail-strong')
+            return (True if optional_text(upscale_to) in (None, '', '4k', '4k-quick', *FACE_DETAILS)
+                    else 'Upscale size must be empty, 4k, 4k-quick, detail or detail-strong')
         try:
             options = request_options(continue_from, node_frames(frames))
             if fast_mode_option(fast_mode):
@@ -260,7 +260,7 @@ class FreeVideoGenerate(io.ComfyNode):
         upscale_from = optional_text(upscale_from)
         upscale_to = optional_text(upscale_to) if upscale_from else None
         # The 4K size is made by a small frame-wise model beside whatever else is loaded (frame_upscale).
-        frames_upscale = upscale_to == '4k'
+        frames_upscale = upscale_to in ('4k', '4k-quick')   # best (Kandinsky) or quick preview (RelayVSR)
         # A face-detail pass (fork addition): the clip is drawn again part of the way with this request's own
         # description, seed and LoRAs (face_detail sends it).
         face_detail = upscale_to if upscale_to in FACE_DETAILS else None
@@ -490,7 +490,7 @@ class FreeVideoGenerate(io.ComfyNode):
                 **({'hide_tail': True} if hide_tail is True else {}),
                 **({'allow_empty_prompt': True} if allow_empty_prompt is True else {}),
                 **({'upscale_from': upscale_from} if upscale_from else {}),
-                **({'upscale_to': '4k'} if frames_upscale else {}),
+                **({'upscale_to': upscale_to} if frames_upscale else {}),
                 **({'upscale_detail': face_detail} if face_detail else {}),
                 **step_cache_option(step_cache),
                 **upscale_option(upscale_factor),

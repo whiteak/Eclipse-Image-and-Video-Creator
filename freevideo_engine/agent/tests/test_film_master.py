@@ -44,7 +44,7 @@ class Master(unittest.TestCase):
                 thread.join(5)
 
     def test_the_script_may_ask_for_4k_or_none(self):
-        for good in ('1080p', '4k', 'off'):
+        for good in ('1080p', '4k', '4k-quick', 'off'):
             drama.check(dict(PLAY, master=good))
         with self.assertRaises(drama.Screenplay):
             drama.check(dict(PLAY, master='8k'))
@@ -73,6 +73,15 @@ class Master(unittest.TestCase):
             films.records['d1']['state']['screenplay']['master'] = '4k'
             self.run_master(films)
         self.assertEqual(calls, [(Path('/out/finished/film-my-brand-speech.mp4'), 'film-my-brand-speech-4k.mp4', 3840)])
+
+    def test_a_quick_4k_master_uses_relayvsr(self):
+        films, calls = self.films(master='4k-quick'), []
+        def upscale_file(video, out, *, long_side, interrupted=None, upscaler=None):
+            calls.append((Path(out).name, long_side, upscaler))
+            return dict(width=3840, height=2160)
+        with mock.patch('freevideo_engine.comfy_bridge.upscale_file', upscale_file):
+            self.run_master(films)
+        self.assertEqual(calls, [('2026-01-01-' + '0' * 32 + '-4k-quick.mp4', 3840, 'relayvsr')])
 
     def test_cuts_joined_before_master_copies_are_left_alone(self):
         films = self.films()

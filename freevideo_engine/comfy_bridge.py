@@ -1281,8 +1281,11 @@ def argument(arguments, flag, default=None):
     return arguments[arguments.index(flag) + 1] if flag in arguments else default
 
 
+# The 4K sizes: '4k' = best (Kandinsky Video SR 2.0), '4k-quick' = a quick preview (RelayVSR, about 6x faster), 8 Dec 2026.
+QUICK_4K = {'4k': None, '4k-quick': 'relayvsr'}
+
 def upscale_frames(upscale_from, output_directory, *, source=None, environ=None, progress=None, interrupted=None,
-                   release_models=None, comfy_metadata=None):
+                   release_models=None, comfy_metadata=None, upscaler=None):
     """A finished 24 fps video made a new work at the 4K size by frame_upscale: its own description, seed and length,
     every frame enlarged by the small model, its sound copied as is. Returns the new video's path."""
     from .comfy_continuation import optional_text
@@ -1355,7 +1358,7 @@ def upscale_frames(upscale_from, output_directory, *, source=None, environ=None,
         from .kandinsky_upscale import upscale_or_fallback
         result = upscale_or_fallback(
             video, output, width, height, progress=send, release_models=release, interrupted=interrupted,
-            environ=environ, cuda=backend == 'cuda',
+            environ=environ, cuda=backend == 'cuda', prefer=upscaler,
             fallback=lambda: frame_upscale.upscale(video, output, root=root, device=backend, python=machine['python'],
                                                    environ=environment, progress=send, interrupted=interrupted,
                                                    release_models=release))
@@ -1386,7 +1389,7 @@ def upscale_frames(upscale_from, output_directory, *, source=None, environ=None,
         write_debug(output, bridge=state)
 
 
-def upscale_file(video, output, *, long_side=1920, source=None, environ=None, interrupted=None):
+def upscale_file(video, output, *, long_side=1920, source=None, environ=None, interrupted=None, upscaler=None):
     """A joined or finished film made larger (Kandinsky Video SR 2.0, else frame_upscale's Real-ESRGAN general x4v3)
     into output, long side long_side (1920: a 1080p master), its sound copied as is. Returns the worker's summary.
     Used by films after the join; a graphics card is needed, and the caller waits until no render is running."""
@@ -1405,7 +1408,7 @@ def upscale_file(video, output, *, long_side=1920, source=None, environ=None, in
     # Kandinsky Video SR 2.0 by default (8 Dec 2026); the small frame-wise model when it cannot run here.
     from .kandinsky_upscale import upscale_or_fallback
     return upscale_or_fallback(
-        video, output, width, height, interrupted=interrupted, environ=environ, cuda=backend == 'cuda',
+        video, output, width, height, interrupted=interrupted, environ=environ, cuda=backend == 'cuda', prefer=upscaler,
         fallback=lambda: frame_upscale.upscale(video, output, root=root, device=backend, python=machine['python'],
                                                environ=environment, interrupted=interrupted, long_side=long_side))
 
@@ -1429,15 +1432,16 @@ def generate(prompt, width, height, seconds, seed, output_directory, *,
     from .comfy_environment import control_process
     if control_process(environ):
         raise RuntimeError('Generation requires a dispatched executor')
-    if upscale_to not in (None, '', '4k'):
-        raise ValueError('Upscale size must be 4k')
+    if upscale_to not in (None, '', *QUICK_4K):
+        raise ValueError('Upscale size must be 4k or 4k-quick')
     from .refine_schedule import DETAILS
     if upscale_detail is not None and (upscale_detail not in DETAILS or upscale_to or not upscale_from):
         raise ValueError('A face-detail pass is detail or detail-strong, of a clip')
     if upscale_to:
         # The 4K size: a small frame-wise model, not a generation (frame_upscale).
         return upscale_frames(upscale_from, output_directory, source=source, environ=environ, progress=progress,
-                              interrupted=interrupted, release_models=release_models, comfy_metadata=comfy_metadata)
+                              interrupted=interrupted, release_models=release_models, comfy_metadata=comfy_metadata,
+                              upscaler=QUICK_4K[upscale_to])
     from .tiers import STEP_CACHES
     from .two_pass import SCALES
     if upscale_factor not in SCALES:

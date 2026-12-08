@@ -46,7 +46,9 @@ def spare_days(environ=None):
         return SPARE_DAYS
 
 
-MASTERS = {'1080p': 1920, '4k': 3840, 'off': None}
+MASTERS = {'1080p': 1920, '4k': 3840, '4k-quick': 3840, 'off': None}
+# Which upscaler a master uses: Kandinsky by default; '4k-quick' is the RelayVSR preview (8 Dec 2026).
+MASTER_UPSCALERS = {'4k-quick': 'relayvsr'}
 DEFAULT_MASTER = 'off'   # Jason, 7 Dec 2026: no upscale unless a film asks (the page already sent off)
 MASTER_WAIT = 6 * 3600
 SCORE_EXTRA = 8.   # seconds of score past the film's end, for the end card's hold (the finisher fades it out)
