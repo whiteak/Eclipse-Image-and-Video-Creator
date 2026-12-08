@@ -195,3 +195,14 @@ class Lengths(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WrittenLines(unittest.TestCase):
+    def test_a_takes_lines_come_from_the_script_not_the_productions_shot(self):
+        from freevideo_engine.agent import productions
+        state = dict(shots=[dict(id='party', takes=[])],
+                     screenplay=dict(shots=[dict(id='party', lines=[dict(who='s', line='Your night, handled.')]),
+                                            dict(id='walk', action='walks')]))
+        self.assertEqual(productions.written_lines(state, 'party'), ['Your night, handled.'])
+        self.assertEqual(productions.written_lines(state, 'walk'), [])
+        self.assertEqual(productions.written_lines(state, 'gone'), [])
