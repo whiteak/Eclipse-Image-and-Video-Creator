@@ -202,10 +202,14 @@ class _ShotsMixin:
         subject = (resolved.get('subjects') or [{}])[0]
         words = []
         trigger = link.get('trigger_words') or link.get('trigger')
-        if isinstance(trigger, str) and trigger.strip():
-            words.append(trigger.strip() + '.')
-        if subject.get('name') and (subject.get('description') or '').strip():
-            words.append('%s is %s.' % (subject['name'], subject['description'].strip().rstrip('.')))
+        trigger = trigger.strip().rstrip('.,') if isinstance(trigger, str) else ''
+        name, description = subject.get('name'), (subject.get('description') or '').strip().rstrip('.')
+        # The trigger sits inside a sentence about the person: on its own ("scrlttv woman.") the video model read it out
+        # as speech, made-up talking in every take of a shot (8 Dec 2026).
+        if name and description:
+            words.append('%s%s is %s.' % (name, ', a %s,' % trigger if trigger else '', description))
+        elif trigger:
+            words.append('%s is a %s.' % (name or 'The person on screen', trigger))
         suffix = drama.above_chest(link.get('prompt_suffix')) if isinstance(link.get('prompt_suffix'), str) else None
         if suffix:
             words.append(suffix.strip().rstrip('.') + '.')
