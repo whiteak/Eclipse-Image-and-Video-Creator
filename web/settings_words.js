@@ -100,7 +100,9 @@ export const SECTIONS = [
         {id: 'appearance', icon: 'palette', name: ['Appearance', '外观']},
         {id: 'assistant', icon: 'auto', name: ['Assistant', '助手']},
         {id: 'brand', icon: 'img', name: ['Brand', '品牌']},
-        {id: 'storage', icon: 'disk', name: ['Storage', '存储']}]},
+        {id: 'films', icon: 'check', name: ['Films & checks', '影片与检查']},
+        {id: 'storage', icon: 'disk', name: ['Storage', '存储']},
+        {id: 'adult', icon: 'key', name: ['18+ content', '18+ 内容']}]},
     {group: ['Maintenance', '维护'], items: [
         {id: 'health', icon: 'shield', name: ['Page check', '页面检查']},
         {id: 'advanced', icon: 'wrench', name: ['Advanced', '高级']},

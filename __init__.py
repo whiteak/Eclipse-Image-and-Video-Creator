@@ -120,6 +120,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] 18+ routes not registered: %s', error)
     try:
+        # Film switches that used to be start-up variables, now in Settings (fork addition).
+        from .freevideo_engine.switches import register as switch_routes
+        switch_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Film switch routes not registered: %s', error)
+    try:
         # Take Report Card: checks every finished take (fork addition).
         from .freevideo_engine.report_card import register as report_card_routes
         report_card_routes()

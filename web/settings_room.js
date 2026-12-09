@@ -757,6 +757,46 @@ export async function openSetup(options) {
             groupNote(t('Notices carry only the film title and whether it is ready or stopped.', '通知只包含影片标题和是否完成或停止。')));
         void load();
     }
+    // Films & checks: behaviours that used to need an environment variable set before the start (switches.py).
+    {
+        const films = pane('films', t('Films & checks', '影片与检查'));
+        const send = (body) => api.fetchApi('/freevideo/switches', {method: body ? 'POST' : 'GET', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, ...(body ? {body: JSON.stringify(body)} : {})});
+        const say = el('p', 'st-note'); say.setAttribute('role', 'status');
+        const body = el('div'); body.style.cssText = 'display:flex;flex-direction:column;gap:14px;padding:12px 14px';
+        const save = async (id, value) => {
+            const response = await send({[id]: value}).catch(() => null);
+            const answer = response ? await response.json().catch(() => ({})) : {};
+            say.textContent = response?.ok ? t('Saved. Films started from now use it.', '已保存，之后开始的影片将使用。') : (answer.error || t('Could not save.', '没能保存。'));
+            say.style.color = response?.ok ? '' : 'var(--fv-bad, #ff8a80)';
+            if (response?.ok) show(answer);
+        };
+        const show = state => {
+            body.replaceChildren();
+            for (const item of state.switches) {
+                const label = el('label', 'st-label'); label.style.cssText = 'display:flex;flex-direction:column;gap:4px';
+                let input;
+                if (item.kind === 'toggle') {
+                    input = el('input'); input.type = 'checkbox'; input.checked = !!item.value; input.onchange = () => save(item.id, input.checked);
+                    const line = el('span'); line.style.cssText = 'display:flex;gap:10px;align-items:center'; line.append(input, el('span', '', item.title)); label.append(line);
+                } else if (item.kind === 'choice') {
+                    input = el('select'); for (const [value, name] of item.choices) { const option = el('option', '', name); option.value = value; input.append(option); }
+                    input.value = item.value || ''; input.onchange = () => save(item.id, input.value);
+                    label.append(el('span', '', item.title), input);
+                } else {
+                    input = el('input'); input.type = 'text'; input.value = item.value || ''; input.style.maxWidth = '120px'; input.spellcheck = false; input.autocomplete = 'off';
+                    input.onchange = () => save(item.id, input.value.trim());
+                    label.append(el('span', '', item.title), input);
+                }
+                input.disabled = !!item.fixed;
+                label.append(el('small', 'st-note', item.help + (item.fixed ? t(' Fixed by a setting made outside Eclipse.', ' 已由 Eclipse 外部的设置固定。') : '')));
+                body.append(label);
+            }
+            body.append(say);
+        };
+        films.append(groupHead(t('How films are checked and finished', '影片的检查与收尾')), card(body),
+            groupNote(t('These used to be hidden start-up settings. The defaults are the ones proven on real films.', '这些原本是隐藏的启动设置，默认值已在真实影片中验证。')));
+        void send().then(r => r.json()).then(state => { if (state?.switches) show(state); }).catch(() => {});
+    }
     // 18+ content: one switch, off by default; on, its add-ons can be downloaded and show in the LoRA lists.
     {
         const send = (body) => api.fetchApi('/freevideo/adult', {method: body ? 'POST' : 'GET', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, ...(body ? {body: JSON.stringify(body)} : {})});
@@ -806,7 +846,8 @@ export async function openSetup(options) {
             say.textContent = response?.ok ? (on ? t('18+ content is on.', '18+ 内容已开启。') : t('18+ content is off. Its add-ons are hidden.', '18+ 内容已关闭，附加模型已隐藏。')) : (answer.error || t('Could not change it.', '未能更改。'));
             if (response?.ok) show(answer); else switchBox.checked = !on;
         };
-        storage.append(groupHead(t('18+ content', '18+ 内容')), card(body),
+        const adultPane = pane('adult', t('18+ content', '18+ 内容'));
+        adultPane.append(groupHead(t('18+ content', '18+ 内容')), card(body),
             groupNote(t('Off by default. Adults only: descriptions that point at anyone under 18 are refused. You are responsible for following the law where your videos are sold.', '默认关闭。仅限成人：指向未满 18 岁者的描述会被拒绝。你需自行遵守视频销售地的法律。')));
         void load();
     }

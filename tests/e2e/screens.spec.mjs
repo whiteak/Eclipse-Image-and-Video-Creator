@@ -175,6 +175,39 @@ test('Home, Video, Pictures, Films, Cast, Edit, Creations and Settings open clea
     expect(diagnostics.console).toEqual([]);
 });
 
+test('Sound Studio opens with its tabs, and Settings shows the film switches and 18+ content off', async ({ page }) => {
+    const diagnostics = await openEclipse(page);
+
+    await nav(page, 'Sound Studio').click();
+    const studio = page.getByRole('dialog', { name: 'Sound Studio', exact: true });
+    await expect(studio).toBeVisible();
+    await expect(button(studio, 'Set up sound effects')).toBeVisible();
+    await studio.getByRole('tab', { name: 'Music', exact: true }).click();
+    await expect(button(studio, 'Make music')).toBeVisible();
+    await studio.getByRole('tab', { name: 'Library', exact: true }).click();
+    await expect(studio.getByText('Nothing yet.', { exact: false })).toBeVisible();
+    await shot(page, '07-sound-studio');
+    await button(studio, '← Back').click();
+    await expect(studio).toBeHidden();
+
+    await nav(page, 'Settings').click();
+    const settings = page.getByRole('dialog', { name: 'Eclipse settings' });
+    await expect(settings).toBeVisible();
+    await button(settings, 'Films & checks').click();
+    await expect(settings.getByRole('checkbox', { name: 'Redraw faces that fall under the pass mark' })).toBeChecked();
+    await expect(settings.getByRole('checkbox', { name: 'Score turned faces against side and three-quarter card pictures' })).not.toBeChecked();
+    await button(settings, '18+ content').click();
+    const allow = settings.getByRole('checkbox', { name: 'Allow 18+ content' });
+    await expect(allow).not.toBeChecked();
+    // The first press only asks; the switch stays off until it is pressed again.
+    await allow.click();
+    await expect(allow).not.toBeChecked();
+    await expect(settings.getByText('Press again to confirm', { exact: false })).toBeVisible();
+    await shot(page, '07-settings-18plus');
+
+    expect(diagnostics.uncaught).toEqual([]);
+});
+
 test('paste a two-shot screenplay and finish it with a branded end card', async ({ page }) => {
     const { state } = await startFilm(page, 'E2E end card', true);
     expect(state.shots.map(s => s.id)).toEqual(shotIds);
