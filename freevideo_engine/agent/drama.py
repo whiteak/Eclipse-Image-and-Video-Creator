@@ -849,9 +849,19 @@ def size_conflict(shot):
     return None
 
 
+# Mid-thigh framing words get the mid-thigh policy without asking for it (PC pilot, 10 Dec 2026, Scarlett at a bar):
+# "medium long shot, mid-thigh up" came out full length with boots in 0/12 frames, the policy held mid-thigh in 12/12 at
+# two seeds, faces all passing. Waist-up (both came out mid-thigh) and full-body wide (both already right) stay opt-in.
+THIGH_WORDS = re.compile(r'\b(medium long|mid[- ]?thigh|thigh[- ]?up)\b', re.I)
+
+
 def shot_size(play, shot):
     """The shot's SHOT_SIZES policy when it applies (one person, one generation, structured), else None."""
-    size = SHOT_SIZES.get(shot.get('shot_size'))
+    name = shot.get('shot_size')
+    if name is None and THIGH_WORDS.search(shot.get('framing') or '') and not any(
+            pattern.search(shot.get('framing') or '') for size, pattern in SIZE_WORDS if size != 'medium_long_thigh'):
+        name = 'medium_long_thigh'
+    size = SHOT_SIZES.get(name)
     if size is None or shot.get('prompt') or shot.get('cuts') or shot.get('continue') or len(cast(play, shot)) != 1:
         return None
     return size

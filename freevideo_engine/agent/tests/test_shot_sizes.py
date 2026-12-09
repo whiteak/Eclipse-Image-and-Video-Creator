@@ -87,6 +87,15 @@ class ShotSizes(unittest.TestCase):
         raw = film('medium_waist', prompt='A raw prompt.')
         self.assertEqual(self.prompt(raw), 'A raw prompt.')
 
+    def test_mid_thigh_words_use_the_policy_by_themselves(self):
+        # 10 Dec 2026 pilot: the policy held mid-thigh 12/12 at two seeds where the words alone came out full length.
+        text = self.prompt(film(framing='medium long shot, mid-thigh up'))
+        self.assertIn(drama.SHOT_SIZES['medium_long_thigh']['hold'], text)
+        self.assertNotIn('over-knee boots', text)
+        for framing in ('medium shot, waist-up', 'full-body wide shot', 'medium full shot, knees up'):
+            self.assertNotIn('mid-thigh up for the whole shot', self.prompt(film(framing=framing)), framing)
+        self.assertNotIn('mid-thigh up for the whole shot', self.prompt(film(framing='mid-thigh up', people=('ann', 'bo'))))
+
     def test_validation(self):
         bad = film('medium_waist', framing='close-up, head and shoulders')
         with self.assertRaises(drama.Screenplay) as caught:
