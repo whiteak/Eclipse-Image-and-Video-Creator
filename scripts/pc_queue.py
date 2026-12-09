@@ -134,6 +134,7 @@ def link_cards(eclipse, play):
 
 
 def run_film(step, eclipse, folder, clock, sleep):
+    (folder / (step['id'] + '.json')).unlink(missing_ok=True)   # a film that does not start must not leave an old run's view to compare
     play = json.loads(Path(step['script']).read_text(encoding='utf-8'))
     request = {'screenplay': play['screenplay']} if isinstance(play.get('screenplay'), dict) else {'screenplay': play}
     if step.get('title'):

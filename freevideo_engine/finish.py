@@ -409,7 +409,18 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None, captions=
     accent = film_captions.accent_of(folder, preset) if (caption_style or line) else None
     own = preset.get('captions') if isinstance(preset.get('captions'), dict) else {}
     brand_font = folder / own['font'] if isinstance(own.get('font'), str) and (folder / own['font']).resolve().is_relative_to(folder.resolve()) else None
-    motion = card_motion.Motion(card, style, logo, mask, float((preset.get('logo') or {}).get('delay') or 0), line, accent,
+    drawn = card
+    if style != 'fade' and layers:
+        # A reveal finds the card's lines in one picture: a card whose lettering comes as layers (the 7 Sins wide card
+        # keeps its headline, offer and "coming soon" in three) is put together first, or those lines would be lost.
+        drawn = card.astype(np.float32)
+        for picture, _ in layers:
+            a = picture[..., 3:4].astype(np.float32) / 255
+            rgb = drawn[..., :3] * drawn[..., 3:4] / 255 * (1 - a) + picture[..., :3] * a
+            alpha = drawn[..., 3:4] / 255 * (1 - a) + a
+            drawn = np.concatenate([rgb / np.maximum(alpha, 1e-6), alpha * 255], -1)
+        drawn = drawn.clip(0, 255).astype(np.uint8)
+    motion = card_motion.Motion(drawn, style, logo, mask, float((preset.get('logo') or {}).get('delay') or 0), line, accent,
                                 brand_font, compliance_top) if (style != 'fade' or line) else None
     subtitles = film_captions.Captions(film_captions.with_script(words, lines), width, height, caption_style, accent,
                                        brand_font, own.get('upper'), until=start,

@@ -99,7 +99,7 @@ class Motion:
         self.rows, backdrop, self.ink = bands(card) if self.style != 'fade' or app_line else ([], card, None)
         self.backdrop = _premultiplied(backdrop)
         self.logo, self.logo_mask, self.logo_delay = logo, logo_mask, float(logo_delay or 0)
-        self.accent = tuple(accent)
+        self.accent = tuple(accent) if accent else (255, 255, 255)
         if self.style != 'fade':
             ys, xs = np.mgrid[0:self.height, 0:self.width].astype(np.float32)
             self.slant = xs + SWEEP_SLANT * ys
