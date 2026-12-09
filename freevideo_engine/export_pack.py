@@ -166,15 +166,33 @@ def extras(video, folder, stem, words):
     return written
 
 
-def export_take(output_root, input_root, identity, brand=None):
+def export_take(output_root, input_root, identity, brand=None, choices=None):
     """The pack for a saved take in <output>/finished/pack/; with a brand preset each shape is finished with it
-    (look, end card fitted to the shape, music and loudness)."""
+    (look, end card fitted to the shape, music and loudness). choices: the film's captions, reveal, app_line and
+    lines (finish.finish), so every shape matches the finished film."""
     from .activity import track
     with track('export', 'Export sizes · ' + identity) as progress:
-        return _export_take(output_root, input_root, identity, brand, progress)
+        return _export_take(output_root, input_root, identity, brand, progress, choices or {})
 
 
-def _export_take(output_root, input_root, identity, brand, progress):
+def pack_choices(body):
+    """The captions and end card choices of a pack request, checked: unknown values are left out."""
+    from .card_motion import REVEALS
+    from .film_captions import STYLES
+    found = {}
+    if body.get('captions') in STYLES + ('off',):
+        found['captions'] = body['captions']
+    if body.get('reveal') in REVEALS:
+        found['reveal'] = body['reveal']
+    if isinstance(body.get('app_line'), str):
+        found['app_line'] = body['app_line'][:60]
+    lines = body.get('lines')
+    if isinstance(lines, list) and found.get('captions') not in (None, 'off'):
+        found['lines'] = [line[:2000] for line in lines[:200] if isinstance(line, str)]
+    return found
+
+
+def _export_take(output_root, input_root, identity, brand, progress, choices):
     import shutil
     import tempfile
     from .report_card import take_folder
@@ -201,7 +219,7 @@ def _export_take(output_root, input_root, identity, brand, progress):
         progress(.4)
         for index, shaped in enumerate(shaped_all):
             out = pack / Path(shaped).name.replace(stem, '%s-%s' % (stem, brand), 1)
-            finish(shaped, out, folder, preset, words, saturation=saturation)
+            finish(shaped, out, folder, preset, words, saturation=saturation, **choices)
             videos.append(str(out))
             progress(.4 + .6 * (index + 1) / len(shaped_all))
         return dict(videos=videos, files=more)
@@ -226,7 +244,7 @@ def register():
         try:
             body = await request.json()
             result = await asyncio.to_thread(export_take, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
-                                             body.get('id'), body.get('brand') or None)
+                                             body.get('id'), body.get('brand') or None, pack_choices(body))
         except (ValueError, TypeError, AttributeError, KeyError) as error:
             raise web.HTTPBadRequest(text=str(error)) from error
         except OSError as error:

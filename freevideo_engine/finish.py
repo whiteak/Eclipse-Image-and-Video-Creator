@@ -198,9 +198,10 @@ def _risen(layer, show):
     return moved, min(1., show / FADE), rise
 
 
-def compose(frame, t, start, card, logo, logo_mask, layers=(), logo_delay=0., outro=None):
+def compose(frame, t, start, card, logo, logo_mask, layers=(), logo_delay=0., outro=None, motion=None):
     """The end card over one finished frame at time t (seconds). `layers` are (RGBA picture, delay in seconds) drawn
-    over the card one after another, each fading and rising in on its own; `logo_delay` holds the logo back likewise."""
+    over the card one after another, each fading and rising in on its own; `logo_delay` holds the logo back likewise.
+    `motion` (card_motion.Motion): an animated reveal in place of the fade and rise, and the app line."""
     import numpy as np
     if t < start:
         return frame
@@ -209,6 +210,8 @@ def compose(frame, t, start, card, logo, logo_mask, layers=(), logo_delay=0., ou
         gone = min(1., (t - start - outro['after']) / outro['fade']) if outro['fade'] else 1.
         image *= 1 - gone * gone * (3 - 2 * gone)
     show = t - start - .15
+    if show > 0 and motion is not None and motion.style != 'fade':
+        return motion.draw(image, show).clip(0, 255).astype(np.uint8)
     if show > 0:
         layer, alpha, rise = _risen(card, show)
         a = layer[..., 3:4].astype(np.float32) / 255 * alpha
@@ -230,6 +233,8 @@ def compose(frame, t, start, card, logo, logo_mask, layers=(), logo_delay=0., ou
                 glow *= logo_mask[..., None]
             glow *= alpha
             image = 255 - (255 - image) * (255 - glow) / 255     # screen blend, as the app draws its logo
+        if motion is not None:
+            image = motion.extras(image, t - start - .15)
     return image.clip(0, 255).astype(np.uint8)
 
 
@@ -328,8 +333,10 @@ def _held(video, total):
 MAX_RATE, BUFFER = '16M', '32M'   # finished-film bitrate cap (libx264 VBV)
 
 
-def finish(video, out, folder, preset, words, seed=0, saturation=None):
-    """Writes the finished take to `out`; returns (card start in seconds, saturation used)."""
+def finish(video, out, folder, preset, words, seed=0, saturation=None, captions=None, reveal=None, app_line=None, lines=None):
+    """Writes the finished take to `out`; returns (card start in seconds, saturation used).
+    captions, reveal, app_line: the film's own choices (screenplay caption_style, end_card_motion, app_line) over the
+    brand's; lines: the script's spoken lines, so the captions use its wording."""
     import av
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
@@ -357,15 +364,21 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
     card = Image.new('RGBA', (width, height))
     card.paste(design.resize((cw, ch), Image.LANCZOS), (ox, oy))
     card = _to_edges(card, ox, oy, cw, ch)
+    compliance_top = None
     if preset.get('compliance'):
         draw = ImageDraw.Draw(card)
         try:
             font = ImageFont.truetype('arial.ttf', max(14, height // 64))
         except OSError:
-            font = ImageFont.load_default()
+            try:   # no Arial (Linux, macOS): Eclipse's own sans rather than a tiny bitmap font
+                from .film_captions import FONT
+                font = ImageFont.truetype(str(FONT), max(14, height // 64))
+            except OSError:
+                font = ImageFont.load_default()
         text = preset['compliance']
         box = draw.textbbox((0, 0), text, font=font)
-        draw.text(((width - box[2]) // 2, height - box[3] - height // 40), text, font=font, fill=(255, 255, 255, 220))
+        compliance_top = height - box[3] - height // 40
+        draw.text(((width - box[2]) // 2, compliance_top), text, font=font, fill=(255, 255, 255, 220))
     card = np.asarray(card)
     # Layers: parts of the card as full-card pictures that come in one after another ({"file", "delay" seconds}).
     layers = []
@@ -390,6 +403,16 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
             shaped = Image.new('L', (width, height))
             shaped.paste(Image.open(folder / spec['mask']).convert('L').resize((cw, ch)), (ox, oy))
             mask = np.asarray(shaped, np.float32) / 255
+    from . import card_motion, film_captions
+    style, line = card_motion.reveal_of(preset, reveal), card_motion.app_line_of(preset, app_line)
+    caption_style = film_captions.style_of(preset, captions)
+    accent = film_captions.accent_of(folder, preset) if (caption_style or line) else None
+    own = preset.get('captions') if isinstance(preset.get('captions'), dict) else {}
+    brand_font = folder / own['font'] if isinstance(own.get('font'), str) and (folder / own['font']).resolve().is_relative_to(folder.resolve()) else None
+    motion = card_motion.Motion(card, style, logo, mask, float((preset.get('logo') or {}).get('delay') or 0), line, accent,
+                                brand_font, compliance_top) if (style != 'fade' or line) else None
+    subtitles = film_captions.Captions(film_captions.with_script(words, lines), width, height, caption_style, accent,
+                                       brand_font, own.get('upper'), until=start) if caption_style and words else None
     rate = 48000
     voice = read_audio(video, rate)
     music = read_audio(folder / preset['music'], rate, float(preset.get('music_start', 0))) if preset.get('music') else None
@@ -413,9 +436,11 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None):
             if neutral:
                 frame = neutral_skin(frame, float(neutral.get('white_balance', 0)), float(neutral.get('skin_saturation', 1)),
                                      float(neutral.get('skin_shift', 0)))
-            return compose(look(frame, saturation, float(preset.get('sharpen', 0)), grain, noise if grain else rng),
-                           index / fps, start, card, logo, mask, layers,
-                           float((preset.get('logo') or {}).get('delay') or 0), outro)
+            frame = look(frame, saturation, float(preset.get('sharpen', 0)), grain, noise if grain else rng)
+            if subtitles is not None:   # after the look, so no grain or sharpening lands on the lettering
+                frame = subtitles.over(frame, index / fps)
+            return compose(frame, index / fps, start, card, logo, mask, layers,
+                           float((preset.get('logo') or {}).get('delay') or 0), outro, motion)
 
         # Frames are worked on several at a time and written in order: one at a time a 35 s film took about five
         # minutes, long enough to look stuck. The grain is drawn here, in frame order, so the picture is the same as before.
@@ -604,15 +629,16 @@ def remove_brand(input_root, name):
     return dict(id=folder.name, kept=str(target))
 
 
-def finish_take(output_root, input_root, identity, name, music=None):
+def finish_take(output_root, input_root, identity, name, music=None, **choices):
     """Finishes a saved take with a brand preset into <output>/finished/; returns the file and the card start.
-    music: a sound file (such as the film's own score) played under the film in place of the preset's music."""
+    music: a sound file (such as the film's own score) played under the film in place of the preset's music.
+    choices: captions, reveal, app_line, lines (see finish)."""
     from .activity import track
     with track('finish', 'Brand finish · ' + str(identity)):
-        return _finish_take(output_root, input_root, identity, name, music)
+        return _finish_take(output_root, input_root, identity, name, music, **choices)
 
 
-def _finish_take(output_root, input_root, identity, name, music=None):
+def _finish_take(output_root, input_root, identity, name, music=None, **choices):
     from .report_card import take_folder, speech
     from .subtitle_ears import decode_mono
     folder, preset = brand(input_root, name)
@@ -624,7 +650,7 @@ def _finish_take(output_root, input_root, identity, name, music=None):
     except Exception:   # no speech checker or no sound: the card goes 2.5 s before the end
         words = []
     out = Path(output_root) / 'finished' / ('%s-%s-%s.mp4' % (identity.replace('/', '-'), name, words and 'speech' or 'quiet'))
-    start, saturation = finish(video, out, folder, preset, words)
+    start, saturation = finish(video, out, folder, preset, words, **choices)
     return dict(video=str(out), card_start=round(start, 2), saturation=round(saturation, 3),
                 words=' '.join(w['text'] for w in words))
 
