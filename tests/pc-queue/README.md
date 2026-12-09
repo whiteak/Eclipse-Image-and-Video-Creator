@@ -11,3 +11,13 @@ Runs a night's PC tests back to back, with Eclipse already started and nothing e
 
 `tonight.json` is the list for 9 Dec 2026. It downloads two models on first use: the stronger prompt model (17.5 GB) and
 the Sound Studio effects model (about 14 GB).
+
+## Standard test film
+
+The same short film (3 shots, fixed seeds) after every big update, set against the run before:
+
+    python scripts\pc_queue.py tests\pc-queue\standard.json --again --out C:\Projects\eclipse-tests\standard --set history=C:\Projects\eclipse-tests\standard-history --set label=<commit>
+
+The second step fails when something got worse: the film did not finish, a shot needed more takes, a new problem
+appeared, a cast face dropped by more than 0.03, or the film took over 20% longer. `standard-history\latest.md` says
+what changed in words. Do not edit `standard-film.json`: a changed film cannot be compared with earlier runs.

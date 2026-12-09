@@ -1,0 +1,26 @@
+{
+ "steps": [
+  {
+   "id": "standard",
+   "name": "Standard test film (3 shots, fixed seeds, one take each)",
+   "type": "film",
+   "script": "{here}/standard-film.json",
+   "minutes": 120
+  },
+  {
+   "id": "standard-compare",
+   "name": "Compare with the run before",
+   "type": "command",
+   "minutes": 5,
+   "run": [
+    "{python}",
+    "{repo}/scripts/pc_compare.py",
+    "{out}/standard.json",
+    "--history",
+    "{history}",
+    "--label",
+    "{label}"
+   ]
+  }
+ ]
+}

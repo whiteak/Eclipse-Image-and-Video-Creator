@@ -1,0 +1,77 @@
+{
+  "title": "Standard test film",
+  "aspect": "9:16",
+  "quality": "medium",
+  "style": "live-action, present day, a modern hotel bar at night, soft warm practical light, clean natural colour",
+  "characters": {
+    "scarlett": {
+      "name": "Scarlett",
+      "card": "Scarlett"
+    },
+    "james": {
+      "name": "James",
+      "card": "James"
+    }
+  },
+  "shots": [
+    {
+      "id": "one-talking",
+      "seconds": 6,
+      "seed": 111,
+      "takes": 1,
+      "cast": [
+        "scarlett"
+      ],
+      "framing": "medium close-up, chest up",
+      "action": "Scarlett sits at the bar, turns her head to the camera and speaks.",
+      "camera": "A still camera",
+      "lines": [
+        {
+          "who": "scarlett",
+          "line": "You made it. I was starting to wonder.",
+          "how": "says warmly"
+        }
+      ],
+      "sound": "quiet bar room tone, soft glassware"
+    },
+    {
+      "id": "two-talking",
+      "seconds": 8,
+      "seed": 222,
+      "takes": 1,
+      "cast": [
+        "scarlett",
+        "james"
+      ],
+      "framing": "medium shot, waist up",
+      "action": "Scarlett and James sit side by side at the bar. James speaks to her, then Scarlett answers.",
+      "camera": "A still camera",
+      "lines": [
+        {
+          "who": "james",
+          "line": "Traffic was a nightmare.",
+          "how": "says with a small smile"
+        },
+        {
+          "who": "scarlett",
+          "line": "Then the first round is yours.",
+          "how": "replies lightly"
+        }
+      ],
+      "sound": "quiet bar room tone"
+    },
+    {
+      "id": "action",
+      "seconds": 6,
+      "seed": 333,
+      "takes": 1,
+      "cast": [
+        "james"
+      ],
+      "framing": "medium shot, waist up",
+      "action": "James walks in from the left, stops at the bar and rests one hand on the counter.",
+      "camera": "A slow push in",
+      "sound": "footsteps on a hard floor, quiet bar room tone"
+    }
+  ]
+}
