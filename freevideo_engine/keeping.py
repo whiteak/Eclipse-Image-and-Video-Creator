@@ -5,7 +5,8 @@ ntfy topic (https://ntfy.sh/<topic>, read by the free ntfy phone app). Only the 
 sent. Nothing is sent until an address is set.
 
 Backups: once a day (and when asked) the things that cannot be made again are copied to a folder the user picked:
-cast cards with their pictures and voices, films' scripts and records, brand presets, and LoRAs. Only new or changed
+cast cards with their pictures and voices, films' scripts and records, brand presets, LoRAs, the editor's projects
+(with their imported media, pictures and LUTs), finished masters, and the sound and music made here. Only new or changed
 files are copied, so a backup after the first is quick; nothing in the backup folder is ever deleted.
 
 Settings live in ~/.eclipse/keeping.json: {"notify_url": "https://ntfy.sh/...", "backup_folder": "D:\\Eclipse-backup"}.
@@ -85,7 +86,12 @@ def sources(output_root, input_root, loras=None):
             ('films', output_root / 'FreeVideo' / '.agent' / 'jobs' / 'productions'),
             ('cast-media', input_root / 'freevideo' / 'agent'),
             ('brands', input_root / 'eclipse-brands'),
-            ('lora-studio', input_root / 'lora-studio')]
+            ('lora-studio', input_root / 'lora-studio'),
+            # Added 9 Dec 2026 (audit): edits, finished masters and made sound were lost with the drive.
+            ('editor', output_root / 'FreeVideo' / '.editor'),
+            ('finished', output_root / 'finished'),
+            ('sound', output_root / 'freevideo-sound'),
+            ('music', output_root / 'freevideo-music')]
     for index, folder in enumerate(loras or ()):
         rows.append(('loras' if not index else 'loras-%d' % (index + 1), Path(folder)))
     return rows

@@ -705,7 +705,7 @@ export async function openSetup(options) {
         const notifyLabel = el('label', 'st-label'); notifyLabel.append(el('span', '', t('Phone notices: your ntfy address (install the free ntfy app, pick a private topic name)', '手机通知：你的 ntfy 地址（安装免费的 ntfy 应用，取一个私密主题名）')));
         const notifyUrl = el('input'); notifyUrl.type = 'text'; notifyUrl.spellcheck = false; notifyUrl.autocomplete = 'off'; notifyUrl.placeholder = 'https://ntfy.sh/your-private-topic';
         notifyLabel.append(field(notifyUrl, {mono: true}));
-        const backupLabel = el('label', 'st-label'); backupLabel.append(el('span', '', t('Backup folder: cast cards, film scripts, brands and LoRAs are copied here once a day', '备份文件夹：角色卡、影片剧本、品牌和 LoRA 每天复制到这里一次')));
+        const backupLabel = el('label', 'st-label'); backupLabel.append(el('span', '', t('Backup folder: cast cards, film scripts, brands, LoRAs, edits, finished masters and sounds are copied here once a day', '备份文件夹：角色卡、影片剧本、品牌、LoRA、剪辑项目、成片母版和声音每天复制到这里一次')));
         const backupFolder = el('input'); backupFolder.type = 'text'; backupFolder.spellcheck = false; backupFolder.autocomplete = 'off'; backupFolder.placeholder = 'D:\\Eclipse-backup';
         backupLabel.append(field(backupFolder, {mono: true}));
         const keepSave = button(t('Save', '保存'), {kind: 'fill'});

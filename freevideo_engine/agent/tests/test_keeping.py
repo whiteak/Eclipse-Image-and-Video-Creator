@@ -47,6 +47,21 @@ class Backup(unittest.TestCase):
             self.assertEqual(json.loads((target / 'last-backup.json').read_text())['kept'], 1)
 
 
+    def test_edits_masters_and_sounds_are_in_the_backup(self):
+        with tempfile.TemporaryDirectory() as root:
+            out, inp, target = Path(root) / 'out', Path(root) / 'in', Path(root) / 'backup'
+            for folder, name in (('FreeVideo/.editor/projects', 'p1.json'), ('FreeVideo/.editor/luts', 'a.cube'), ('finished', 'film-1080p.mp4'),
+                                 ('freevideo-sound/sfx-0', 'sound.mp4'), ('freevideo-music', 'score.mp4')):
+                (out / folder).mkdir(parents=True)
+                (out / folder / name).write_text('x')
+            self.assertEqual(keeping.backup(out, inp, target)['copied'], 5)
+            for kept in ('editor/projects/p1.json', 'editor/luts/a.cube', 'finished/film-1080p.mp4', 'sound/sfx-0/sound.mp4', 'music/score.mp4'):
+                self.assertTrue((target / kept).is_file(), kept)
+            fresh = Path(root) / 'new-pc'
+            self.assertEqual(keeping.restore(fresh, inp, target)['copied'], 5)
+            self.assertTrue((fresh / 'FreeVideo' / '.editor' / 'projects' / 'p1.json').is_file())
+
+
 class Restore(unittest.TestCase):
     def test_a_backup_comes_back_without_replacing_newer_files(self):
         with tempfile.TemporaryDirectory() as root:
