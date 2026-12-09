@@ -32,6 +32,7 @@ FILE = 'video.report-card.json'   # video.* is a name the library owns, so delet
 FACE_TIMEOUT = 600
 FACE_PYTHON_FALLBACK = Path(r'C:\LocalAI\facecheck\Scripts\python.exe')
 CARD_LABELS = ('face', 'front', 'other')   # The card pictures that show the face straight on.
+ANGLE_LABELS = ('three_quarter', 'side')   # The card pictures of the person turned (angle_faces()).
 
 
 class Unavailable(RuntimeError):
@@ -158,15 +159,15 @@ def cast_cards(output_root, input_root, folder, wanted=()):
     root = Path(input_root).resolve()
     for identity in dict.fromkeys(i for i in ids if i in cards):
         card = cards[identity]
-        pictures = []
+        pictures, angled = [], []
         for image in card.get('images') or ():
             name = ((image or {}).get('media') or {}).get('file')
-            if image.get('label') in CARD_LABELS and isinstance(name, str):
+            if image.get('label') in CARD_LABELS + ANGLE_LABELS and isinstance(name, str):
                 path = (root / name).resolve()
                 if path.is_relative_to(root) and path.is_file():
-                    pictures.append(str(path))
+                    (pictures if image['label'] in CARD_LABELS else angled).append(str(path))
         bar = card.get('face_bar')
-        chosen.append(dict(id=identity, name=card['name'], pictures=pictures,
+        chosen.append(dict(id=identity, name=card['name'], pictures=pictures, angled=angled,
                            bar=float(bar) if isinstance(bar, (int, float)) and 0 < bar < 1 and face_model() == 'buffalo_l' else default_bar()))
     return chosen
 
@@ -258,6 +259,9 @@ def run_faces(video, cards, step=1., mouth=None, model=None):
     model = model or face_model()
     job = dict(video=str(video), refs={card['name']: card['pictures'] for card in cards if card['pictures']}, step=step, mouth=mouth,
                model=model, root=face_root(model))
+    angles = {card['name']: card['angled'] for card in cards if card['pictures'] and card.get('angled')}
+    if angles:
+        job['angles'] = angles
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     result = subprocess.run([python, '-I', str(Path(__file__).with_name('faces.py'))], input=json.dumps(job),
                             capture_output=True, text=True, timeout=FACE_TIMEOUT, creationflags=flags)
@@ -285,7 +289,8 @@ def assign(samples, names, min_px=MIN_FACE_PX, strangers=False):
             name = face.get('name')
             if name in tracks and name not in taken and (face.get('score') or 0) >= level(SAME_PERSON):
                 taken.add(name)
-                tracks[name].append(dict(t=sample['t'], score=face['score'], x=(x0 + x1) / 2, size=y1 - y0, look=face.get('look')))
+                tracks[name].append(dict(t=sample['t'], score=face['score'], x=(x0 + x1) / 2, size=y1 - y0, look=face.get('look'),
+                                         **({'angled': True} if face.get('angled') else {})))
             elif name in tracks:
                 loose.append(face)
         if strangers:
@@ -516,6 +521,28 @@ CONVERSATION = re.compile(r'talk to each other, not to the camera|in one convers
                           r'\b(?:fac\w*|turn\w*|look\w*)(?: partly)? toward (?:each other|the other person|the others)\b', re.I)
 
 
+# Turned faces against the card's own turned pictures (9 Dec 2026). Every card made in Eclipse has a three-quarter
+# and a side view, but faces were only ever scored against the front-on pictures, so a face turned toward the other
+# person scored low and conversation shots were judged at a lowered bar. With FREEVIDEO_ANGLE_FACES=on a turned face
+# keeps its better score against a turned picture of the same card, and a conversation face scored that way is judged
+# at the card's full bar instead of the lowered one. Off until saved takes on the PC show the two agree with Jason's
+# eye (python -m freevideo_engine.report_card.angle_check compares them).
+ANGLE_SHARE = .5   # share of a face's scored seconds that must have matched a turned picture to drop the lowered bar
+
+
+def angle_faces():
+    return (os.environ.get('FREEVIDEO_ANGLE_FACES') or '').strip().lower() in ('1', 'on', 'yes', 'true')
+
+
+def use_angles(samples):
+    """Each turned face keeps its score against the card's turned pictures when that is the better one."""
+    for sample in samples or ():
+        for face in sample.get('faces') or ():
+            if isinstance(face.get('angle'), (int, float)) and face['angle'] > (face.get('score') or 0):
+                face.update(front_score=face.get('score'), score=face['angle'], angled=True)
+    return samples
+
+
 def conversation(folder):
     """Whether the take was filmed as people talking to each other (drama.EYE_LINE or its turned words)."""
     try:
@@ -529,6 +556,12 @@ def face_summary(card, track, min_px=MIN_FACE_PX, talking=False):
     if talking and track:
         turns = sorted(abs(p['look']) for p in track if isinstance(p.get('look'), (int, float)))
         middle = turns[len(turns) // 2] if turns else 0
+        if middle >= CONVERSATION_TURN and sum(1 for p in track if p.get('angled')) >= ANGLE_SHARE * len(track):
+            summary = face_summary(card, track, min_px)
+            if summary.get('scored'):
+                summary['text'] += ' Judged at the full bar: the turned face was scored against the card\'s turned pictures.'
+                summary['angled'] = True
+            return summary
         if middle >= CONVERSATION_TURN:
             bar = round(card['bar'] - gap(CONVERSATION_DROP), 2)
             far = middle >= FAR_TURN
@@ -624,6 +657,8 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
             notes.append('Speech not checked: %s' % error)
     try:
         result = run_faces(video, cards, mouth=span)
+        if angle_faces():
+            use_angles(result.get('samples'))
         if bar_unset():
             notes.append('Faces were scored with %s, whose pass mark is not set yet (FREEVIDEO_FACE_BAR); %.2f is used meanwhile.' % (face_model(), DEFAULT_BAR))
         # The lips measured are the biggest face's. With two or more faces on screen that is often the listener: the

@@ -5,12 +5,16 @@ FREEVIDEO_FACE_PYTHON, else C:\\LocalAI\\facecheck), so ComfyUI's process never 
 object on stdin and writes one on stdout; it imports nothing from Eclipse.
 
 stdin:  {"video": path, "refs": {name: [picture paths]}, "step": seconds, "mouth": optional [first, last] frame,
-         "model": optional model pack name (buffalo_l), "root": optional folder holding models/<name>/ for it}
+         "model": optional model pack name (buffalo_l), "root": optional folder holding models/<name>/ for it,
+         "angles": optional {name: [pictures of the person turned: three-quarter, side]}}
 stdout: {"fps", "frames", "width", "height", "refs": {name: pictures used}, "samples": [{"t", "faces": [...]}]}
-Each face: {"name" (closest card, or null without cards), "score" (cosine, buffalo_l), "box": [x0, y0, x1, y1]}.
+Each face: {"name" (closest card, or null without cards), "score" (cosine, buffalo_l), "box": [x0, y0, x1, y1]}, and for a
+face turned at least ANGLE_FROM with angled pictures of its card, "angle": its best score against one of them.
 """
 import json
 import sys
+
+ANGLE_FROM = .3   # a face turned this far (turn(); about 0.5 is three-quarter) is also scored against the angled pictures
 
 
 def turn(face):
@@ -51,6 +55,15 @@ def main():
             mean = np.mean(vectors, 0)
             refs[name] = mean / np.linalg.norm(mean)
 
+    # Angled pictures are kept one by one, not averaged: a three-quarter face is closest to one picture at its angle.
+    angles = {}
+    for name, paths in (job.get('angles') or {}).items():
+        for path in paths:
+            image = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
+            faces = app.get(image) if image is not None else []
+            if faces:
+                angles.setdefault(name, []).append(max(faces, key=lambda f: f.bbox[2] - f.bbox[0]).normed_embedding)
+
     capture = cv2.VideoCapture(job['video'])
     fps = capture.get(cv2.CAP_PROP_FPS) or 24.
     frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -73,9 +86,18 @@ def main():
         row = []
         for face in app.get(image):
             scores = {name: float(face.normed_embedding @ vector) for name, vector in refs.items()}
-            name = max(scores, key=scores.get) if scores else None
-            row.append(dict(name=name, score=round(scores[name], 3) if name else None,
-                            box=[round(float(v)) for v in face.bbox], look=turn(face)))
+            look = turn(face)
+            angled = {}
+            if look is not None and abs(look) >= ANGLE_FROM:
+                angled = {name: max(float(face.normed_embedding @ vector) for vector in vectors)
+                          for name, vectors in angles.items() if name in scores}
+            # The closest card counts the angled pictures too, so a turned face is not given to the wrong person.
+            name = max(scores, key=lambda key: max(scores[key], angled.get(key, -1.))) if scores else None
+            entry = dict(name=name, score=round(scores[name], 3) if name else None,
+                         box=[round(float(v)) for v in face.bbox], look=look)
+            if name in angled:
+                entry['angle'] = round(angled[name], 3)
+            row.append(entry)
         samples.append(dict(t=round(index / fps, 3), faces=row))
     mouth = []
     if job.get('mouth'):   # [first, last] frame: lip opening of the biggest face on every frame, for the lip-sync check
