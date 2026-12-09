@@ -124,6 +124,8 @@ def overlays(state, refs, clip_shots):
             row['source'] = screen_source(item)
             if 'seconds' in item or 'show' in item:
                 row['seconds'] = item.get('show', item.get('seconds'))
+            if item.get('phone', play.get('phone')):
+                row['phone'] = item.get('phone', play.get('phone'))
         else:
             row['source'] = dict(job_ref=ref)
             row['seconds'] = item.get('show', min(drama.shot_seconds(play, item), LAID_SECONDS))

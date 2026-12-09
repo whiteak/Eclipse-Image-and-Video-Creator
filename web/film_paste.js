@@ -92,7 +92,9 @@ Rules:
   like "app-booking" above: "screen" is the file name exactly as I wrote it, "seconds" how long it shows, "over" the id of
   the shot whose sound plays under it, and "line" (optional, 1 = that shot's first line) the line it starts with. It is
   never filmed: my real recording is cut in over that shot. Never write a filmed shot that shows an app or a phone screen;
-  show my recording instead, or keep the phone's screen turned away from the camera.
+  show my recording instead, or keep the phone's screen turned away from the camera. A phone screen is shown in a real
+  phone: add "phone": "studio" (the phone turning in a dark studio) or "hero" (face on, the camera pushing in) only when
+  I ask for that look; left out, the phone floats over the shot.
 - Give every character a "height_cm" (a believable adult height when I have not said), so people standing together are drawn at the right size beside each other.
 - ${cast}
 
