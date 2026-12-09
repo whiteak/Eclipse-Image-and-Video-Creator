@@ -16,6 +16,25 @@ def page(folder):
             '<body><div id="eclipse-review"></div><script type="module" src="%sreview_page.js"></script></body></html>' % base)
 
 
+def folder(served=None, here=None):
+    """The name ComfyUI serves this extension's web files under: the custom node folder's name as ComfyUI sees it, which
+    is not this checkout's own name when the folder is a link to it."""
+    web = (here or Path(__file__).resolve().parents[1]) / 'web'
+    if served is None:
+        try:
+            import nodes
+            served = nodes.EXTENSION_WEB_DIRS
+        except Exception:
+            served = {}
+    for name, path in served.items():
+        try:
+            if Path(path).resolve() == web.resolve():
+                return name
+        except OSError:
+            continue
+    return web.parent.name
+
+
 def register():
     from aiohttp import web
     from server import PromptServer
@@ -23,8 +42,6 @@ def register():
     if server is None or getattr(server, '_eclipse_review_page', False):
         return
     server._eclipse_review_page = True
-    folder = Path(__file__).resolve().parents[1].name
-
     @server.routes.get(PATH)
     async def review(request):
-        return web.Response(text=page(folder), content_type='text/html', charset='utf-8', headers={'Cache-Control': 'no-store'})
+        return web.Response(text=page(folder()), content_type='text/html', charset='utf-8', headers={'Cache-Control': 'no-store'})
