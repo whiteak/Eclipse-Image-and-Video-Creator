@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import threading
 import time
+import types
 from pathlib import Path
 
 FOLDER, PREFIX = 'freevideo-sound', 'sfx-'
@@ -26,7 +27,11 @@ MUSIC_FOLDER = 'freevideo-music'
 MODEL_REPO = 'OpenMOSS-Team/MOSS-SoundEffect-v2.0'
 MODEL_FILE = 'model_index.json'
 # Fixed: nothing in a request chooses a package, an index or a folder.
-PACKAGE = 'moss-soundeffect-v2[torch-cu128] @ git+https://github.com/OpenMOSS/MOSS-TTS.git#subdirectory=moss_soundeffect_v2'
+# The model's code at one fixed commit (9 Dec 2026): a later change by its authors never alters a set-up by itself.
+PACKAGE_COMMIT = '6d24d68d3cb785c9ce8b627e18e1ae83c162c7f0'
+PACKAGE = ('moss-soundeffect-v2[torch-cu128] @ git+https://github.com/OpenMOSS/MOSS-TTS.git@%s'
+           '#subdirectory=moss_soundeffect_v2' % PACKAGE_COMMIT)
+SETUP_BYTES = 20 * 2**30      # free room asked for before set-up starts: about 11 GB of model and a PyTorch of its own
 TORCH_INDEX = 'https://download.pytorch.org/whl/cu128'
 FETCH = ("import sys; from huggingface_hub import snapshot_download; "
          "snapshot_download(%r, local_dir=sys.argv[1])" % MODEL_REPO)
@@ -35,6 +40,7 @@ MAX_SECONDS, MAX_TEXT, MAX_JOBS = 30, 400, 20
 STEPS = 100                   # the model card's own number
 RUN_TIMEOUT = 1800
 BUSY_WAIT = 3600              # a sound waits this long for a render to finish, then says the card stayed busy
+PREEMPTIONS = 8               # a render that starts while a sound is made stops it; the sound is made again after, this often
 _JOB_ID = re.compile(r'x-[0-9a-f]{32}')
 _SFX = re.compile(r'%s/%s[0-9a-f]{32}/sound\.mp4' % (FOLDER, PREFIX))
 _MUSIC = re.compile(r'%s/[A-Za-z0-9_.-]{1,120}\.mp4' % MUSIC_FOLDER)
@@ -114,8 +120,8 @@ def _last_line(text):
 class Setup:
     """One click: a Python of its own, the model's packages, the model files. Progress is read from state()."""
 
-    def __init__(self, run=subprocess.run):
-        self.run, self.lock, self.value = run, threading.Lock(), dict(phase='idle', error='')
+    def __init__(self, run=subprocess.run, free=lambda folder: shutil.disk_usage(folder).free):
+        self.run, self.free, self.lock, self.value = run, free, threading.Lock(), dict(phase='idle', error='')
 
     def state(self):
         with self.lock:
@@ -136,6 +142,11 @@ class Setup:
     def work(self):
         import sys
         python = own_python()
+        if not ready():
+            home().mkdir(parents=True, exist_ok=True)
+            free = self.free(home())
+            if free < SETUP_BYTES:
+                return 'the drive has %.0f GB free and set-up needs about %d GB' % (free / 2**30, SETUP_BYTES // 2**30)
         if not python.is_file():
             python.parent.parent.parent.mkdir(parents=True, exist_ok=True)
             wrong = self._step('environment', [sys.executable, '-m', 'venv', str(python.parent.parent)])
@@ -178,8 +189,8 @@ class Busy(RuntimeError):
 class Effects:
     """Sound effects, one at a time, never beside a render: a job waits while the graphics card is busy."""
 
-    def __init__(self, output_root, *, run=subprocess.run, gpu_busy=None, convert=wav_to_mp4, is_ready=ready, sleep=time.sleep):
-        self.root, self.run, self.gpu_busy, self.convert = Path(output_root), run, gpu_busy or (lambda: False), convert
+    def __init__(self, output_root, *, spawn=subprocess.Popen, gpu_busy=None, convert=wav_to_mp4, is_ready=ready, sleep=time.sleep):
+        self.root, self.spawn, self.gpu_busy, self.convert = Path(output_root), spawn, gpu_busy or (lambda: False), convert
         self.is_ready, self.sleep = is_ready, sleep
         self.lock, self.jobs, self.pending, self.worker = threading.Lock(), {}, [], None
 
@@ -250,26 +261,65 @@ class Effects:
                 else:
                     job.update(state='done', phase=None, result=result)
 
-    def _make(self, job):
+    def _wait(self, job):
+        """Waits while the graphics card renders; the reason the wait ended badly, else None."""
         waited = 0
         while self.gpu_busy():
             if job['stop'].is_set():
-                return None, None
+                return 'cancelled'
             if waited >= BUSY_WAIT:
-                return 'gpu_busy', None
+                return 'gpu_busy'
             self.sleep(2)
             waited += 2
-        with self.lock:
-            job['phase'] = 'making'
+        return None
+
+    def _work(self, job, request):
+        """Runs the model in its own process. A cancel, or a render that starts, stops it at once: the card is never
+        shared. Returns (state, process output): state is 'done', 'cancelled', 'preempted' or 'timeout'."""
+        flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+        process = self.spawn([str(own_python()), '-I', str(Path(__file__).with_name('sound_effects_worker.py'))],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, creationflags=flags)
+        sent, began = json.dumps(request), time.monotonic()
+        while True:
+            try:
+                out, err = process.communicate(sent, timeout=1)
+                return 'done', types.SimpleNamespace(returncode=process.returncode, stdout=out, stderr=err)
+            except subprocess.TimeoutExpired:
+                sent = None
+            state = ('cancelled' if job['stop'].is_set() else 'preempted' if self.gpu_busy()
+                     else 'timeout' if time.monotonic() - began > RUN_TIMEOUT else None)
+            if state:
+                process.kill()
+                try:
+                    process.communicate(timeout=30)
+                except Exception:  # noqa: BLE001 - it was killed; what it printed no longer matters
+                    pass
+                return state, None
+
+    def _make(self, job):
         target = self.root / job['relative']
-        target.parent.mkdir(parents=True, exist_ok=True)
         wav = target.with_name('sound.wav')
         request = dict(prompt=job['text'], seconds=job['seconds'], seed=job['seed'], steps=STEPS, output=str(wav),
                        model=str(model_folder()))
-        flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
         try:
-            done = self.run([str(own_python()), '-I', str(Path(__file__).with_name('sound_effects_worker.py'))],
-                            input=json.dumps(request), capture_output=True, text=True, timeout=RUN_TIMEOUT, creationflags=flags)
+            for _ in range(PREEMPTIONS + 1):
+                with self.lock:
+                    job['phase'] = 'waiting'
+                wrong = self._wait(job)
+                if wrong:
+                    return (None if wrong == 'cancelled' else wrong), None
+                with self.lock:
+                    job['phase'] = 'making'
+                target.parent.mkdir(parents=True, exist_ok=True)
+                state, done = self._work(job, request)
+                if state != 'preempted':
+                    break
+            if state == 'cancelled':
+                return None, None
+            if state == 'preempted':
+                return 'gpu_busy', None
+            if state == 'timeout':
+                return 'it took more than %d minutes' % (RUN_TIMEOUT // 60), None
             answer = {}
             for line in reversed((done.stdout or '').splitlines()):
                 if line.strip().startswith('{'):
@@ -284,8 +334,6 @@ class Effects:
                 text=job['text'], seconds=round(seconds, 2), seed=job['seed'], model=MODEL_REPO, made=time.time()), indent=1),
                 encoding='utf-8')
             return None, dict(id=job['relative'], seconds=round(seconds, 2))
-        except subprocess.TimeoutExpired:
-            return 'it took more than %d minutes' % (RUN_TIMEOUT // 60), None
         finally:
             wav.unlink(missing_ok=True)
             if not target.is_file():

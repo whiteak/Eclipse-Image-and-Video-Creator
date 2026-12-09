@@ -41,9 +41,11 @@ function effectsTab(t, refresh) {
     const seconds = el('input'); seconds.type = 'number'; seconds.min = 1; seconds.max = 30; seconds.value = 5;
     const label = el('label', null, t('Seconds ', '秒数 ')); label.append(seconds);
     const make = el('button', 'fv-primary', t('Make sound', '生成声音')); make.type = 'button';
+    const stop = el('button', 'fv-quiet', t('Cancel', '取消')); stop.type = 'button'; stop.hidden = true;
     const status = el('p', 'fv-sound-status'); status.setAttribute('role', 'status');
     const player = el('audio'); player.controls = true; player.hidden = true;
-    form.append(words, label, make, status, player);
+    const buttons = el('div', 'fv-sound-row'); buttons.append(make, stop);
+    form.append(words, label, buttons, status, player);
     box.append(setup, form);
     let timer = null, alive = true;
 
@@ -68,8 +70,10 @@ function effectsTab(t, refresh) {
         const found = await api.fetchApi('/freevideo/sound-studio/effects?id=' + encodeURIComponent(id)).then(r => r.json()).catch(() => null);
         if (!alive) return;
         const job = found?.job;
+        stop.hidden = !job || !['queued', 'running'].includes(job.state);
+        stop.onclick = async () => { stop.disabled = true; await post('/freevideo/sound-studio/effects/cancel', {id}).catch(() => null); stop.disabled = false; };
         if (!job || job.state === 'failed') { status.textContent = reasonText(t, job?.reason); make.disabled = false; return; }
-        if (job.state === 'cancelled') { status.textContent = ''; make.disabled = false; return; }
+        if (job.state === 'cancelled') { status.textContent = t('Cancelled.', '已取消。'); make.disabled = false; return; }
         if (job.state === 'done') {
             status.textContent = t('Done. It is in the library.', '完成，已存入声音库。');
             player.src = api.apiURL(soundURL(job.result.id)); player.hidden = false; make.disabled = false; refresh();

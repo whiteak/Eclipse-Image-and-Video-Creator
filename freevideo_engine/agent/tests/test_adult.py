@@ -53,9 +53,10 @@ class Rule(unittest.TestCase):
             self.assertEqual(adult.check('a woman in her thirties', [ADDON]), adult.OFF)
             adult.set_enabled(True, confirmed=True, loras=Path(home) / 'loras')
             self.assertIsNone(adult.check('a woman in her thirties at a bar', [ADDON]))
-            for words in ('a teen girl', 'schoolgirl uniform', 'she is 17 years old', 'a 16yo', 'young girl', 'a child', 'underage', 'teenagers'):
+            for words in ('a teen girl', 'schoolgirl uniform', 'she is 17 years old', 'a 16yo', 'young girl', 'a child', 'underage', 'teenagers', 'she is a minor', 'a baby', 'two minors'):
                 self.assertEqual(adult.check(words, [ADDON]), adult.REFUSED, words)
-            for words in ('a 25 year old woman', 'she is 18 years old', 'a woman in a kimono', 'a babysitter aged 30'):
+            for words in ('a 25 year old woman', 'she is 18 years old', 'a woman in a kimono', 'a babysitter aged 30', 'baby oil on her skin',
+                          'a babydoll nightdress', 'minor scratches on the car'):
                 self.assertIsNone(adult.check(words, [ADDON]), words)
 
     def test_a_queued_graph_is_emptied_when_refused(self):

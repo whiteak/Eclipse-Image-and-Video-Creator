@@ -1170,6 +1170,12 @@ api.addEventListener('execution_start', () => {
     // A workflow of the user's own is running: nothing of ours stays over it.
     if (!(app.graph?._nodes || []).some(isGenerate)) collapseWorkspaces();
 });
+// A video job refused by the 18+ rule (adult.py guard_graph): say why, since the emptied job alone reads as a generic error.
+api.addEventListener('freevideo_adult_refused', async event => {
+    const reason = event.detail?.reason;
+    if (!reason) return;
+    try { (await import('./notifications.js')).toast(reason, {tone: 'caution'}); } catch (error) { console.warn('Eclipse:', reason); }
+});
 api.addEventListener('freevideo_prewarm', event => {
     const value = event.detail;
     if (value) app.graph?.getNodeById(value.node)?.freevideoShowPrewarm?.(value);

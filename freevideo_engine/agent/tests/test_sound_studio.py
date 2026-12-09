@@ -1,7 +1,9 @@
 """Sound Studio: python -m unittest freevideo_engine.agent.tests.test_sound_studio"""
 import json
 import os
+import subprocess
 import tempfile
+import threading
 import types
 import unittest
 from pathlib import Path
@@ -12,6 +14,32 @@ from freevideo_engine import sound_studio as studio
 
 def done(stdout='', code=0, stderr=''):
     return types.SimpleNamespace(returncode=code, stdout=stdout, stderr=stderr)
+
+
+def process(run, slow=0):
+    """A stand-in for subprocess.Popen: `run(command, input=...)` answers once `slow` polls have timed out."""
+    class Process:
+        killed = []
+
+        def __init__(self, command, **options):
+            self.command, self.waits, self.returncode, self.dead = command, slow, None, False
+
+        def communicate(self, sent=None, timeout=None):
+            if sent is not None:
+                self.sent = sent
+            if self.dead:
+                return '', ''
+            if self.waits:
+                self.waits -= 1
+                raise subprocess.TimeoutExpired(self.command, timeout)
+            answer = run(self.command, input=self.sent)
+            self.returncode = answer.returncode
+            return answer.stdout, answer.stderr
+
+        def kill(self):
+            self.dead = True
+            Process.killed.append(self)
+    return Process
 
 
 class Request(unittest.TestCase):
@@ -25,11 +53,12 @@ class Request(unittest.TestCase):
 
 
 class Effects(unittest.TestCase):
-    def make(self, root, run, **options):
+    def make(self, root, run, slow=0, **options):
         def convert(wav, target):
             Path(target).write_bytes(b'mp4')
             return 5.0
-        return studio.Effects(root, run=run, convert=convert, is_ready=lambda: True, sleep=lambda s: None, **options)
+        self.spawned = process(run, slow)
+        return studio.Effects(root, spawn=self.spawned, convert=convert, is_ready=lambda: True, sleep=lambda s: None, **options)
 
     def wait(self, effects, identity):
         effects.worker and effects.worker.join(10)
@@ -82,6 +111,35 @@ class Effects(unittest.TestCase):
             with self.assertRaises(studio.Busy):
                 effects.submit({'text': 'footsteps on gravel'})
 
+    def test_a_render_that_starts_stops_the_sound_and_it_is_made_again_after(self):
+        with tempfile.TemporaryDirectory() as root:
+            # free at the start, a render appears while the model runs, then the card is free again
+            busy = [False, True, True, False]
+
+            def run(command, **options):
+                Path(json.loads(options['input'])['output']).write_bytes(b'wav')
+                return done('{"ok": true}')
+            effects = self.make(root, run, slow=1, gpu_busy=lambda: busy.pop(0) if busy else False)
+            job = self.wait(effects, effects.submit({'text': 'a car passes'})['id'])
+            self.assertEqual(job['state'], 'done')
+            self.assertEqual(len(self.spawned.killed), 1)
+
+    def test_cancel_stops_the_model(self):
+        with tempfile.TemporaryDirectory() as root:
+            started = threading.Event()
+
+            def gpu_busy():
+                started.set()
+                return False
+            effects = self.make(root, lambda command, **options: done('{"ok": true}'), slow=10**6, gpu_busy=gpu_busy)
+            identity = effects.submit({'text': 'a long wind'})['id']
+            started.wait(5)
+            effects.cancel(identity)
+            job = self.wait(effects, identity)
+            self.assertEqual(job['state'], 'cancelled')
+            self.assertEqual(len(self.spawned.killed), 1)
+            self.assertEqual(list((Path(root) / studio.FOLDER).glob('*')), [])
+
 
 class Library(unittest.TestCase):
     def test_only_the_librarys_own_sounds_can_be_deleted(self):
@@ -118,13 +176,18 @@ class SetUp(unittest.TestCase):
                 if '-c' in command:
                     (studio.model_folder() / studio.MODEL_FILE).write_text('{}')
                 return done()
-            setup = studio.Setup(run=run)
+            setup = studio.Setup(run=run, free=lambda folder: 100 * 2**30)
+            short = studio.Setup(run=run, free=lambda folder: 5 * 2**30)
+            short.start(wait=True)
+            self.assertEqual((short.state()['phase'], calls), ('failed', []))
+            self.assertIn('5 GB free', short.state()['error'])
             self.assertFalse(setup.state()['ready'])
             setup.start(wait=True)
             self.assertEqual((setup.state()['phase'], setup.state()['ready']), ('done', True))
             self.assertEqual(len(calls), 3)
             self.assertIn(studio.PACKAGE, calls[1])
-            failing = studio.Setup(run=lambda command, **options: done(code=1, stderr='no network'))
+            self.assertIn('@' + studio.PACKAGE_COMMIT, studio.PACKAGE)
+            failing = studio.Setup(run=lambda command, **options: done(code=1, stderr='no network'), free=lambda folder: 100 * 2**30)
             failing.start(wait=True)
             self.assertEqual(failing.state()['phase'], 'failed')
             self.assertIn('no network', failing.state()['error'])

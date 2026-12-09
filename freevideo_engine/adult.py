@@ -69,8 +69,8 @@ ADDONS = {
 }
 # Words that point at a child. Broad on purpose: a wrongly refused description is reworded in seconds.
 _CHILD = re.compile(
-    r"\b(child(ren)?|kids?|minors?|under[\s-]?age[d]?|teen(s|age[rd]?s?)?|pre[\s-]?teens?|tweens?|school[\s-]?(girl|boy|child|kid)s?|"
-    r"lolis?|lolicon|shota(con)?|toddlers?|bab(y|ies)|infants?|juveniles?|adolescents?|pubescent|prepubescent|"
+    r"\b(child(ren)?|kids?|minors|minor(?!\s+[a-z])|minor\s+(girl|boy|child|female|male)|under[\s-]?age[d]?|teen(s|age[rd]?s?)?|pre[\s-]?teens?|tweens?|school[\s-]?(girl|boy|child|kid)s?|"
+    r"lolis?|lolicon|shota(con)?|toddlers?|bab(y|ies)(?![\s-]*(oil|doll|blue|pink|powder))|infants?|juveniles?|adolescents?|pubescent|prepubescent|"
     r"(young|little|small)\s+(girl|boy)s?|jail[\s-]?bait|(1[0-7]|[1-9])[\s-]*(years?[\s-]*old|y/?o)\b|"
     r"(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh)[\s-]grader?s?)\b", re.I)
 REFUSED = '18+ add-ons are for adults only: the description points at someone under 18. Reword it.'
@@ -171,6 +171,11 @@ def guard_graph(json_data):
         logging.warning('[Eclipse] %s', why)
         json_data['prompt'] = {}
         json_data.setdefault('extra_data', {})['eclipse_refused'] = why
+        try:    # the page says why (web/adult_notice.js); the emptied graph alone reads as a generic error
+            from server import PromptServer
+            PromptServer.instance.send_sync('freevideo_adult_refused', dict(reason=why))
+        except Exception:  # noqa: BLE001 - the refusal stands without its notice
+            pass
     return json_data
 
 
