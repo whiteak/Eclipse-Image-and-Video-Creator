@@ -97,8 +97,8 @@ export function createStemsIntegration({state, api, queue, store, t, error, noti
             button = document.createElement('button'); button.type = 'button'; button.className = 'fv-action fv-ed-stems-button'; button.hidden = true;
             button.setAttribute('aria-label', t('Separate tracks', '分离音轨')); button.dataset.tourId = 'audio-track-button';
             button.append(svg, text);
-            // The separation model (Bandit) is CC BY-NC 4.0: its parts are for non-commercial work, said where it is picked (9 Dec 2026).
-            button.title = t('Splits the sound into dialogue, music and effects. The separation model is licensed for non-commercial use only, so keep separated parts out of videos you sell.', '把声音分成对白、音乐和音效。分离模型仅限非商业用途，请勿把分离出的音轨用于要出售的视频。');
+            // The splitter is MRX (MIT) since 9 Dec 2026, so its parts may go in videos that are sold.
+            button.title = t('Splits the sound into dialogue, music and effects.', '把声音分成对白、音乐和音效。');
             button.onclick = () => { const found = target(); if (found && !button.disabled) void separate(found.clip.id); };
             holder = document.createElement('div'); holder.className = 'fv-ed-tool-group fv-ed-stems-group'; holder.hidden = true; holder.append(button);
             const anchor = toolbar.querySelector('.fv-ed-split')?.closest('.fv-ed-tool-group');

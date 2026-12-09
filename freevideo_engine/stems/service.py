@@ -72,8 +72,24 @@ def supported(vram_gib, system=None, total=None, uuid=None):
     return (system or platform.system()) != 'Darwin' and bool(sizes) and min(sizes) >= MIN_VRAM_GIB
 
 
+def model():
+    """'mrx' (MIT: cleared for videos that are sold; the default since 9 Dec 2026) or 'bandit' (CC BY-NC weights, only
+    with FREEVIDEO_STEMS=bandit)."""
+    import os
+    return 'bandit' if (os.environ.get('FREEVIDEO_STEMS') or '').strip().lower() == 'bandit' else 'mrx'
+
+
+def weights(model_root):
+    from ..image_gen import image_pack
+    from . import mrx
+    return image_pack.base(model_root) / (WEIGHTS if model() == 'bandit' else mrx.WEIGHTS)
+
+
 def ready(model_root):
     from ..image_gen import image_pack
+    if model() == 'mrx':
+        from . import mrx
+        return mrx.present(weights(model_root))
     return image_pack.ready(model_root, group='stems')
 
 
@@ -87,6 +103,15 @@ def install(model_root, engine_root, progress, cancelled):
     def moved(value):
         if value.get('phase') == 'download' and value.get('total'):
             progress(min(1., value['done'] / value['total']))
+    if model() == 'mrx':
+        from . import mrx
+        try:
+            mrx.download(weights(model_root), progress=progress, cancelled=cancelled)
+        except InterruptedError:
+            raise
+        except OSError as error:
+            raise StemsError('stems_download_failed', str(error)[:200]) from None
+        return
     try:
         image_pack.install(model_root, moved, check, engine_root=engine_root, group='stems')
     except image_pack.PackError as error:
@@ -135,7 +160,7 @@ def _run(source, out_dir, server, cancelled, root, machine):
                 pass
             env.pop(resident_process.ENV, None)
         command = processes.module_command(
-            'freevideo_engine.stems.worker', '--weights', image_pack.base(machine['model_root']) / WEIGHTS,
+            'freevideo_engine.stems.worker', '--weights', weights(machine['model_root']),
             '--source', source, '--out', out_dir, '--device', machine.get('device_backend', 'cuda'))
         command[0] = machine['comfy_python']
         env['FREEVIDEO_RUNTIME_LOCK_FD'] = str(descriptor)

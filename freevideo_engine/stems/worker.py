@@ -14,9 +14,13 @@ def main(argv=None):
         parser.add_argument('--out', required=True)
         parser.add_argument('--device', default='cuda')
         args = parser.parse_args(argv)
-        from .separate import separate_file
         code = 'separation_failed'
-        paths, numbers = separate_file(args.source, args.out, args.weights, device=args.device)
+        if str(args.weights).lower().endswith('.onnx'):   # MRX, cleared for sold videos; on the processor
+            from .mrx import separate_file
+            paths, numbers = separate_file(args.source, args.out, args.weights)
+        else:
+            from .separate import separate_file
+            paths, numbers = separate_file(args.source, args.out, args.weights, device=args.device)
         result = dict(ok=True, paths={name: str(Path(path)) for name, path in paths.items()}, **numbers)
         status = 0
     except Exception as exc:
