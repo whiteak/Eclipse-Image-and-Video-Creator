@@ -155,5 +155,16 @@ class ShotSizes(unittest.TestCase):
         self.assertIn('over-knee boots', cast_loras.recipe(wide, media, 720, 1280, folders=Folders(root))[0])
 
 
+    def test_waist_up_keeps_a_knee_length_coat(self):
+        text = 'A knee-length black leather trench coat over a black lace-up mini dress, black over-knee boots.'
+        waist = drama.visible_only(text, drama.SHOT_SIZES['medium_waist'])
+        self.assertIn('trench coat', waist)
+        for word in ('knee', 'boots', 'mini'):
+            self.assertNotIn(word, waist.lower())
+        thigh = drama.visible_only(text, drama.SHOT_SIZES['medium_long_thigh'])
+        self.assertIn('knee-length black leather trench coat', thigh)
+        self.assertNotIn('boots', thigh)
+
+
 if __name__ == '__main__':
     unittest.main()

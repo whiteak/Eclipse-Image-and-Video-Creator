@@ -817,13 +817,13 @@ SHOT_SIZES = {
         framing='medium shot, waist-up',
         lens='Shot on a 50mm lens at chest height: the frame runs from the waist to just above the head, waist-up and no wider.',
         hold='The framing stays waist-up for the whole shot: the knees, legs and feet are never in frame.',
-        hidden=re.compile(r'\b(?:' + FOOTWEAR + r'|legs?|thighs?|knees?|stockings?|tights|hosiery|very short|over[- ]knee)\b', re.I),
+        hidden=re.compile(r'\b(?:' + FOOTWEAR + r'|legs?|thighs?|knees?(?![- ]length)|stockings?|tights|hosiery|very short|over[- ]knee)\b', re.I),
         lengths=True),
     'medium_long_thigh': dict(
         framing='medium long shot, mid-thigh up',
         lens='Shot on a 40mm lens at chest height: the frame runs from mid-thigh to just above the head; the knees and feet stay out of frame.',
         hold='The framing stays mid-thigh up for the whole shot: the knees and feet are never in frame.',
-        hidden=re.compile(r'\b(?:' + FOOTWEAR + r'|knees?|over[- ]knee)\b', re.I),
+        hidden=re.compile(r'\b(?:' + FOOTWEAR + r'|knees?(?![- ]length)|over[- ]knee)\b', re.I),
         lengths=False),
     'full_body_wide': dict(
         framing='full-body wide shot',
@@ -878,7 +878,7 @@ def visible_only(text, size):
             kept.append(', '.join(parts).strip())
     out = '. '.join(kept)
     if size['lengths']:
-        out = re.sub(r'\b(?:mini|micro|short|knee[- ]length|midi|maxi)[- ](?=(?:dress|skirt)\b)', '', out, flags=re.I)
+        out = re.sub(r'\b(?:mini|micro|short|knee[- ]length|midi|maxi)[- ](?=(?:[\w-]+ ){0,2}(?:dress|skirt|coat|trench|jacket|parka|cardigan)\b)', '', out, flags=re.I)
     return out or None
 
 
