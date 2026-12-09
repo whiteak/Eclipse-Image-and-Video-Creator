@@ -1311,7 +1311,7 @@ def upscale_frames(upscale_from, output_directory, *, source=None, environ=None,
                                     encoding='utf-8')
     canvas = dict(saved['geometry'], width=width, height=height)
     state = {'status': 'starting', 'geometry': canvas, 'seed': saved.get('seed'), 'installation': str(root),
-             'output': str(output), 'source': str(source), 'upscaled_work': str(video), 'upscale': '4k'}
+             'output': str(output), 'source': str(source), 'upscaled_work': str(video), 'upscale': '4k-quick' if upscaler == 'relayvsr' else '4k'}
     try:
         from server import PromptServer
         prompt_id = getattr(PromptServer.instance, 'last_prompt_id', None)
