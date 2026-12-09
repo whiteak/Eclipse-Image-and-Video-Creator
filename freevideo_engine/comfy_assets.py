@@ -38,7 +38,8 @@ def resolve_loras(serialized, names, resolve, previous=None):
     result = list(previous or [])
     if not isinstance(rows, list) or len(rows) + len(result) > 32:
         raise ValueError('Use at most 32 LoRAs per request')
-    available = set(names)
+    # A subfolder name may come with either separator (Eclipse writes 'folder/file'; ComfyUI lists 'folder\file' on Windows).
+    available = {name.replace('\\', '/'): name for name in names}
     for row in rows:
         if not isinstance(row, dict) or set(row) - {'name', 'strength', 'enabled', 'start_step'}:
             raise ValueError('Invalid LoRA item')
@@ -50,7 +51,9 @@ def resolve_loras(serialized, names, resolve, previous=None):
         if (isinstance(strength, bool) or not isinstance(strength, (int, float))
                 or not math.isfinite(strength) or not -100 <= strength <= 100):
             raise ValueError('LoRA strength must be a finite number between -100 and 100')
-        if not isinstance(name, str) or name not in available or not name.lower().endswith('.safetensors'):
+        if isinstance(name, str):
+            name = available.get(name.replace('\\', '/'), name)
+        if not isinstance(name, str) or name not in available.values() or not name.lower().endswith('.safetensors'):
             raise ValueError('Select an available safetensors LoRA from your ComfyUI model folders')
         start = row.get('start_step', 0)
         if type(start) is not int or not 0 <= start <= 32:

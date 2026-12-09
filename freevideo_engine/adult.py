@@ -190,7 +190,8 @@ def film_loras(play, shot):
         return []
     if not rows or not enabled():
         return []
-    return [dict(name='%s/%s' % (FOLDER, ADDONS[key]['file']), strength=float(strength if strength is not None else ADDONS[key]['strength']))
+    # Spelled as ComfyUI lists it (folder\file on Windows): the agent's check compares names exactly.
+    return [dict(name=os.path.join(FOLDER, ADDONS[key]['file']), strength=float(strength if strength is not None else ADDONS[key]['strength']))
             for key, strength in rows]
 
 
@@ -266,7 +267,7 @@ class Downloads:
                 rows.append(dict(id=key, group=addon['group'], name=addon['name'], bytes=addon['bytes'], licence=addon['licence'], use=addon['use'],
                                  strength=addon['strength'], trigger=addon['trigger'],
                                  source='https://huggingface.co/' + addon['repo'], installed=here,
-                                 lora=FOLDER + '/' + addon['file'] if here and on else None, **self.value[key]))
+                                 lora=os.path.join(FOLDER, addon['file']) if here and on else None, **self.value[key]))
         return dict(enabled=on, addons=rows)
 
     def _fetch(self, key):

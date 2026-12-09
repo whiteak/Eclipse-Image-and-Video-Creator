@@ -32,7 +32,7 @@ class MossRunner:
             progress('load', 1.)
 
     def generate(self, prompt, *, width, height, seed=None, reference_images=None, progress=None, cancel=None,
-                 setup=None, stage=None, **_):
+                 setup=None, stage=None, loras=None, **_):
         progress = progress or (lambda stage, fraction: None)
         if reference_images:
             raise ValueError('moss_text_only')
@@ -55,7 +55,7 @@ class MossRunner:
         try:
             return moss_pipeline.generate(
                 prompt, width, height, seed, report, (lambda: bool(cancel and cancel())), folder=self.folder,
-                vram_gib=setup.get('vram_gib'), kept=self.kept, stats=stats, enter=stage)
+                vram_gib=setup.get('vram_gib'), kept=self.kept, stats=stats, enter=stage, loras=loras)
         except moss_pipeline.Cancelled:
             raise InterruptedError('cancelled') from None
         finally:

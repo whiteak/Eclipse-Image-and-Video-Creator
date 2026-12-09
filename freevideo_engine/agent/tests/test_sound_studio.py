@@ -174,7 +174,8 @@ class SetUp(unittest.TestCase):
                     studio.own_python().parent.mkdir(parents=True)
                     studio.own_python().write_text('')
                 if '-c' in command:
-                    (studio.model_folder() / studio.MODEL_FILE).write_text('{}')
+                    (studio.model_folder() / 'model_index.json').write_text('{}')   # the first file in, long before the rest
+                    self.assertFalse(studio.ready())
                 return done()
             setup = studio.Setup(run=run, free=lambda folder: 100 * 2**30)
             short = studio.Setup(run=run, free=lambda folder: 5 * 2**30)

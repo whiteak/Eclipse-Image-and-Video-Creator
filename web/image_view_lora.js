@@ -9,6 +9,8 @@ import { createImageLoras } from './image_lora.js';
 import { el, t, tip } from './image_view_ui.js';
 
 export const LORA_MODEL = 'qwen-image-2.1-turbo';
+// MOSS-Image reads its own LoRA files too (the 18+ pictures add-on is one); a file for the other model is refused at Generate.
+const LORA_MODELS = [LORA_MODEL, 'moss-image-sft'];
 // Two stacked layers: one style laid over another.
 const GLYPH = 'M8 2.5l5.5 3-5.5 3-5.5-3zM2.5 8.5l5.5 3 5.5-3M2.5 11.5l5.5 3 5.5-3';
 
@@ -25,7 +27,7 @@ export function imageViewLora({host, fetchApi, modelName = () => 'Qwen-Image 2.1
     const count = () => picker.count();
     function paint(next = model) {
         model = next;
-        const on = model === LORA_MODEL, n = count();
+        const on = LORA_MODELS.includes(model), n = count();
         chip.setLabel(n ? `LoRA · ${n}` : 'LoRA');
         chip.element.disabled = !on;
         chip.element.dataset.active = String(on && n > 0);
@@ -36,6 +38,6 @@ export function imageViewLora({host, fetchApi, modelName = () => 'Qwen-Image 2.1
     paint();
     return {element, paint,
         /** The LoRAs to send for this model: the switched-on rows with Qwen-Image 2.1, none otherwise. */
-        value: (forModel = model) => forModel === LORA_MODEL ? picker.value() : [],
+        value: (forModel = model) => LORA_MODELS.includes(forModel) ? picker.value() : [],
         dispose() { picker.dispose(); chip.dispose(); }};
 }

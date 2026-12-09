@@ -58,13 +58,18 @@ def validate_selection(value):
     return result
 
 
-def check_file(path):
-    """Image counterpart of lora_check.check_installed_file, without exposing paths."""
-    from .qwen_lora import inspect_file
-    try:
-        result = inspect_file(path)
-    except (OSError, ValueError):
-        result = dict(ok=False, reason='unreadable')
+def check_file(path, *, models=('qwen', 'moss')):
+    """Image counterpart of lora_check.check_installed_file, without exposing paths. The page's check takes a file
+    for either picture model that reads LoRAs; a request checks against its own model only."""
+    from . import moss_lora, qwen_lora
+    result = dict(ok=False, reason='unreadable')
+    for model in models:
+        try:
+            result = dict(qwen=qwen_lora, moss=moss_lora)[model].inspect_file(path)
+        except (OSError, ValueError):
+            result = dict(ok=False, reason='unreadable')
+        if result['ok']:
+            break
     usable = bool(result['ok'])
     return dict(usable=usable, reason=None if usable else result['reason'], precision=None,
                 **({} if usable else {'message_zh': '此 LoRA 不适用于图片生成。'}))
@@ -76,7 +81,7 @@ def resolve_paths(value, *, folders=None):
         return []
     if folders is None:
         import folder_paths as folders
-    names = set(folders.get_filename_list('loras'))
+    names = {name.replace('\\', '/') for name in folders.get_filename_list('loras')}
     roots = [Path(root).resolve() for root in folders.get_folder_paths('loras')]
 
     def resolve(name):
@@ -92,17 +97,17 @@ def resolve_paths(value, *, folders=None):
             raise ValueError('invalid_loras')
         return path
 
-    if any(row['name'] not in names for row in rows):
+    if any(row['name'].replace('\\', '/') not in names for row in rows):
         raise ValueError('lora_not_found')
     from ..comfy_assets import resolve_loras
-    resolved = resolve_loras(json.dumps(rows), names, resolve)
+    resolved = resolve_loras(json.dumps(rows), folders.get_filename_list('loras'), resolve)
     return [dict(name=row['name'], **item) for row, item in zip(rows, resolved)]
 
 
 def resolve_selection(value, *, folders=None):
     result = resolve_paths(value, folders=folders)
     for item in result:
-        if not check_file(item['path'])['usable']:
+        if not check_file(item['path'], models=('qwen',))['usable']:
             raise ValueError('invalid_lora_model')
     return result
 

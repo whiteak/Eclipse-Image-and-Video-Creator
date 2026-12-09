@@ -25,7 +25,8 @@ from pathlib import Path
 FOLDER, PREFIX = 'freevideo-sound', 'sfx-'
 MUSIC_FOLDER = 'freevideo-music'
 MODEL_REPO = 'OpenMOSS-Team/MOSS-SoundEffect-v2.0'
-MODEL_FILE = 'model_index.json'
+# Written once every model file is in: model_index.json arrives first, so it said ready while 11 GB still downloaded.
+MODEL_FILE = '.eclipse-complete'
 # Fixed: nothing in a request chooses a package, an index or a folder.
 # The model's code at one fixed commit (9 Dec 2026): a later change by its authors never alters a set-up by itself.
 PACKAGE_COMMIT = '6d24d68d3cb785c9ce8b627e18e1ae83c162c7f0'
@@ -160,6 +161,7 @@ class Setup:
         wrong = self._step('model', [str(python), '-c', FETCH, str(model_folder())])
         if wrong:
             return 'the model could not be fetched (%s)' % wrong
+        (model_folder() / MODEL_FILE).write_text('', encoding='utf-8')
         return ''
 
     def start(self, wait=False):

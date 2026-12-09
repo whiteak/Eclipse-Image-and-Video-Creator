@@ -11,13 +11,23 @@ import os
 import sys
 
 
+def save_wav(path, wave, rate):
+    """16-bit PCM with the standard library: torchaudio.save needs TorchCodec and FFmpeg DLLs a fresh Windows PC lacks."""
+    import wave as wav
+    samples = (wave.clamp(-1, 1) * 32767).round().short()                 # [channels, frames]
+    with wav.open(str(path), 'wb') as out:
+        out.setnchannels(samples.shape[0])
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(samples.T.contiguous().numpy().tobytes())
+
+
 def main():
     job = json.load(sys.stdin)
     # The model's compile step needs a C compiler and minutes on the first sound; without it the sound is the same.
     os.environ.setdefault('TORCHDYNAMO_DISABLE', '1')
     try:
         import torch
-        import torchaudio
         from moss_soundeffect_v2 import MossSoundEffectPipeline
     except Exception as error:   # noqa: BLE001 - said in plain words on the page
         print(json.dumps(dict(ok=False, why='a package is missing (%s)' % error)))
@@ -29,7 +39,7 @@ def main():
         audio = pipe(prompt=job['prompt'], seconds=float(job['seconds']), num_inference_steps=int(job.get('steps') or 100),
                      cfg_scale=4.0, sigma_shift=5.0, seed=int(job.get('seed') or 0))
         wave = audio[0].detach().float().cpu()
-        torchaudio.save(job['output'], wave, pipe.sample_rate)
+        save_wav(job['output'], wave, int(pipe.sample_rate))
     except Exception as error:   # noqa: BLE001
         memory = 'out of memory' in str(error).lower()
         print(json.dumps(dict(ok=False, why='out_of_memory' if memory else str(error)[:300] or type(error).__name__)))

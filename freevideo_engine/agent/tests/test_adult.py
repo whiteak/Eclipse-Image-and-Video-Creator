@@ -9,7 +9,7 @@ from unittest import mock
 
 from freevideo_engine import adult, keeping
 
-ADDON = adult.FOLDER + '/' + adult.ADDONS['pictures']['file']
+ADDON = os.path.join(adult.FOLDER, adult.ADDONS['pictures']['file'])   # as ComfyUI lists it
 
 
 class Switch(unittest.TestCase):

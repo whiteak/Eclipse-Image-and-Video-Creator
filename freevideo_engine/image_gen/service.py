@@ -1548,7 +1548,7 @@ class Service:
         elif model == image_model.MOSS:
             if any(type(size) is not int or not 256 <= size <= MOSS_MAX_SIDE for size in dimensions):
                 raise ValueError('invalid_dimensions')
-            if value.get('images') or any(value.get(name) is not None for name in ('mask', 'cast_view', 'loras')):
+            if value.get('images') or any(value.get(name) is not None for name in ('mask', 'cast_view')):
                 raise ValueError('invalid_request')
         elif any(type(size) is not int or not 256 <= size <= 2048 for size in dimensions):
             raise ValueError('invalid_dimensions')
@@ -1580,7 +1580,14 @@ class Service:
         cast_view = value.get('cast_view')
         if cast_view is not None and (cast_view != 'back' or len(paths) != 1 or mask_path is not None):
             raise ValueError('invalid_request')
-        loras = resolve_selection(value.get('loras', []), folders=self.folders)
+        if model == image_model.MOSS:
+            from .loras import resolve_paths
+            from .moss_lora import inspect_file
+            loras = resolve_paths(value.get('loras', []), folders=self.folders)
+            if any(not inspect_file(item['path'])['ok'] for item in loras):
+                raise ValueError('invalid_lora_model')
+        else:
+            loras = resolve_selection(value.get('loras', []), folders=self.folders)
         if loras:
             from .. import adult
             if adult.check(prompt, [row['name'] for row in loras]):

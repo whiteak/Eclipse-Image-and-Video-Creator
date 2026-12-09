@@ -229,7 +229,7 @@ def _build_dit(module, folder, device, placement, keep=0):
 
 
 def generate(prompt, width, height, seed, progress=None, cancel=None, *, folder, vram_gib=None, kept=None,
-             stats=None, steps=STEPS, guidance=GUIDANCE, enter=None):
+             stats=None, steps=STEPS, guidance=GUIDANCE, enter=None, loras=None):
     """Return a PIL image. ``progress(stage, done, total)`` stages are encode, denoise, decode."""
     import torch
     progress = progress or (lambda *a: None)
@@ -299,7 +299,11 @@ def generate(prompt, width, height, seed, progress=None, cancel=None, *, folder,
         return result
     scheduler.step = step
     progress('denoise', 0, steps)
+    hooks = []
     try:
+        if loras:
+            from .moss_lora import attach
+            hooks = attach(transformer, loras, device)
         generator = torch.Generator(device=device).manual_seed(int(seed))
         started = time.time()
         torch.cuda.reset_peak_memory_stats()
@@ -309,6 +313,8 @@ def generate(prompt, width, height, seed, progress=None, cancel=None, *, folder,
         stats['denoise_decode_s'] = round(time.time() - started, 1)
         stats['peak_gib'] = round(torch.cuda.max_memory_allocated() / 2**30, 2)
     finally:
+        for handle in hooks:     # a resident DiT is kept for the next request: it must go back clean
+            handle.remove()
         if paired is not None:
             paired.close()
         if stream is not None:
