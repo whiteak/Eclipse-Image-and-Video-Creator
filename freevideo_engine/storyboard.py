@@ -63,7 +63,11 @@ def card_photos(output_root, input_root, card_ids):
         # just above the knee", "flat stomach") the picture model drew her full length twice (7 Dec 2026).
         from .agent.drama import above_chest
         close_wear = above_chest(wear) or ''
+        # A waist-up picture likewise: no legs, boots or lengths (drama.SHOT_SIZES medium_waist).
+        from .agent.drama import SHOT_SIZES, visible_only
+        waist_wear = visible_only(wear, SHOT_SIZES['medium_waist']) or ''
         result[identity] = dict(name=card.get('name') or identity, photos=photos, front=front, wear=wear, close_wear=close_wear,
+                                waist_wear=waist_wear,
                                 still=still if isinstance(still, str) and (root / still).is_file() else None)
     return result
 
@@ -73,31 +77,37 @@ def card_photos(output_root, input_root, card_ids):
 # chest-up start picture is cut from what it draws.
 CHEST_ABOVE, CHEST_BELOW = .45, 1.75
 CHEST_ENOUGH = .85   # a crop at least this share of the picture's height: it is chest-up already, left as drawn
+# A waist-up crop, the same way: the picture model drew "waist-up" down to the upper thighs, and a start picture cut to
+# the natural waist (face about 23% of the frame height) held waist-up for all 5 s at two seeds, where words alone
+# came out mid-thigh 5 of 5 times (10 Dec 2026).
+WAIST_ABOVE, WAIST_BELOW = .45, 2.9
+CROPS = dict(chest=(CHEST_ABOVE, CHEST_BELOW), waist=(WAIST_ABOVE, WAIST_BELOW))
 
 
-def chest_box(size, face):
-    """The (left, top, right, bottom) chest-up crop of a picture of `size` with the face box `face`, in the picture's
-    own shape; None when the picture is already that close."""
+def chest_box(size, face, crop='chest'):
+    """The (left, top, right, bottom) chest-up (or crop 'waist': waist-up) crop of a picture of `size` with the face
+    box `face`, in the picture's own shape; None when the picture is already that close."""
     width, height = size
     left, top, right, bottom = face
     tall = max(1., bottom - top)
-    crop_h = (CHEST_ABOVE + 1 + CHEST_BELOW) * tall
+    above, below = CROPS[crop]
+    crop_h = (above + 1 + below) * tall
     if crop_h >= CHEST_ENOUGH * height:
         return None
     crop_w = crop_h * width / height
-    y = min(max(0., top - CHEST_ABOVE * tall), height - crop_h)
+    y = min(max(0., top - above * tall), height - crop_h)
     x = min(max(0., (left + right) / 2 - crop_w / 2), width - crop_w)
     return tuple(int(round(v)) for v in (x, y, x + crop_w, y + crop_h))
 
 
-def chest_crop(path):
-    """Crops a picture in place to chest-up around its one face; True when it was cropped."""
+def chest_crop(path, crop='chest'):
+    """Crops a picture in place to chest-up (or crop 'waist': waist-up) around its one face; True when it was cropped."""
     from PIL import Image
     face = one_face(path)
     if face is None:
         return False
     with Image.open(path) as image:
-        box = chest_box(image.size, face)
+        box = chest_box(image.size, face, crop)
         if box is None:
             return False
         cut = image.convert('RGB').crop(box).resize(image.size, Image.LANCZOS)
@@ -108,7 +118,7 @@ def chest_crop(path):
 def keep(output_root, input_root, file, crop=None):
     """Copies a picture the picture model made (output/freevideo-image/...) into the input folder for the film, and
     into freevideo-image/ so an end picture can use it as a reference; returns both input names. crop 'chest' cuts
-    the kept picture to chest-up around its one face."""
+    the kept picture to chest-up around its one face, crop 'waist' to waist-up."""
     root = Path(output_root).resolve()
     source = (root / str(file)).resolve()
     if not source.is_relative_to(root / FOLDER) or not source.is_file():
@@ -117,12 +127,13 @@ def keep(output_root, input_root, file, crop=None):
     kept = inputs / KEPT / source.name
     kept.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, kept)
-    cropped = crop == 'chest' and chest_crop(kept)
+    crop = crop if crop in CROPS else None
+    cropped = crop is not None and chest_crop(kept, crop)
     reference = inputs / FOLDER / ('storyboard-' + source.name)
     reference.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(kept if cropped else source, reference)
     result = dict(frame='%s/%s' % (KEPT, source.name), reference='%s/%s' % (FOLDER, reference.name))
-    if crop == 'chest':
+    if crop is not None:
         result['cropped'] = bool(cropped)
     return result
 
@@ -767,7 +778,7 @@ def register():
         try:
             body = await request.json()
             result = await asyncio.to_thread(keep, folder_paths.get_output_directory(), folder_paths.get_input_directory(), body.get('file'),
-                                             'chest' if body.get('crop') == 'chest' else None)
+                                             body.get('crop') if body.get('crop') in CROPS else None)
         except (ValueError, TypeError, OSError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
