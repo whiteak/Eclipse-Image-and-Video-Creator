@@ -47,11 +47,6 @@ const STILL = 'Photoreal frame.';
 // The same test as drama.close_framed: a close-up or chest-up framing, not a medium shot from the waist.
 export const closeFramed = framing => (/\b(extreme close[- ]?up|close[- ]?up|head and shoulders|head-and-shoulders|tight shot)\b/i.test(framing || '')
     && !/medium shot/i.test(framing || '')) || /\b(medium close[- ]?up|chest[- ]?up)\b/i.test(framing || '');
-// The same test as drama.waist_framed: shot_size medium_waist, or waist-up framing words that name no other size.
-const WAIST_WORDS = /\b(medium shot|waist[- ]?up|mid shot)\b/i;
-const OTHER_SIZE_WORDS = /\b(medium long|mid[- ]?thigh|thigh[- ]?up|knees[- ]?up|medium full|cowboy|wide|full[- ]?(body|length|shot)|establishing|head to toe)\b/i;
-export const waistFramed = shot => shot?.shot_size != null ? shot.shot_size === 'medium_waist'
-    : WAIST_WORDS.test(shot?.framing || '') && !OTHER_SIZE_WORDS.test(shot?.framing || '');
 function describe(play, shot, people, photos, {end = null, offset = 0, moment = null} = {}) {
     const parts = [STILL, presetWords(play)].filter(Boolean);
     if (end) parts.push('The same place, camera position, framing and light as <Picture 1>.');
@@ -193,39 +188,33 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                     // A close or chest-up shot of one cast member starts from a chest-up picture of them in the place,
                     // filmed with their LoRA and face picture (drama.cast_references first_lora; Jason chose this, 7 Dec
                     // 2026): from words alone every chest-up test came out hips- or knees-up.
-                    // A waist-up shot of one cast member the same way, cut to the natural waist: from words alone it came
-                    // out mid-thigh 5 of 5 times, from a waist-up start picture it held waist-up at two seeds (10 Dec 2026).
-                    const close = closeFramed(shot.framing), waist = !close && waistFramed(shot);
-                    if (lone && kind === 'start' && (close || waist)) {
+                    if (lone && kind === 'start' && closeFramed(shot.framing)) {
                         const key = carded[0], mine = castPhotos[play.characters[key].card] || {}, name = play.characters[key].name || key;
                         // Only the face picture: the outfit photo is full length, and the picture drew her full length.
                         const refs = (mine.photos || []).slice(0, 1);
-                        const parts = [STILL, presetWords(play), shot.framing ? `${shot.framing}.` : 'Medium shot, waist-up.', waist
-                            ? 'The frame runs from the natural waist to just above the head; nothing below the waist is in the picture.'
-                            : 'The frame runs from mid-chest to just above the head; nothing below the chest is in the picture.'];
+                        const parts = [STILL, presetWords(play), `${shot.framing}.`, 'The frame runs from mid-chest to just above the head; nothing below the chest is in the picture.'];
                         if (play.style) parts.push(play.style + '.');
                         if (setText) parts.push(`The place: ${setText}.`);
                         parts.push(firstSentence(shot.action || shot.idea || shot.prompt), 'Show exactly this first moment.');
                         if (refs.length) parts.push(`${name}: face exactly as in <Picture 1>.`);
-                        // What a chest-up (or waist-up) frame shows of the card's wardrobe (storyboard.card_photos close_wear, waist_wear).
-                        const wear = String((waist ? mine.waist_wear : mine.close_wear) ?? '').trim().replace(/^(wearing|wears|in)\s+/i, '').replace(/[.\s]+$/, '');
+                        // What a chest-up frame shows of the card's wardrobe (storyboard.card_photos close_wear).
+                        const wear = String(mine.close_wear ?? '').trim().replace(/^(wearing|wears|in)\s+/i, '').replace(/[.\s]+$/, '');
                         if (wear) parts.push(`${name} wears ${wear}.`);
                         parts.push('A calm, natural expression, mouth closed; the film plays any smile or laugh.');
                         const file = await picture(parts.filter(Boolean).join(' '), refs, size, seed);
-                        // Kept cut to chest- or waist-up around her face: the picture model draws both wider (7 and 10 Dec 2026).
-                        const kept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file, crop: waist ? 'waist' : 'chest'})})).json();
+                        // Kept cut to chest-up around her face: the picture model draws "chest-up" wider (7 Dec 2026).
+                        const kept = await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file, crop: 'chest'})})).json();
                         if (!kept.frame) throw new Error(kept.error || 'The picture was not kept.');
                         frames[i] = {...frames[i], start: kept};
                         img.src = api.apiURL('/view?' + new URLSearchParams({filename: kept.frame.split('/').pop(), subfolder: kept.frame.split('/').slice(0, -1).join('/'), type: 'input'}));
-                        say.textContent = waist ? t(`Waist-up start, filmed with ${name}'s LoRA.`, `腰部以上开始画面，用${name}的LoRA拍摄。`)
-                            : t(`Chest-up start, filmed with ${name}'s LoRA.`, `胸部以上开始画面，用${name}的LoRA拍摄。`);
+                        say.textContent = t(`Chest-up start, filmed with ${name}'s LoRA.`, `胸部以上开始画面，用${name}的LoRA拍摄。`);
                         void inspect(kept.frame, [play.characters[key].card], 1);
                         offer(kept.frame, [play.characters[key].card], 1, firstSentence(shot.action || shot.idea || shot.prompt));
                         redo.disabled = false; seed += 1; check();
                         return;
                     }
-                    if (lone && kind === 'end' && (close || waist)) {
-                        frames[i] = {...frames[i], noEnd: true};   // the LoRA carries the shot on from its chest- or waist-up start
+                    if (lone && kind === 'end' && closeFramed(shot.framing)) {
+                        frames[i] = {...frames[i], noEnd: true};   // the LoRA carries the shot on from its chest-up start
                         say.textContent = t('No end picture: this shot is filmed from the LoRA look, which holds the face.', '不画结尾画面：此镜头用LoRA拍摄以保持人脸。');
                         check();
                         return;

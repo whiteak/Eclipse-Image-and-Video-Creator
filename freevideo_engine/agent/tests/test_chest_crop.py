@@ -38,22 +38,3 @@ def test_keep_crops_the_film_frame_and_the_reference(tmp_path, monkeypatch):
     assert Image.open(inp / kept['reference']).size == (832, 1472)
     plain = storyboard.keep(out, inp, storyboard.FOLDER + '/p.png')
     assert 'cropped' not in plain
-
-
-def test_waist_box_runs_to_the_natural_waist():
-    face = (366, 300, 466, 420)   # a 120 px face in a thigh-up picture
-    chest = storyboard.chest_box((832, 1472), face)
-    left, top, right, bottom = storyboard.chest_box((832, 1472), face, 'waist')
-    assert abs((right - left) / (bottom - top) - 832 / 1472) < .01
-    assert bottom > chest[3] and bottom > 420 + 2.5 * 120
-    # the face is about a quarter of the frame height, as in the 10 Dec 2026 test that held waist-up
-    assert .2 < 120 / (bottom - top) < .26
-
-
-def test_keep_crops_waist_up_and_refuses_unknown_crops(tmp_path, monkeypatch):
-    out, inp = tmp_path / 'out', tmp_path / 'in'
-    (out / storyboard.FOLDER).mkdir(parents=True)
-    Image.new('RGB', (832, 1472), 'white').save(out / storyboard.FOLDER / 'p.png')
-    monkeypatch.setattr(storyboard, 'one_face', lambda path: (366, 200, 466, 320))
-    assert storyboard.keep(out, inp, storyboard.FOLDER + '/p.png', crop='waist')['cropped'] is True
-    assert 'cropped' not in storyboard.keep(out, inp, storyboard.FOLDER + '/p.png', crop='knees')

@@ -1191,17 +1191,6 @@ def close_framed(shot):
     return bool(CLOSE_FRAMING.search(framing) and 'medium shot' not in framing.lower() or CHEST_FRAMING.search(framing))
 
 
-def waist_framed(shot):
-    """Whether a shot asks for waist-up: shot_size medium_waist, or waist-up framing words naming no other size.
-    Only the storyboard-picture route uses it (first_lora): from words alone waist-up came out mid-thigh in 5 of 5
-    renders on 10 Dec 2026 whatever the wording, so the framing has to come from the opening picture."""
-    shot = shot or {}
-    if shot.get('shot_size') is not None:
-        return shot.get('shot_size') == 'medium_waist'
-    framing = shot.get('framing') or ''
-    return bool(SIZE_WORDS[1][1].search(framing)) and not any(p.search(framing) for n, p in SIZE_WORDS if n != 'medium_waist')
-
-
 # Words for what a chest-up frame cannot show. With only the face picture, the close test still came out knees-up
 # (7 Dec 2026): the card's words (height, over-knee boots) were read as a whole figure to draw. A close shot's
 # definition keeps the face, hair and top; the LoRA and pictures still hold the rest when a wider shot shows it.
@@ -1286,10 +1275,8 @@ def cast_references(play, shot, cards, *, continues=False):
     # picture is the opening frame (Jason chose this, 7 Dec 2026): from words alone H3 drew chest-up as hips- or
     # knees-up in all seven tests, and the Ensemble model (no LoRA) lost a lone face before (0.19-0.61, 1-2 Dec 2026).
     lone_card = cards.get(characters[keys[0]]['card']) if len(keys) == 1 else None
-    # Waist-up too (Jason chose this, 10 Dec 2026): words alone could not get it tighter than mid-thigh.
-    waist = not close_framed(shot) and waist_framed(shot)
     first_lora = (shot.get('first') is not None and own is None and lone_card is not None and not continues
-                  and (close_framed(shot) or waist) and bool(close_pictures(lone_card)))
+                  and close_framed(shot) and bool(close_pictures(lone_card)))
     first_and_cast = shot.get('first') is not None and own is None and len(keys) >= 1 and not first_lora
     if first_and_cast:
         own = [dict(shot['first'])]
@@ -1397,8 +1384,6 @@ def cast_references(play, shot, cards, *, continues=False):
         result['subjects'] = subjects
     if first_lora and result['prefix']:
         result['first_lora'] = True
-        if waist:
-            result['waist'] = True
         result['prefix'] += (' The video starts exactly on its opening frame, with the same framing, set, light, clothes '
                              'and face, and keeps that framing.')
     if first_and_cast:
