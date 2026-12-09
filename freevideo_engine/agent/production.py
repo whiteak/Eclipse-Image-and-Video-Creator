@@ -75,7 +75,7 @@ def _compiled(play, shot):
 # What a screenplay shot and a line may say; anything else would be ignored without a word.
 SHOT_FIELDS = ('id', 'seconds', 'action', 'idea', 'prompt', 'camera', 'framing', 'sound', 'music', 'takes', 'seed',
                'continue', 'first', 'last', 'references', 'cast', 'lines', 'cuts', 'continuity', 'scene', 'blocking',
-               'screen', 'over', 'line', 'at', 'show', 'insert')
+               'screen', 'over', 'line', 'at', 'show', 'insert', 'addons')
 LINE_FIELDS = ('who', 'line', 'how', 'language')
 
 
@@ -152,6 +152,10 @@ def plan(request, *, fields=True, single_seconds=drama.BLOCK_SECONDS):
         problems.extend(dict(path='/screenplay' + p['path'], message=_rule(p)) for p in error.problems)
     if fields:
         _fields(play, problems)
+    if isinstance(play, dict) and (play.get('addons') or any(isinstance(s, dict) and s.get('addons') for s in play.get('shots') or [])):
+        # 18+ add-ons a script names (adult.py): refused with the reason while the switch is off or a file is missing.
+        from .. import adult
+        problems.extend(dict(path='/screenplay' + row['path'], message=row['message']) for row in adult.film_problems(play))
     if play_ok:
         place_screens(play, problems)
     paced = []

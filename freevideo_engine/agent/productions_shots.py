@@ -115,6 +115,7 @@ class _ShotsMixin:
                         source = children[item['continue_from']['ref']]
                         item['continue_from'] = dict(from_job=source['id'])
                     resolved = self._cast(record['state'], take, item)
+                    self._addons(record['state'], take, item)
                 spec.check(item, local=True)  # The same policy as Jobs.submit for in-process callers.
                 marker = deepcopy(self._record(identity))
                 marker['submitting'] = list(marker.get('submitting', [])) + [ref]
@@ -184,6 +185,18 @@ class _ShotsMixin:
         item['metadata'] = dict(item.get('metadata') or {}, cast=dict(resolved['cards']),
                                 cast_reference=resolved['cast_reference'])
         return resolved
+
+    def _addons(self, state, take, item):
+        """18+ add-ons the script names for this shot (adult.film_loras), added to the take's LoRAs at submission, so
+        the switch as it is now decides. A shot with add-ons is made by the usual model from its cast pictures: the
+        several-faces model takes no LoRAs (specs)."""
+        from .. import adult
+        play = state['screenplay']
+        shot = next(s for s in state['shots'] if any(t['job'] == take['job'] for t in s['takes']))
+        rows = adult.film_loras(play, play['shots'][shot['index'] - 1])
+        if rows:
+            have = {str(row.get('name') if isinstance(row, dict) else row) for row in item.get('loras') or ()}
+            item['loras'] = list(item.get('loras') or ()) + [row for row in rows if row['name'] not in have]
 
     def _first_with_lora(self, item, resolved):
         """A close shot of one cast member with a chest-up start picture (drama first_lora): the picture as a hard first

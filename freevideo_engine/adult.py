@@ -123,6 +123,77 @@ def set_enabled(on, *, confirmed=False, loras=None):
     return on
 
 
+# Films (Paste a film): a script, or one shot of it, names add-ons by id in "addons": ["video", "detail_breasts"] or
+# [{"id": "video", "strength": 0.8}]. One motion add-on a shot (group 'video'), details stack under it.
+FILM_GROUPS = ('video', 'detail')
+MOST_FILM_ADDONS = 4
+
+
+def _asked(value):
+    """[(id, strength or None)] from an "addons" value; raises ValueError with the reason when it is not one."""
+    if not isinstance(value, list) or len(value) > MOST_FILM_ADDONS:
+        raise ValueError('must be a list of up to %d add-on ids' % MOST_FILM_ADDONS)
+    rows = []
+    for item in value:
+        key, strength = (item.get('id'), item.get('strength')) if isinstance(item, dict) and not set(item) - {'id', 'strength'} else (item, None)
+        if not isinstance(key, str) or key not in ADDONS or ADDONS[key]['group'] not in FILM_GROUPS:
+            raise ValueError('names an add-on films cannot use (%r); the ones films use are: %s'
+                             % (key, ', '.join(k for k, row in ADDONS.items() if row['group'] in FILM_GROUPS)))
+        if strength is not None and (isinstance(strength, bool) or not isinstance(strength, (int, float)) or not 0 < strength <= 1.5):
+            raise ValueError('strength must be a number above 0 and at most 1.5')
+        if key in [row[0] for row in rows]:
+            raise ValueError('names %s twice' % key)
+        rows.append((key, strength))
+    if sum(ADDONS[key]['group'] == 'video' for key, _ in rows) > 1:
+        raise ValueError('names more than one motion add-on; a shot takes one (video, video_soft or video_first_frame)')
+    return rows
+
+
+def film_addons(play, shot):
+    """The add-ons one shot asks for: its own "addons" (an empty list keeps the film's off this shot), else the film's."""
+    value = shot.get('addons') if isinstance(shot, dict) and 'addons' in shot else (play or {}).get('addons')
+    return _asked(value) if value else []
+
+
+def film_problems(play, *, on=None, loras=None):
+    """[{path, message}] for a film script's "addons": a bad list, 18+ switched off, an add-on not downloaded, or words
+    that point at someone under 18. [] for a script that names none."""
+    places = [('/addons', play, None)] + [('/shots/%d/addons' % i, shot, shot) for i, shot in enumerate(play.get('shots') or [])
+                                           if isinstance(shot, dict)]
+    problems, used = [], False
+    for path, holder, shot in places:
+        if not holder.get('addons'):
+            continue
+        used = True
+        try:
+            rows = _asked(holder['addons'])
+        except ValueError as error:
+            problems.append(dict(path=path, message='"addons" ' + str(error)))
+            continue
+        if (enabled() if on is None else on):
+            folder = Path(loras) if loras is not None else loras_folder()
+            for key, _ in rows:
+                if not (folder / FOLDER / ADDONS[key]['file']).is_file():
+                    problems.append(dict(path=path, message='The add-on "%s" is not downloaded yet. Download it in Settings, 18+ content.' % ADDONS[key]['name']))
+    if used and not (enabled() if on is None else on):
+        problems.insert(0, dict(path='/addons', message='This script uses 18+ add-ons, and 18+ content is switched off. Switch it on in Settings, 18+ content, or take "addons" out.'))
+    if used and any(_CHILD.search(text) for text in _strings(play)):
+        problems.append(dict(path='/shots', message=REFUSED))
+    return problems
+
+
+def film_loras(play, shot):
+    """The LoRA rows a film shot's take carries for its add-ons ([] when it names none or 18+ is off)."""
+    try:
+        rows = film_addons(play, shot)
+    except ValueError:
+        return []
+    if not rows or not enabled():
+        return []
+    return [dict(name='%s/%s' % (FOLDER, ADDONS[key]['file']), strength=float(strength if strength is not None else ADDONS[key]['strength']))
+            for key, strength in rows]
+
+
 def uses_addon(names):
     return any(isinstance(name, str) and name.replace('\\', '/').startswith(FOLDER + '/') for name in names or ())
 

@@ -119,3 +119,70 @@ class Catalog(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FilmAddons(unittest.TestCase):
+    """18+ add-ons named by a film script: python -m unittest freevideo_engine.agent.tests.test_adult"""
+    PLAY = {'title': 'T', 'addons': ['video'], 'characters': {},
+            'shots': [{'id': 'a', 'action': 'Two adults embrace by a window.'},
+                      {'id': 'b', 'action': 'She turns to the lamp.', 'addons': [{'id': 'video_soft', 'strength': 0.7}, 'detail_breasts']},
+                      {'id': 'c', 'action': 'An empty street at night.', 'addons': []}]}
+
+    def test_a_shot_uses_its_own_list_else_the_films(self):
+        from freevideo_engine import adult
+        self.assertEqual(adult.film_addons(self.PLAY, self.PLAY['shots'][0]), [('video', None)])
+        self.assertEqual(adult.film_addons(self.PLAY, self.PLAY['shots'][1]), [('video_soft', 0.7), ('detail_breasts', None)])
+        self.assertEqual(adult.film_addons(self.PLAY, self.PLAY['shots'][2]), [])   # an empty list keeps the film's add-ons off this shot
+
+    def test_the_script_is_refused_while_the_switch_is_off_or_a_file_is_missing(self):
+        import tempfile
+        from pathlib import Path
+        from freevideo_engine import adult
+        with tempfile.TemporaryDirectory() as loras:
+            off = adult.film_problems(self.PLAY, on=False, loras=loras)
+            self.assertIn('switched off', off[0]['message'])
+            missing = adult.film_problems(self.PLAY, on=True, loras=loras)
+            self.assertEqual([row['path'] for row in missing], ['/addons', '/shots/1/addons', '/shots/1/addons'])
+            self.assertIn('not downloaded', missing[0]['message'])
+            folder = Path(loras) / adult.FOLDER
+            folder.mkdir()
+            for key in ('video', 'video_soft', 'detail_breasts'):
+                (folder / adult.ADDONS[key]['file']).write_bytes(b'x')
+            self.assertEqual(adult.film_problems(self.PLAY, on=True, loras=loras), [])
+            young = dict(self.PLAY, shots=[{'id': 'a', 'action': 'A schoolgirl by a window.'}])
+            self.assertEqual(adult.film_problems(young, on=True, loras=loras)[-1]['message'], adult.REFUSED)
+        self.assertEqual(adult.film_problems({'shots': [{'id': 'a', 'action': 'x'}]}, on=False), [])   # no add-ons: nothing to say
+
+    def test_bad_lists_say_why(self):
+        from freevideo_engine import adult
+        for value in (['pictures'], ['nope'], ['video', 'video_soft'], ['video', 'video'], [{'id': 'video', 'strength': 9}], 'video',
+                      ['detail_breasts'] * 5):
+            rows = adult.film_problems({'addons': value, 'shots': []}, on=True, loras='/nowhere')
+            self.assertTrue(rows and rows[0]['message'].startswith('"addons"'), value)
+
+    def test_takes_carry_the_add_ons_only_while_the_switch_is_on(self):
+        from unittest import mock
+        from freevideo_engine import adult
+        with mock.patch.object(adult, 'enabled', return_value=False):
+            self.assertEqual(adult.film_loras(self.PLAY, self.PLAY['shots'][1]), [])
+        with mock.patch.object(adult, 'enabled', return_value=True):
+            rows = adult.film_loras(self.PLAY, self.PLAY['shots'][1])
+            self.assertEqual([row['strength'] for row in rows], [0.7, 1.0])
+            self.assertTrue(all(adult.uses_addon([row['name']]) for row in rows))
+            self.assertEqual(adult.film_loras({'shots': []}, {'id': 'x'}), [])
+
+    def test_check_names_the_switch_and_the_film_take_gets_its_loras(self):
+        from unittest import mock
+        from freevideo_engine import adult
+        from freevideo_engine.agent import production
+        request = {'screenplay': {'title': 'T', 'addons': ['video'], 'shots': [{'id': 'a', 'seconds': 5, 'action': 'Two adults embrace.'}]}}
+        with mock.patch.object(adult, 'enabled', return_value=False):
+            with self.assertRaises(Exception) as caught:
+                production.plan(request)
+        self.assertIn('switched off', repr(vars(caught.exception)) + str(caught.exception))
+        with mock.patch.object(adult, 'enabled', return_value=True), mock.patch.object(adult, 'loras_folder', return_value=__import__('pathlib').Path('/nowhere')):
+            with self.assertRaises(Exception) as caught:
+                production.plan(request)
+        self.assertIn('not downloaded', repr(vars(caught.exception)) + str(caught.exception))
+        plain = {'screenplay': {'title': 'T', 'shots': [{'id': 'a', 'seconds': 5, 'action': 'Two adults embrace.'}]}}
+        production.plan(plain)                                 # a script without add-ons is untouched by all this
