@@ -91,5 +91,27 @@ class Switch(unittest.TestCase):
         self.assertEqual(switches.SWITCHES['film_enhance']['env'], film_enhance.ENV)
 
 
+class StrongerModel(unittest.TestCase):
+    def test_the_prompt_model_follows_the_setting_and_its_file_list_is_whole(self):
+        import os, re
+        from unittest import mock
+        from freevideo_engine.prompt_vlm import assets
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('FREEVIDEO_PROMPT_MODEL', None)
+            small = assets.catalog()
+            self.assertIn('4B', small['repo'])
+            os.environ['FREEVIDEO_PROMPT_MODEL'] = '8b'
+            big = assets.catalog()
+            self.assertEqual(big['repo'], 'Qwen/Qwen3-VL-8B-Instruct')
+            self.assertIn(big['revision'], str(assets.directory('/x')))
+        self.assertRegex(big['revision'], r'^[0-9a-f]{40}$')
+        self.assertEqual({row['file'] for row in big['files']} - {row['file'].replace('of-00002', 'of-00004') for row in small['files']},
+                         {'model-00003-of-00004.safetensors', 'model-00004-of-00004.safetensors'})
+        for row in big['files']:
+            self.assertTrue(re.fullmatch(r'[0-9a-f]{64}', row.get('sha256', '')) or re.fullmatch(r'[0-9a-f]{40}', row.get('git_blob', '')), row)
+            self.assertGreater(row['bytes'], 0)
+        self.assertEqual(switches.SWITCHES['prompt_model']['env'], 'FREEVIDEO_PROMPT_MODEL')
+
+
 if __name__ == '__main__':
     unittest.main()

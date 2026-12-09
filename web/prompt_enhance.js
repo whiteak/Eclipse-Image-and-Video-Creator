@@ -152,7 +152,7 @@ export function createPromptEnhancer({node, input, editor, api, context, setText
     const detail = el('p');
     const agree = el('button', t('Download and enable', '下载并启用'), 'fv-primary'); agree.type = 'button';
     const decline = el('button', t('Not now', '暂不启用'), 'fv-quiet'); decline.type = 'button';
-    const license = el('a', 'Apache 2.0'); license.href = 'https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct'; license.target = '_blank'; license.rel = 'noopener noreferrer';
+    const license = el('a', 'Apache 2.0'); license.href = 'https://huggingface.co/Qwen'; license.target = '_blank'; license.rel = 'noopener noreferrer';
     const actions = el('div', null, 'fv-enhance-install-actions'); actions.append(agree, decline, license);
     install.append(detail, actions);
     bar.append(label, tabs, redo, cancel); element.append(bar, editor || input, status, install);

@@ -1,0 +1,29 @@
+{
+  "steps": [
+    {"id": "install-check", "name": "Second-PC check (4K upscaler line should say OK)", "type": "command", "run": "second-pc.cmd --check-only", "cwd": "{repo}", "minutes": 10},
+    {"id": "angle-check", "name": "Turned-face check on the last 30 takes", "type": "command", "cwd": "{repo}", "minutes": 30,
+     "run": ["{python}", "-m", "freevideo_engine.report_card.angle_check", "{output}", "{input}", "--recent", "30"]},
+
+    {"id": "switches", "name": "Switch on the stronger prompt model and the film Enhance button", "type": "http", "method": "POST", "path": "/freevideo/switches",
+     "body": {"prompt_model": "8b", "film_enhance": true}},
+    {"id": "prompt-model", "name": "Download the stronger prompt model (17.5 GB) and try Enhance once", "type": "prompt", "minutes": 180,
+     "text": "A woman in a black dress sits at a hotel bar at night, turns to the camera and says she was starting to wonder.", "seconds": 6},
+    {"id": "enhance-script", "name": "Enhance the actions of the test film script", "type": "http", "method": "POST", "path": "/freevideo/film/enhance",
+     "body_file": "{here}/enhance-film.json", "wrap": "screenplay", "minutes": 20},
+    {"id": "enhance-film", "name": "Film the enhanced script (3 shots, one take each)", "type": "film", "script": "{out}/enhance-script.json", "title": "Enhance test, enhanced", "minutes": 90},
+
+    {"id": "sound-setup", "name": "Set up Sound Studio effects (about 14 GB, first time only)", "type": "sound_setup", "minutes": 120},
+    {"id": "sfx-door", "name": "Sound: door", "type": "sound", "text": "a heavy wooden front door pushed shut, one solid thud and a latch click", "seconds": 3, "seed": 1},
+    {"id": "sfx-rain", "name": "Sound: rain", "type": "sound", "text": "steady rain against a window pane at night, close and soft", "seconds": 10, "seed": 2},
+    {"id": "sfx-steps", "name": "Sound: footsteps", "type": "sound", "text": "four slow footsteps in leather shoes on a wooden floor indoors", "seconds": 4, "seed": 3},
+    {"id": "sfx-glass", "name": "Sound: glass", "type": "sound", "text": "a drinking glass set down gently on a wooden table", "seconds": 2, "seed": 4},
+    {"id": "sfx-crowd", "name": "Sound: crowd", "type": "sound", "text": "quiet murmur of a small crowd in a hotel bar, glasses clinking now and then", "seconds": 10, "seed": 5},
+    {"id": "sfx-car", "name": "Sound: car", "type": "sound", "text": "a car driving past on a wet street, left to right", "seconds": 5, "seed": 6},
+    {"id": "sfx-film", "name": "Film the sound-effects scene (rain, door, glass)", "type": "film", "script": "{here}/sfx-scene.json", "minutes": 90},
+
+    {"id": "hand-sound", "type": "note", "say": "By hand: Sound Studio > Library, play the six sounds, press Send to editor on door, rain, steps and glass. Open the sound-effects scene in Edit, drag each sound from Imported under its shot, and listen."},
+    {"id": "hand-split", "type": "note", "say": "By hand: in Edit, press Separate tracks on the Enhance test film. The first use downloads a 31 MB model. Listen to dialogue, music and effects."},
+    {"id": "hand-18", "type": "note", "say": "By hand, Jason only: the 18+ test sheet (switch on in Settings, download add-ons, paste its prompts, switch off)."},
+    {"id": "hand-others", "type": "note", "say": "Other threads' renders still waiting: shot-size framing pilot, promo v6 door two-shot, one shot per Look preset."}
+  ]
+}

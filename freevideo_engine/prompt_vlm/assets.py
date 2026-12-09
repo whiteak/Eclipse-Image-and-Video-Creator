@@ -15,7 +15,10 @@ def catalog():
     A frozen launcher also carries the engine source; its copy answers when the
     unpacked one is gone (a cleaned temporary folder, antivirus, an interrupted
     unpack). Nothing is remembered, so a restored file is used at once."""
-    name = 'model.json'
+    # The stronger 8B model of the same family when FREEVIDEO_PROMPT_MODEL=8b (Settings, Films & checks); each model
+    # keeps its own folder, so switching back needs no second download.
+    import os
+    name = 'model-8b.json' if (os.environ.get('FREEVIDEO_PROMPT_MODEL') or '').strip().lower() == '8b' else 'model.json'
     paths = [Path(__file__).with_name(name)]
     bundle = getattr(sys, '_MEIPASS', None)
     if bundle:
@@ -204,7 +207,8 @@ def install(root, progress, check):
         path = folder / row['file']
         def moved(current, size, speed, **kwargs):
             progress(dict(phase='download', done=done + current, total=total))
-        network.download(network.model_urls(plan, remote(spec, row)), path, row['sha256'], moved,
+        network.download(network.model_urls(plan, remote(spec, row)), path, row.get('sha256') or row['git_blob'], moved,
+                         algorithm='sha256' if row.get('sha256') else 'sha1', git_blob=not row.get('sha256'),
                          network=plan, size=row['bytes'], category=FAMILY, keep_partial=True, stall_seconds=30,
                              slow_seconds=15, low_speed_limit=64 * 1024)
         ledger[str(path)] = provision.file_identity(path, row)

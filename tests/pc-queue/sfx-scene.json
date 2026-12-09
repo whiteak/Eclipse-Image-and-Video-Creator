@@ -1,0 +1,23 @@
+{
+  "title": "Sound effects scene",
+  "aspect": "16:9",
+  "quality": "medium",
+  "style": "live-action, present day, a quiet apartment on a rainy night, cool window light and one warm lamp, clean natural colour",
+  "characters": {
+    "james": {"name": "James", "card": "James"}
+  },
+  "shots": [
+    {"id": "rain", "seconds": 5, "seed": 41, "takes": 1, "framing": "close shot of a window",
+     "action": "Rain runs down a dark window pane, city lights blurred behind it.",
+     "camera": "A still camera", "sound": "near silence",
+     "continuity": {"set": "a quiet apartment at night, a large window streaked with rain, one warm lamp"}},
+    {"id": "door", "seconds": 6, "seed": 42, "takes": 1, "cast": ["james"], "framing": "medium shot, waist up",
+     "action": "James steps in through the front door, pushes it shut behind him with one hand and walks four steps into the room.",
+     "camera": "A still camera", "sound": "near silence",
+     "continuity": {"set": "a quiet apartment at night, a large window streaked with rain, one warm lamp"}},
+    {"id": "glass", "seconds": 5, "seed": 43, "takes": 1, "cast": ["james"], "framing": "medium close-up, chest up",
+     "action": "James sets a glass down on the wooden table beside him and looks toward the window.",
+     "camera": "A still camera", "sound": "near silence",
+     "continuity": {"set": "a quiet apartment at night, a large window streaked with rain, one warm lamp"}}
+  ]
+}
