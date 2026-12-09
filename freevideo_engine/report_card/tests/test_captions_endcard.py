@@ -141,6 +141,23 @@ class EndCard(unittest.TestCase):
             self.assertLess(np.abs(made[2].astype(int) - was[2].astype(int)).max(), 30)         # nothing before the words
 
 
+    def test_a_card_lettered_in_layers_keeps_its_lines_under_a_reveal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            video = folder / 'take.mp4'
+            write_clip(video, 24, (40, 90, 160), size=(320, 180))
+            Image.new('RGBA', (320, 180), (10, 10, 10, 255)).save(folder / 'card.png')
+            line = Image.new('RGBA', (320, 180))
+            ImageDraw.Draw(line).rectangle((60, 120, 260, 132), fill=(255, 255, 255, 255))
+            line.save(folder / 'line.png')
+            preset = dict(card='card.png', layers=[dict(file='line.png', delay=.3)], reveal='wipe')
+            fin.finish(video, folder / 'out.mp4', folder, preset, [])
+            import av
+            with av.open(str(folder / 'out.mp4')) as a:
+                last = [f.to_ndarray(format='rgb24') for f in a.decode(a.streams.video[0])][-1]
+            self.assertGreater(last[126, 160].min(), 180)
+
+
 class Wiring(unittest.TestCase):
     def test_the_film_passes_its_choices_and_lines(self):
         from freevideo_engine.agent.productions_finish import card_choices
