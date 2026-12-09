@@ -140,6 +140,12 @@ class ComfyPort:
         for i, row in enumerate(spec.get('loras', [])):
             if row['name'] not in names:
                 errors.append(diagnostic('/loras/%d/name' % i, 'an installed LoRA listed by GET /freevideo/agent/v1', row['name']))
+        if spec.get('loras'):
+            # 18+ add-ons: only with the Settings switch on, and never with a description that points at a child.
+            from .. import adult
+            why = adult.check(' '.join(adult._strings({k: v for k, v in spec.items() if k != 'loras'})), [row['name'] for row in spec['loras']])
+            if why:
+                errors.append(diagnostic('/loras', why, None))
         def walk(value, pointer=''):
             if isinstance(value, list):
                 for i, row in enumerate(value):

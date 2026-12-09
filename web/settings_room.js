@@ -757,6 +757,56 @@ export async function openSetup(options) {
             groupNote(t('Notices carry only the film title and whether it is ready or stopped.', '通知只包含影片标题和是否完成或停止。')));
         void load();
     }
+    // 18+ content: one switch, off by default; on, its add-ons can be downloaded and show in the LoRA lists.
+    {
+        const send = (body) => api.fetchApi('/freevideo/adult', {method: body ? 'POST' : 'GET', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, ...(body ? {body: JSON.stringify(body)} : {})});
+        const say = el('p', 'st-note'); say.setAttribute('role', 'status');
+        const switchBox = el('input'); switchBox.type = 'checkbox';
+        const switchLabel = el('label', 'st-label'); switchLabel.style.cssText = 'display:flex;gap:10px;align-items:center';
+        switchLabel.append(switchBox, el('span', '', t('Allow 18+ content', '允许 18+ 内容')));
+        const list = el('div'); list.style.cssText = 'display:flex;flex-direction:column;gap:10px';
+        const body = el('div'); body.style.cssText = 'display:flex;flex-direction:column;gap:10px;padding:12px 14px';
+        body.append(switchLabel, list, say);
+        let timer = null;
+        const show = state => {
+            clearTimeout(timer);
+            switchBox.checked = !!state.enabled;
+            list.replaceChildren();
+            if (!state.enabled) return;
+            for (const addon of state.addons) {
+                const line = el('div'); line.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap';
+                const text = el('span', '', addon.name + ' · ' + (addon.bytes / 1e9 >= 1 ? (addon.bytes / 1e9).toFixed(1) + ' GB' : Math.round(addon.bytes / 1e6) + ' MB') + ' · ' + addon.licence);
+                text.title = addon.use; line.append(text);
+                if (addon.installed) line.append(el('span', 'st-sz', t('Installed. In the LoRA lists under eclipse-18plus.', '已安装，在 LoRA 列表的 eclipse-18plus 下。')));
+                else if (addon.state === 'running') line.append(el('span', 'st-sz', t('Downloading {n}%', '正在下载 {n}%').replace('{n}', Math.floor(100 * addon.done / addon.bytes))));
+                else {
+                    const get = button(t('Download', '下载')); get.onclick = async () => { get.disabled = true; const r = await send({download: addon.id}).catch(() => null); if (r?.ok) show(await r.json()); };
+                    line.append(get);
+                    if (addon.state === 'failed') line.append(el('span', 'st-sz', t('Did not finish: ', '未完成：') + addon.error));
+                }
+                list.append(line, el('small', 'st-note', addon.use));
+            }
+            if (state.addons.some(addon => addon.state === 'running')) timer = setTimeout(load, 3000);
+        };
+        const load = async () => { const state = await send().then(r => r.json()).catch(() => null); if (state?.addons) show(state); };
+        switchBox.onchange = async () => {
+            const on = switchBox.checked;
+            // Turning it on asks once, in the page: the switch stays off until the second press.
+            if (on && switchBox.dataset.asked !== '1') {
+                switchBox.checked = false; switchBox.dataset.asked = '1';
+                say.textContent = t('Press again to confirm: you are 18 or over, and everyone shown will be an adult who is fictional or has agreed to it.', '再按一次确认：你已年满 18 岁，且所有出镜者均为成年人，并且是虚构人物或已同意。');
+                return;
+            }
+            delete switchBox.dataset.asked;
+            const response = await send({enabled: on, confirmed: on}).catch(() => null);
+            const answer = response ? await response.json().catch(() => ({})) : {};
+            say.textContent = response?.ok ? (on ? t('18+ content is on.', '18+ 内容已开启。') : t('18+ content is off. Its add-ons are hidden.', '18+ 内容已关闭，附加模型已隐藏。')) : (answer.error || t('Could not change it.', '未能更改。'));
+            if (response?.ok) show(answer); else switchBox.checked = !on;
+        };
+        storage.append(groupHead(t('18+ content', '18+ 内容')), card(body),
+            groupNote(t('Off by default. Adults only: descriptions that point at anyone under 18 are refused. You are responsible for following the law where your videos are sold.', '默认关闭。仅限成人：指向未满 18 岁者的描述会被拒绝。你需自行遵守视频销售地的法律。')));
+        void load();
+    }
 
     // ════════════ Page check ════════════
     const health = pane('health', t('Page check', '页面检查'));

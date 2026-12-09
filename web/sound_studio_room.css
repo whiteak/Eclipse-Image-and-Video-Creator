@@ -1,0 +1,28 @@
+/* Sound Studio room: a full-window room over the view, with tabs for effects, music, the library and voices. */
+dialog.fv-sound-room { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  background: var(--fv-bg, #0b0c10); color: var(--fv-text, #f4f1ea); display: grid; grid-template-rows: auto auto 1fr; }
+dialog.fv-sound-room:not([open]) { display: none; }
+.fv-sound-room-bar { display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-bottom: 1px solid var(--fv-line, #2a2d36); }
+.fv-sound-room-note { color: var(--fv-muted, #a49f95); font-size: 13px; }
+.fv-sound-tabs { display: flex; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--fv-line, #2a2d36); }
+.fv-sound-tab-button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--fv-muted, #a49f95); padding: 8px 14px; font: inherit; cursor: pointer; }
+.fv-sound-tab-button[aria-selected="true"] { color: var(--fv-text, #f4f1ea); border-bottom-color: var(--fv-accent, #e0b15a); }
+.fv-sound-body { overflow: auto; padding: 20px 16px; }
+.fv-sound-tab { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.fv-sound-tab[hidden], .fv-sound-form[hidden] { display: none; }
+.fv-sound-form { display: flex; flex-direction: column; gap: 12px; }
+.fv-sound-tab textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; padding: 10px; border-radius: 8px;
+  border: 1px solid var(--fv-line, #2a2d36); background: var(--fv-panel, #14161c); color: inherit; }
+.fv-sound-tab select, .fv-sound-tab input[type="number"] { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--fv-line, #2a2d36);
+  background: var(--fv-panel, #14161c); color: inherit; }
+.fv-sound-tab input[type="number"] { width: 72px; }
+.fv-sound-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.fv-sound-tab .fv-primary { align-self: flex-start; }
+.fv-sound-status { color: var(--fv-muted, #a49f95); min-height: 1.2em; margin: 0; }
+.fv-sound-error { color: #e58a7a; margin: 0; }
+.fv-sound-tab audio { width: 100%; }
+.fv-sound-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 280px) auto auto; gap: 12px; align-items: center; padding: 10px 0;
+  border-bottom: 1px solid var(--fv-line, #2a2d36); }
+.fv-sound-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-sound-text small { color: var(--fv-muted, #a49f95); }
+@media (max-width: 700px) { .fv-sound-item { grid-template-columns: 1fr; } }

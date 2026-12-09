@@ -259,6 +259,7 @@ export function imageGenError(code, info, t) {
     const lost = lostEngineText(code, info?.cause, t);
     if (lost) return lost.join(t(' ', ''));
     const reasons = {
+        adult_refused: ['18+ add-ons are for adults only and need 18+ content switched on in Settings. Reword the description or check the switch.', '18+ 附加模型仅限成人内容，并需在设置中开启。请修改描述或检查开关。'],
         invalid_loras: ['The LoRA selection is invalid. Choose the files again.', 'LoRA 设置有误，请重新选择文件。'],
         invalid_lora_strength: ['LoRA strength must be between -2 and 2.', 'LoRA 强度必须在 -2 到 2 之间。'],
         duplicate_lora: ['Select each LoRA only once. Remove the duplicate.', '同一个 LoRA 只能选择一次，请移除重复项。'],
@@ -410,7 +411,7 @@ export function imageReportBar(card, report_id, t, {productVersion = () => null,
 // The failures the person fixes by changing a setting or making room (image_gen/failure.py NO_REPORT; a test keeps the two
 // equal): the engine makes no report for them and the card offers no "Report a problem".
 export const NO_REPORT = new Set([
-    'busy', 'cancelled', 'disk_full', 'duplicate_lora', 'invalid_dimensions', 'invalid_lora_model',
+    'adult_refused', 'busy', 'cancelled', 'disk_full', 'duplicate_lora', 'invalid_dimensions', 'invalid_lora_model',
     'invalid_lora_strength', 'invalid_loras', 'invalid_media', 'invalid_points', 'invalid_prompt', 'invalid_request',
     'invalid_seed', 'lora_not_found', 'output_unwritable', 'segment_not_installed', 'small_memory',
     'too_many_images', 'too_many_loras'

@@ -106,6 +106,20 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] LoRA Studio routes not registered: %s', error)
     try:
+        # Sound Studio: sound effects from words and the sound library (fork addition).
+        from .freevideo_engine.sound_studio import register as sound_studio_routes
+        sound_studio_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Sound Studio routes not registered: %s', error)
+    try:
+        # 18+ content: the Settings switch (off by default), its add-ons and its adults-only rule (fork addition).
+        from .freevideo_engine.adult import register as adult_routes
+        adult_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] 18+ routes not registered: %s', error)
+    try:
         # Take Report Card: checks every finished take (fork addition).
         from .freevideo_engine.report_card import register as report_card_routes
         report_card_routes()

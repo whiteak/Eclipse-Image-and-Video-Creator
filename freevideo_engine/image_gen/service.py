@@ -108,7 +108,7 @@ QUEUE_POLL = .1
 QUEUE_LIMIT = 8
 INVALID_ERRORS = frozenset(('invalid_request', 'invalid_prompt', 'invalid_dimensions', 'invalid_seed',
                             'invalid_media', 'invalid_points', 'too_many_images',
-                            'invalid_layout', 'too_many_boxes', 'layout_too_long')) | LORA_ERRORS
+                            'invalid_layout', 'too_many_boxes', 'layout_too_long', 'adult_refused')) | LORA_ERRORS
 
 
 def native_allocator(env):
@@ -1582,6 +1582,9 @@ class Service:
             raise ValueError('invalid_request')
         loras = resolve_selection(value.get('loras', []), folders=self.folders)
         if loras:
+            from .. import adult
+            if adult.check(prompt, [row['name'] for row in loras]):
+                raise ValueError('adult_refused')
             from ..lora_triggers import apply_triggers
             prompt = apply_triggers(prompt, loras, folders=self.folders)
         purpose = value.get('purpose')

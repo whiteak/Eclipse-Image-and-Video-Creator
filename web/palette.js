@@ -300,6 +300,8 @@ export function builtinCommands() {
             keywords: ['brand', 'end card', 'logo', 'outro', 'finish', 'pinpai', 'piantou', 'pp'], run: async () => (await import('./setup.js')).openSetup({section: 'brand'})},
         {id: 'lora.studio', scope: 'settings', group: G.works, icon: 'image', title: ['LoRA Studio: train a character, object or style', 'LoRA 工作室：训练人物、物体或风格'], use: ['Opens over Eclipse', '在 Eclipse 中打开'],
             keywords: ['lora', 'train', 'training', 'studio', 'xunlian', 'lora gongzuoshi'], run: () => { import('./lora_studio_room.js').then(({openLoraStudio}) => openLoraStudio()).catch(() => window.open('/freevideo/lora-studio/', '_blank', 'noopener')); }},
+        {id: 'sound.studio', scope: 'settings', group: G.works, icon: 'image', title: ['Sound Studio: sound effects, music and the sound library', '声音工作室：音效、音乐和声音库'], use: ['Opens over Eclipse', '在 Eclipse 中打开'],
+            keywords: ['sound', 'effects', 'sfx', 'music', 'audio', 'foley', 'shengyin', 'yinxiao'], run: async () => (await import('./sound_studio_room.js')).openSoundStudio(t)},
         {id: 'settings.open', scope: 'settings', group: G.help, icon: 'gear', title: ['Settings', '设置'], use: ['Models, storage, network and more', '模型、存储、网络等设置'],
             keywords: ['preferences', 'options', 'shezhi', 'sz'], run: async () => (await import('./setup.js')).openSetup()},
     ];
