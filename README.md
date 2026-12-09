@@ -81,6 +81,8 @@ A film is made from a script that a chatbot writes for you. You do not write the
 5. Press **Storyboard first (recommended)** to see and correct a picture of each shot before any video is made, or **Make the film now** to skip that.
 6. Eclipse films every shot, scores each take, films weak ones again, keeps the best take and joins the film with your end card. A long film takes hours; the page can be closed and the film carries on.
 
+With an **End card** picked under the script, three more choices appear: **Captions** (the words on the picture as they are said, in the brand's colour, for people watching with the sound off), **End card motion** (the logo settling into focus with a sweep of light, or uncovered by a line of light) and **App line** (a small button on the card, such as "Download the app"). A brand can set its own defaults in its `brand.json`: `"captions": {"style": "box"}`, `"reveal": "sweep"`, `"app_line": "..."`.
+
 When it is finished:
 
 - **Open the film** plays it. **Change the film** lets you move shots, pick another take, film one shot again with a note, and join it again.

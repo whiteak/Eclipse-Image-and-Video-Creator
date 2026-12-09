@@ -14,6 +14,20 @@ from .productions_support import (
 )
 
 
+def card_choices(play):
+    """The film's own captions and end card choices for finish_take: caption style, end card motion, app line, and
+    the script's spoken lines (so the captions use its wording). Only what the screenplay sets."""
+    found = {}
+    for key, name in (('caption_style', 'captions'), ('end_card_motion', 'reveal'), ('app_line', 'app_line')):
+        if isinstance(play.get(key), str):
+            found[name] = play[key]
+    if found.get('captions') not in (None, 'off'):
+        found['lines'] = [line['line'] for shot in play.get('shots') or () if isinstance(shot, dict)
+                          for line in (shot.get('lines') if isinstance(shot.get('lines'), list) else ())
+                          if isinstance(line, dict) and isinstance(line.get('line'), str)]
+    return found
+
+
 class _FinishMixin:
 
     def _brand(self, identity):
@@ -42,7 +56,8 @@ class _FinishMixin:
                 continue
             self._branding.add((identity, join))
             threading.Thread(target=self._brand_run, daemon=True, name='brand-' + identity,
-                             args=(identity, join, output['library_id'], name, (score or {}).get('audio'))).start()
+                             args=(identity, join, output['library_id'], name, (score or {}).get('audio'),
+                                   card_choices(record['state']['screenplay']))).start()
 
     def _score_run(self, identity, join, library, words):
         """Compose the film's own score (ACE-Step, MIT) as long as the film and its end card: <output>/finished/<film>-score.wav."""
@@ -76,11 +91,12 @@ class _FinishMixin:
             self._save(draft)
         self._noted(identity, dict(action='finish', shot=None, reason=note[:400]))
 
-    def _brand_run(self, identity, join, library, name, music=None):
+    def _brand_run(self, identity, join, library, name, music=None, choices=None):
         try:
             from ..finish import finish_take
             with self.jobs.cpu:
-                made = finish_take(self.jobs.port.output_root, self.jobs.port.input_root, library, name, **({'music': music} if music else {}))
+                made = finish_take(self.jobs.port.output_root, self.jobs.port.input_root, library, name,
+                                   **({'music': music} if music else {}), **(choices or {}))
             saved = dict(done=True, video=made['video'], card_start=made.get('card_start'))
             words = 'Finished with the %s end card: %s' % (name, made['video'])
         except Exception as error:  # noqa: BLE001 - the joined film is there either way

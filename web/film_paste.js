@@ -186,7 +186,25 @@ export function applyFinish(play, finish) {
     if (finish.brand) play.brand = finish.brand; else if (finish.brand === '') delete play.brand;   // undefined: the script's own stands
     if (finish.master) play.master = finish.master;
     if (finish.score) play.score = finish.score; else if (finish.score === '') delete play.score;
+    // Captions and the end card's motion: '' (or not sent) leaves the script's own choice; picked values win.
+    if (finish.captions) play.caption_style = finish.captions;
+    if (finish.motion) play.end_card_motion = finish.motion;
+    if (finish.appLine) play.app_line = finish.appLine;
     return play;
+}
+
+// The film's own captions and end card choices, sent with a delivery pack so its shapes match the finished film.
+export function cardChoices(play) {
+    const found = {};
+    if (!play) return found;
+    if (typeof play.caption_style === 'string') found.captions = play.caption_style;
+    if (typeof play.end_card_motion === 'string') found.reveal = play.end_card_motion;
+    if (typeof play.app_line === 'string') found.app_line = play.app_line;
+    if (found.captions && found.captions !== 'off') {
+        found.lines = (play.shots || []).flatMap(shot => (Array.isArray(shot?.lines) ? shot.lines : [])
+            .map(line => line?.line).filter(line => typeof line === 'string'));
+    }
+    return found;
 }
 
 function finishPicker(t) {
@@ -253,7 +271,25 @@ function finishPicker(t) {
     // The look preset's music style, offered as the score's example (typed words always win).
     const hintScore = () => { const p = LOOK_PRESETS[camera.value]; score.placeholder = p ? t(`Leave empty for the brand music, or describe it, e.g. ${p.music}`, `留空则用品牌音乐，或描述配乐，例如：${p.music}`) : t('Leave empty for the brand music, or describe it: warm jazz trio, late night', '留空则用品牌音乐，或描述配乐：温暖的爵士三重奏，深夜'); };
     camera.addEventListener('change', hintScore); hintScore();
-    const syncScore = () => { scoreWrap.style.display = brandWrap.style.display !== 'none' && brand.value && brand.value !== '__new' ? 'flex' : 'none'; };
+    // Word-by-word captions and the end card's motion, drawn when the film is finished with its brand (finish.py).
+    const captions = select(t('Captions', '字幕'), [['', 'As the script says', '按剧本'], ['off', 'None', '无'],
+        ['highlight', 'Words light up', '逐词高亮'], ['box', 'Word on a colour block', '色块逐词'], ['single', 'One word at a time', '一次一个词']], saved.captions || '');
+    captions.title = t('Words on the picture as they are said, in the brand\'s colour, for viewers watching with the sound off. Drawn when the film gets its end card.',
+        '台词说出时逐词显示在画面上（品牌色），方便静音观看。随片尾卡一起加上。');
+    const captionsWrap = captions.parentElement; captionsWrap.style.display = 'none';
+    const motion = select(t('End card motion', '片尾动效'), [['', 'Brand\'s own', '按品牌'], ['fade', 'Fade up', '淡入'],
+        ['sweep', 'Focus and light sweep', '聚焦加扫光'], ['wipe', 'Light wipe', '光线揭示']], saved.motion || '');
+    motion.title = t('How the end card arrives: the logo settles into focus and a band of light passes over it, or the logo is uncovered by a line of light.',
+        '片尾卡出现方式：标志聚焦落定并有一道光扫过，或由一道光线揭示。');
+    const motionWrap = motion.parentElement; motionWrap.style.display = 'none';
+    const appWrap = el('label'); appWrap.style.cssText = 'display:none;gap:6px;align-items:center';
+    const appLine = el('input'); appLine.type = 'text'; appLine.maxLength = 60; appLine.value = saved.appLine || '';
+    appLine.placeholder = t('Brand\'s own, or e.g. Download the app', '按品牌，或如：下载应用');
+    appWrap.title = t('A small button on the end card under its lines.', '片尾卡文字下方的小按钮。'); appWrap.append(el('span', t('App line', '应用提示')), appLine); row.append(appWrap);
+    const syncScore = () => {
+        const on = brandWrap.style.display !== 'none' && brand.value && brand.value !== '__new';
+        for (const wrap of [scoreWrap, captionsWrap, motionWrap, appWrap]) wrap.style.display = on ? 'flex' : 'none';
+    };
     brand.addEventListener('change', syncScore);
     const master = select(t('Master copy', '母版'), [['1080p', '1080p', '1080p'], ['4k-quick', '4K quick preview', '4K 快速预览'], ['4k', '4K best quality', '4K 最佳画质'], ['off', 'None', '不做']], saved.master || 'off');
     master.title = t('After the film is joined, a larger copy is made frame by frame and saved in the output folder under finished.', '成片剪辑后，逐帧放大另存一份到输出文件夹的 finished 中。');
@@ -266,7 +302,8 @@ function finishPicker(t) {
     const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked, master: master.value,
         camera: camera.value, skin: skin.checked, shine: shine.checked,
         ...(brandWrap.style.display === 'none' || brand.value === '__new' ? {} : {brand: brand.value}),
-        ...(scoreWrap.style.display === 'none' ? {} : {score: score.value.trim()})});
+        ...(scoreWrap.style.display === 'none' ? {} : {score: score.value.trim(), captions: captions.value, motion: motion.value,
+            appLine: appLine.value.trim()})});
     row.addEventListener('change', () => { try { const {shine: _, ...kept} = value(); localStorage.setItem(FINISH_KEY, JSON.stringify(kept)); } catch { /* Not remembered. */ } });
     return {row, value};
 }
@@ -664,11 +701,11 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
             const latest = await agentGet(api, `/freevideo/agent/v1/drama/${encodeURIComponent(identity)}`)
                 .then(r => r?.ok ? r.json() : null).catch(() => null);
             const newest = (latest?.outputs || []).filter(o => o.library_id && !o.finishing).at(-1);
-            if (newest) packFor = {id: newest.library_id, brand: latest.screenplay?.brand ?? packFor.brand};
+            if (newest) packFor = {id: newest.library_id, brand: latest.screenplay?.brand ?? packFor.brand, play: latest.screenplay ?? packFor.play};
             pack.disabled = true; packNote.className = 'fv-rc-note';
             packNote.textContent = t('Making the delivery pack… this takes a few minutes.', '正在制作交付包……需要几分钟。');
             const response = await api.fetchApi('/freevideo/export-pack', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'},
-                body: JSON.stringify({id: packFor.id, brand: packFor.brand || null})}).catch(() => null);
+                body: JSON.stringify({id: packFor.id, brand: packFor.brand || null, ...cardChoices(packFor.play)})}).catch(() => null);
             const result = response ? await response.json().catch(() => null) : null;
             const names = [...(result?.videos || []), ...(result?.files || [])].map(v => String(v).split(/[\\/]/).pop());
             packNote.textContent = response?.ok ? t('Saved in the output folder under finished/pack: {files}', '已保存到输出文件夹 finished/pack：{files}').replace('{files}', names.join(', '))
@@ -715,7 +752,7 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
                         const first = open.hidden;
                         open.hidden = false;
                         if (first && !live.querySelector('.fv-film-edit')) change.hidden = false;
-                        packFor = {id: output.library_id, brand: view.screenplay?.brand}; pack.hidden = false;
+                        packFor = {id: output.library_id, brand: view.screenplay?.brand, play: view.screenplay}; pack.hidden = false;
                         edit.hidden = false;
                         edit.onclick = async () => {
                             try { sessionStorage.setItem('fv-editor-open-work', JSON.stringify({id: output.library_id})); } catch { /* opens the last edit instead */ }

@@ -145,6 +145,13 @@ def check(play, single_seconds=BLOCK_SECONDS):
         problem('/master', 'must be one of: 1080p, 4k, 4k-quick, off')
     if 'brand' in play and (not isinstance(play['brand'], str) or not BRAND.fullmatch(play['brand'])):
         problem('/brand', 'must be the name of a brand preset')
+    # Word-by-word captions drawn on the branded film (film_captions.py); "captions" above is about the takes themselves.
+    if 'caption_style' in play and play['caption_style'] not in CAPTION_STYLES:
+        problem('/caption_style', 'must be one of: %s' % ', '.join(CAPTION_STYLES))
+    if 'end_card_motion' in play and play['end_card_motion'] not in END_CARD_MOTIONS:
+        problem('/end_card_motion', 'must be one of: %s' % ', '.join(END_CARD_MOTIONS))
+    if 'app_line' in play:
+        validate(specs._text, play['app_line'], '/app_line', 60, empty=True)
     if 'transition_seconds' in play and (type(play['transition_seconds']) not in (int, float)
                                          or not 1 / 24 <= play['transition_seconds'] <= 3):
         problem('/transition_seconds', 'must be between 1/24 and 3 seconds')
@@ -340,6 +347,8 @@ MAX_SCREENS = 40
 # How a phone-shaped screen is shown (phone_frame.py): as a phone over the shot, in a studio, face on with a push in, or
 # flat on a blurred copy of itself (none). A screenplay's "phone" sets every screen; a screen shot's own wins.
 PHONE_STYLES = ('scene', 'studio', 'hero', 'none')
+CAPTION_STYLES = ('highlight', 'box', 'single', 'off')   # film_captions.STYLES and off
+END_CARD_MOTIONS = ('fade', 'sweep', 'wipe')            # card_motion.REVEALS
 SCREEN_ONLY = ('lines', 'cast', 'continue', 'cuts', 'first', 'last', 'references', 'idea', 'prompt')
 LAID_NOT = ('lines', 'continue', 'cuts')
 
