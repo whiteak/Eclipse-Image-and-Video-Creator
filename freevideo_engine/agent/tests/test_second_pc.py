@@ -191,3 +191,30 @@ class SecondPC(unittest.TestCase):
         self.assertIn('No last-backup.json', output)
         installer.assert_called_once()
         self.assertEqual(doctor.call_args.args[1], self.machine)
+
+
+class UpscalerCheck(unittest.TestCase):
+    def run_check(self, comfy):
+        said = []
+        report = type('R', (), {'say': lambda self, *row: said.append(row)})()
+        pc.upscaler_check(dict(root=comfy), report)
+        return said[0]
+
+    def test_missing_kandinsky_is_a_warning_with_what_to_copy(self):
+        with tempfile.TemporaryDirectory() as comfy:
+            level, step, message, action = self.run_check(Path(comfy))
+            self.assertEqual((level, step), ('WARNING', '4K upscaler'))
+            self.assertIn('ComfyUI-KandinskySR', message)
+            self.assertIn('kandinsky6_vsr', message)
+            self.assertIn('first PC', action)
+
+    def test_nodes_and_files_found_is_ok(self):
+        from freevideo_engine.kandinsky_upscale import FILES
+        with tempfile.TemporaryDirectory() as comfy:
+            comfy = Path(comfy)
+            (comfy / 'custom_nodes' / 'ComfyUI-KandinskySR').mkdir(parents=True)
+            for folder, prefix in FILES.values():
+                place = comfy / 'models' / folder / 'kandinsky-sr'
+                place.mkdir(parents=True, exist_ok=True)
+                (place / (prefix + '_bf16.safetensors')).write_bytes(b'x')
+            self.assertEqual(self.run_check(comfy)[0], 'OK')

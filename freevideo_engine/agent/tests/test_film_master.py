@@ -61,6 +61,16 @@ class Master(unittest.TestCase):
         saved = films.records['d1']['mastered']['join1']
         self.assertEqual((saved['size'], Path(saved['video']).parent.name), ('1920x1088', 'finished'))
 
+    def test_a_master_made_by_the_fallback_upscaler_says_so(self):
+        films, notes = self.films(), []
+        films._noted = lambda identity, event: notes.append(event['reason'])
+        def upscale_file(video, out, *, long_side, interrupted=None):
+            return dict(width=1920, height=1088, seconds=40., fallback_reason='model file missing')
+        with mock.patch('freevideo_engine.comfy_bridge.upscale_file', upscale_file):
+            self.run_master(films)
+        self.assertEqual(films.records['d1']['mastered']['join1']['fallback'], 'model file missing')
+        self.assertIn('fallback upscaler', notes[-1])
+
     def test_a_branded_film_waits_for_its_end_card_and_masters_that_copy(self):
         films, calls = self.films(brand='my-brand'), []
         def upscale_file(video, out, *, long_side, interrupted=None):

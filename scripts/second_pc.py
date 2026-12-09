@@ -360,6 +360,27 @@ def face_check(report, installed):
                    'Set FREEVIDEO_FACE_MODEL to auraface for Eclipse before starting it.')
 
 
+def upscaler_check(descriptor, report):
+    """Kandinsky Video SR 2.0 (the default 4K and master upscaler) needs its custom nodes and model files in ComfyUI.
+    Without them Eclipse quietly falls back to RelayVSR, then Real-ESRGAN, so a second PC would make softer masters
+    and nobody would know. Only looks for the files; ComfyUI checks they load."""
+    from freevideo_engine.kandinsky_upscale import FILES
+    comfy = Path(descriptor['root'])
+    nodes = comfy / 'custom_nodes'
+    has_nodes = nodes.is_dir() and any('kandinskysr' in p.name.lower().replace('-', '') for p in nodes.iterdir() if p.is_dir())
+    missing = [f'models/{folder}/kandinsky-sr/{prefix}*' for folder, prefix in FILES.values()
+               if not any((comfy / 'models' / folder / 'kandinsky-sr').glob(prefix + '*.safetensors'))]
+    if has_nodes and not missing:
+        report.say('OK', '4K upscaler', 'Kandinsky Video SR 2.0 nodes and model files found.')
+        return
+    gaps = (['the ComfyUI-KandinskySR custom nodes'] if not has_nodes else []) + missing
+    report.say('WARNING', '4K upscaler',
+               'Kandinsky Video SR 2.0 is not complete (missing: ' + ', '.join(gaps) + '). 4K and master copies will use '
+               'the RelayVSR or Real-ESRGAN fallback, which look softer.',
+               f'Copy ComfyUI\\custom_nodes\\ComfyUI-KandinskySR and the models\\*\\kandinsky-sr folders from the first PC into {comfy}, '
+               'then restart Eclipse (ComfyUI 0.44 or newer is needed).')
+
+
 def restore_backup(folder, descriptor, machine, report):
     if folder is None:
         report.say('OK', 'Restore', 'No backup selected.')
@@ -456,6 +477,8 @@ def main(argv=None):
         gpu = Hardware('', (0, 0), 0, 0, 0, 0)
     step('Models', lambda: models_check(root, machine, gpu, report), 'Review model availability in Eclipse Settings > Models.')
     step('Face checker', lambda: face_check(report, bool(machine)), 'Set up AuraFace in Eclipse Settings > Film checks.')
+    if descriptor:
+        step('4K upscaler', lambda: upscaler_check(descriptor, report), 'Install Kandinsky Video SR 2.0 in ComfyUI.')
     backup = args.backup
     if not args.yes and not args.check_only and backup is None and sys.stdin.isatty():
         choice = input('Backup folder (press Enter to skip): ').strip().strip('"')

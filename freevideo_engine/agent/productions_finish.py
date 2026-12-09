@@ -200,6 +200,11 @@ class _FinishMixin:
                                 **({'upscaler': upscaler} if upscaler else {}))
             saved = dict(done=True, video=str(out), size='%dx%d' % (made['width'], made['height']), seconds=made.get('seconds'))
             words = 'Master copy made at %s: %s' % (saved['size'], out)
+            if made.get('fallback_reason') and not upscaler:
+                # Kandinsky could not run, so a fallback made it: softer, and said so instead of passing unnoticed.
+                saved['fallback'] = str(made['fallback_reason'])[:200]
+                words += ('. Made with the fallback upscaler, which looks softer, because Kandinsky Video SR could '
+                          'not run (%s).' % saved['fallback'])
         except Exception as error:  # noqa: BLE001 - the film is there either way
             if type(error).__name__ == 'NotUpscalable':
                 saved = dict(done=True, video=None, skipped='already this size or larger')
