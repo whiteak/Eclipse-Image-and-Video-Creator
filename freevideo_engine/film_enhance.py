@@ -4,6 +4,11 @@ Only the action line changes. Who is in the shot, their clothes, the framing, th
 the script and the cast cards give them (those words were tuned on real films), and the model is told the whole shot so
 its rewrite fits. A rewrite that breaks a rule is dropped and the shot keeps its own words. Off until the switch
 "film_enhance" (Settings, Films & checks) is on: the PC test of 9 Dec 2026 decides whether it stays.
+
+The rules catch lost or added names, spoken words, sides, colours, numbers and camera moves. They cannot tell that
+"the brass key" became "a pistol" or "the lobby" became "a car park", so every rewrite is a suggestion: Paste a film
+shows it beside the words it replaces, with the words it left out, and only the ones ticked go into the script.
+Every shot gets one report row, by its place in the script, so an answer can never land on the wrong shot.
 """
 from copy import deepcopy
 import os
@@ -14,14 +19,25 @@ ENV = 'FREEVIDEO_FILM_ENHANCE'
 MOST_SHOTS, PER_ASK, MOST_WORDS, MOST_LETTERS = 60, 8, 110, 900
 SYSTEM = """You polish one shot of a film script for a text-to-video model. You are given the shot and its action
 as written. Rewrite only the action, as two to four plain sentences in the present tense that say what is seen, in
-the order it happens: how each body moves beat by beat, what the hands do, where the eyes go, and one detail of the
-light or the place that the shot already implies.
-Keep every person, place, thing and event of the action as written, and keep each name exactly as given.
-Add no new people, things, writing on screen, camera moves, cuts or music.
+the order it happens: how each body moves beat by beat, what the hands do and where the eyes go.
+Keep every person, place, thing and event of the action as written, and keep each name exactly as given. Keep every
+object, colour, number and side (left or right) exactly as written: never swap one for another.
+Add no new people, things, places, colours, writing on screen, camera moves, cuts or music.
 Do not describe faces, hair, bodies or clothes: those come from elsewhere.
 Do not write any spoken words and use no quotation marks; when someone speaks, say only that they speak.
 Use at most 90 words. Return only the rewritten action, with no heading and no comment."""
 _QUOTES = '"“”「」『』<>'
+# Words whose loss or swap changes a story fact that a rewrite of the movement has no business touching.
+_SIDES = {'left', 'right'}
+_COLOURS = {'red', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'black', 'white', 'grey', 'gray', 'brown',
+            'gold', 'golden', 'silver', 'crimson', 'scarlet', 'navy', 'beige', 'violet', 'teal', 'maroon', 'ivory'}
+_NUMBERS = {'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'twelve', 'dozen', 'both', 'single'}
+_CAMERA = re.compile(r"\b(?:pan(?:s|ned|ning)?|tilt(?:s|ed|ing)?|zoom(?:s|ed|ing)?|dolly|dollies|crane|whip|tracking|"
+                     r"handheld|close-?up|push(?:es)? in|pull(?:s)? (?:back|out)|orbit(?:s|ing)?|cuts? to|camera (?:moves|follows|swings|sweeps|rises|drops))\b", re.I)
+_FILLER = set('''the a an and or but of to in on at by for with from into onto over under as is are was be been his her
+their its this that these those then than there here he she they him them who whom which what while when where one
+just very slowly quickly still now each other some any all up down out off away back through across toward towards
+'''.split())
 
 
 def enabled(environ=None):
@@ -66,52 +82,114 @@ def question(play, index):
     return '\n'.join(rows)
 
 
-def accept(play, shot, text):
-    """The rewrite as it goes into the script, or None when it breaks a rule (the shot then keeps its own words)."""
+def _words(text):
+    return re.findall(r"[a-z0-9]+(?:'[a-z]+)?", text.lower())
+
+
+def _stem(word):
+    for end in ('ing', 'ed', 'es', 's', 'ly'):
+        if word.endswith(end) and len(word) - len(end) >= 3:
+            word = word[:-len(end)]
+            break
+    return word[:5]
+
+
+def lost_words(own, text, names=()):
+    """Words of the action as written that the rewrite no longer has (shown beside it, to read before ticking)."""
+    have = {_stem(word) for word in _words(text)}
+    skip = {word.lower() for name in names for word in _words(name)} | _FILLER
+    seen, lost = set(), []
+    for word in _words(own):
+        if len(word) < 3 or word in skip or word in seen or word.isdigit() and word in text:
+            continue
+        seen.add(word)
+        if _stem(word) not in have:
+            lost.append(word)
+    return lost
+
+
+def judge(play, shot, text):
+    """(rewrite as it goes into the script, None) or (None, why it was dropped: the shot then keeps its own words)."""
     if not isinstance(text, str):
-        return None
+        return None, 'no answer'
     text = ' '.join(text.split())
     text = re.sub(r'^(?:rewritten action|action)\s*:\s*', '', text, flags=re.I)
     if not text or len(text) > MOST_LETTERS or len(text.split()) > MOST_WORDS or len(text.split()) < 6:
-        return None
+        return None, 'too short or too long'
     if any(mark in text for mark in _QUOTES):
-        return None                      # spoken words and media labels are the script's, never the model's
+        return None, 'it wrote spoken words or a label'     # spoken words and media labels are the script's, never the model's
     names, own = _names(play), shot['action']
     here = {key for key in shot.get('cast') or [] if isinstance(key, str)}
     for key, name in names.items():
         said = re.search(r'\b%s\b' % re.escape(name), text, re.I) is not None
         was = re.search(r'\b%s\b' % re.escape(name), own, re.I) is not None or '@' + key in own
         if was and not said and '@' + key not in text:
-            return None                  # someone the action named was lost
+            return None, 'it lost %s' % name                 # someone the action named was lost
         if said and not was and key not in here:
-            return None                  # someone from another shot was brought in
-    return text
+            return None, 'it brought in %s' % name           # someone from another shot was brought in
+    before, after = set(_words(own)), set(_words(text))
+    for group, label in ((_SIDES, 'side'), (_COLOURS, 'colour'), (_NUMBERS, 'number')):
+        if before & group != after & group:
+            return None, 'it changed a %s (%s)' % (label, ', '.join(sorted((before ^ after) & group)))
+    if {word for word in after if word.isdigit()} != {word for word in before if word.isdigit()}:
+        return None, 'it changed a number'
+    moves = {match.lower() for match in _CAMERA.findall(text)} - {match.lower() for match in _CAMERA.findall(own)}
+    if moves:
+        return None, 'it added a camera move (%s)' % ', '.join(sorted(moves))   # the camera is the script's camera line
+    return text, None
+
+
+def accept(play, shot, text):
+    """The rewrite as it goes into the script, or None when it breaks a rule (the shot then keeps its own words)."""
+    return judge(play, shot, text)[0]
 
 
 def rewrite(play, ask, *, now=time.monotonic):
-    """The script with each wanted action rewritten. ask(questions) -> answers ([{text} | {error}], in order).
+    """The script with each wanted action rewritten. ask(questions) -> answers ([{text} | {error}], one per question, in order).
 
-    Returns dict(screenplay, changed=[{id, before, after}], kept=[ids left as written])."""
+    Returns dict(screenplay, changed=[{id, index, before, after, lost}], kept=[ids left as written], reports=[one row per
+    shot, in script order: {index, id, status, reason?, before?, after?, lost?}]). status is one of: skipped (no action line
+    to rewrite), changed, same, dropped (broke a rule), failed (the model gave no usable answer for it). The index, never
+    the id the script gives (two shots may share one), says which shot a row is. An answer list of the wrong length is
+    used for nothing: every shot it was for is failed, so no answer can shift onto a neighbouring shot."""
     if not isinstance(play, dict) or not isinstance(play.get('shots'), list) or not play['shots']:
         raise ValueError('The script has no shots')
     if len(play['shots']) > MOST_SHOTS:
         raise ValueError('The script has more than %d shots' % MOST_SHOTS)
     out = deepcopy(play)
+    names = list(_names(play).values())
+    reports = [dict(index=index, id=str(shot.get('id') or index + 1) if isinstance(shot, dict) else str(index + 1),
+                    status='skipped', reason='no action line to rewrite (written as a whole prompt, cuts or a screen)')
+               for index, shot in enumerate(play['shots'])]
     todo = [index for index, shot in enumerate(out['shots']) if wanted(shot)]
     changed, kept = [], []
     for start in range(0, len(todo), PER_ASK):
         batch = todo[start:start + PER_ASK]
         answers = ask([dict(text=question(play, index)) for index in batch])
-        for index, answer in zip(batch, answers if isinstance(answers, list) else []):
-            shot = out['shots'][index]
-            text = accept(play, play['shots'][index], (answer or {}).get('text') if isinstance(answer, dict) and 'error' not in answer else None)
-            name = str(shot.get('id') or index + 1)
-            if text and text != shot['action'].strip():
-                changed.append(dict(id=name, before=shot['action'], after=text))
-                shot['action'] = text
+        whole = isinstance(answers, list) and len(answers) == len(batch)
+        for place, index in enumerate(batch):
+            shot, row = out['shots'][index], reports[index]
+            answer = answers[place] if whole else None
+            row.pop('reason')
+            if not whole:
+                row.update(status='failed', reason='the prompt model gave the wrong number of answers')
+            elif not isinstance(answer, dict) or 'error' in answer or not isinstance(answer.get('text'), str):
+                error = answer.get('error') if isinstance(answer, dict) else None
+                row.update(status='failed', reason='the prompt model could not answer' + (' (%s)' % error if isinstance(error, str) else ''))
             else:
-                kept.append(name)
-    return dict(screenplay=out, changed=changed, kept=kept)
+                text, why = judge(play, play['shots'][index], answer['text'])
+                if text is None:
+                    row.update(status='dropped', reason=why)
+                elif text == ' '.join(shot['action'].split()):
+                    row.update(status='same')
+                else:
+                    lost = lost_words(shot['action'], text, names)
+                    row.update(status='changed', before=shot['action'], after=text, lost=lost)
+                    changed.append(dict(id=row['id'], index=index, before=shot['action'], after=text, lost=lost))
+                    shot['action'] = text
+                    continue
+            kept.append(row['id'])
+    return dict(screenplay=out, changed=changed, kept=kept, reports=reports)
 
 
 def service_ask(service, *, wait=900., sleep=time.sleep, clock=time.monotonic):
