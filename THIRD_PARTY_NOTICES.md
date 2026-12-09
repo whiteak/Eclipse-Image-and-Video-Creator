@@ -15,6 +15,7 @@ FreeVideo code uses [Apache-2.0](LICENSE). Its dependencies and models retain th
 | [MOSS-SoundEffect v2.0](https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0), © OpenMOSS, the Sound Studio's sound-effects model; downloaded when the user sets sound effects up. Not bundled. | Apache-2.0 |
 | [MOSS-Image NSFW LoRA](https://huggingface.co/axiomofmind/Moss-image-nsfw-uncensored-lora), optional 18+ picture add-on; downloaded only when the user turns 18+ content on and asks for it. Not bundled. | Apache-2.0 |
 | [AfterMidnight H3 Ref2VA LoRA](https://huggingface.co/SexGod1979/AfterMidnight-MiniMax-H3-NSFW), optional 18+ video add-on; downloaded only when the user turns 18+ content on and asks for it. Not bundled. | MiniMax H3 Community Licence |
+| [HearmemanAI MiniMax-H3 LoRAs](https://huggingface.co/Hearmeman/minimax-h3-loras), optional 18+ video add-ons; each downloaded only when the user turns 18+ content on and asks for it. Not bundled. | MiniMax H3 Community Licence |
 | [RIFE (Practical-RIFE) 4.25](https://github.com/hzwer/Practical-RIFE/tree/bbfd2ea90910789a860ea3e2b32a240cd577b75e), © 2021 hzwer. The IFNet inference network is adapted and bundled for 48/60 fps export; the 4.25 weights are an optional download pinned at Comfy-Org/Frame-Interpolation `aa7009be4d1471ea0bac91d6fe4d7e4b637cbbfc`. | [MIT (code and weights)](freevideo_engine/licenses/Practical-RIFE-MIT.txt) |
 | Qt, PySide6 and Shiboken6 | LGPL-3.0; [component notices](freevideo_engine/launcher/licenses/NOTICE.txt) |
 | PyInstaller bootloader | GPL-2.0 with the bootloader exception |

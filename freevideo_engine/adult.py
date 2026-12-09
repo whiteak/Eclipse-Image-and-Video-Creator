@@ -11,6 +11,7 @@ Two rules hold whatever the switch says:
 The add-ons are the picks of the 9 Dec review, both for models Eclipse already uses (no second engine):
 pictures on MOSS-Image, video on MiniMax H3 Ref2VA.
 """
+import hashlib
 import json
 import os
 import re
@@ -23,15 +24,48 @@ from . import keeping
 
 FOLDER = 'eclipse-18plus'          # under ComfyUI's loras folder while the switch is on
 SOURCE = 'https://huggingface.co/%s/resolve/main/%s'
+# Each add-on: where it comes from, its exact size (and sha256 where its author publishes one), what it is for and how
+# its author says to use it. Groups: 'pictures' (MOSS-Image), 'video' (one motion add-on per shot),
+# 'detail' (small single-subject add-ons that stack under a motion add-on and the character's own LoRA).
 ADDONS = {
     'pictures': dict(
-        name='18+ pictures (MOSS-Image)', repo='axiomofmind/Moss-image-nsfw-uncensored-lora',
+        group='pictures', name='18+ pictures (MOSS-Image)', repo='axiomofmind/Moss-image-nsfw-uncensored-lora',
         file='MOSS-Image-NSFW-Uncensored-LoRA-ComfyUI.safetensors', bytes=74379592, licence='Apache-2.0',
-        trigger='moss_xvstyle', use='Pictures page, model MOSS-Image: add it under LoRA; its trigger word is put in for you.'),
+        sha256='4480e3154fd663d5ee6daa86ac59d0fd211ce495b9dfeedfb914c38f777f3a0b', trigger='moss_xvstyle', strength=0.8,
+        use='Pictures page, model MOSS-Image: add it under LoRA at 0.8. Start the description with moss_xvstyle and write full sentences.'),
     'video': dict(
-        name='18+ video (H3 cast shots)', repo='SexGod1979/AfterMidnight-MiniMax-H3-NSFW',
-        file='AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors', bytes=1192828320, licence='MiniMax H3 Community Licence',
-        trigger='', use='Video page with cast pictures (H3): add it under LoRA at strength 1.0.'),
+        group='video', name='18+ video for cast shots (AfterMidnight)', repo='SexGod1979/AfterMidnight-MiniMax-H3-NSFW',
+        file='AfterMidnight_ref2va_h3_sexytime_rank64-v1.2.safetensors', bytes=1192828320, licence='Apache-2.0 (on H3: MiniMax H3 Community Licence)',
+        trigger='', strength=1.0, use='Shots made from cast pictures (H3 Ref2VA): add it under LoRA at 1.0. Made for motion.'),
+    'video_soft': dict(
+        group='video', name='18+ video for cast shots, softer and more detailed (AfterMidnight)', repo='SexGod1979/AfterMidnight-MiniMax-H3-NSFW',
+        file='AfterMidnight_ref2va_h3_softer_rank64_v1.safetensors', bytes=1192828168, licence='Apache-2.0 (on H3: MiniMax H3 Community Licence)',
+        trigger='', strength=1.0, use='Same as the one above but trained for detail over motion. Use one of the two, never both.'),
+    'video_first_frame': dict(
+        group='video', name='18+ video from a first picture or from words (HMNSFW V3)', repo='Hearmeman/minimax-h3-loras',
+        file='HMNSFW-Extreme-Realism.safetensors', bytes=620977128, licence='MiniMax H3 Community Licence',
+        sha256='55aa39239ea4b408dee601cb0fa49157ec13fe2a54eccbb2fb725b124e43c1b5', trigger='', strength=0.8,
+        use='Video from a first picture or from words (not cast shots): add it at 0.6 to 1.0. Plain sentences, no trigger word.'),
+    'detail_breasts': dict(
+        group='detail', name='Detail: breasts (HMBreasts V2)', repo='Hearmeman/minimax-h3-loras', file='HMBreastsV2.safetensors', bytes=77580016,
+        licence='MiniMax H3 Community Licence', sha256='d260653bdf10775380a44c8f1486bcc4690bd57085cb034002a8fb878f1ad36f', trigger='', strength=1.0,
+        use='Stacks under a video add-on. Describe size, shape and areoles in plain words.'),
+    'detail_vulva': dict(
+        group='detail', name='Detail: female anatomy (HMPussy V2)', repo='Hearmeman/minimax-h3-loras', file='HMPussyV2.safetensors', bytes=77580016,
+        licence='MiniMax H3 Community Licence', sha256='7b9559077d8ac623d52b64b438d8ad60cb85b31b6fecf011aab238b70962a2ed', trigger='', strength=1.0,
+        use='Stacks under a video add-on. Start at 1.0 and lower it if it takes over.'),
+    'detail_penis': dict(
+        group='detail', name='Detail: male anatomy (HMPenis)', repo='Hearmeman/minimax-h3-loras', file='HMPenis_v2_e35.safetensors', bytes=310168344,
+        licence='MiniMax H3 Community Licence', sha256='c6c58e9fee848b45e99f97d2520aba4ac63dfc354c07e13c29ac5d8a31a68060', trigger='HMPenis', strength=1.0,
+        use='Stacks under a video add-on. Start the description with HMPenis and say the camera side (front, back or side).'),
+    'detail_climax': dict(
+        group='detail', name='Action: climax (HMCumshot 1.0)', repo='Hearmeman/minimax-h3-loras', file='HMCumshot_V1.0.safetensors', bytes=310168344,
+        licence='MiniMax H3 Community Licence', sha256='634c39cfcbfd9421a2d7b5adc62573fc232384c4c75e003c2e11d3408ad0765c', trigger='cumshot', strength=0.9,
+        use='Add at 0.9 for that moment only; describe it plainly.'),
+    'detail_solo': dict(
+        group='detail', name='Action: solo (HMMasturbation 2.0)', repo='Hearmeman/minimax-h3-loras', file='hmmasturbation_v2.safetensors', bytes=310168344,
+        licence='MiniMax H3 Community Licence', sha256='f0e4bfbe5baebe972880d2250a227e2f475aa8c18d6d01ed897288d9741659d2', trigger='', strength=1.0,
+        use='Solo scenes. Start at 1.0 and lower it if the motion stutters.'),
 }
 # Words that point at a child. Broad on purpose: a wrongly refused description is reworded in seconds.
 _CHILD = re.compile(
@@ -153,7 +187,8 @@ class Downloads:
             rows = []
             for key, addon in ADDONS.items():
                 here = any(_place(key, where, loras).is_file() for where in (True, False))
-                rows.append(dict(id=key, name=addon['name'], bytes=addon['bytes'], licence=addon['licence'], use=addon['use'],
+                rows.append(dict(id=key, group=addon['group'], name=addon['name'], bytes=addon['bytes'], licence=addon['licence'], use=addon['use'],
+                                 strength=addon['strength'], trigger=addon['trigger'],
                                  source='https://huggingface.co/' + addon['repo'], installed=here,
                                  lora=FOLDER + '/' + addon['file'] if here and on else None, **self.value[key]))
         return dict(enabled=on, addons=rows)
@@ -184,7 +219,21 @@ class Downloads:
         if partial.stat().st_size != addon['bytes']:
             partial.unlink(missing_ok=True)
             raise OSError('the download was not complete; try again')
+        if addon.get('sha256'):
+            digest = hashlib.sha256()
+            with open(partial, 'rb') as stream:
+                while block := stream.read(1 << 20):
+                    digest.update(block)
+            if digest.hexdigest() != addon['sha256']:
+                partial.unlink(missing_ok=True)
+                raise OSError('the file is not the one its author published; try again')
         os.replace(partial, target)
+        if addon['trigger']:
+            try:    # its trigger word goes into descriptions by itself, as for any LoRA with saved words
+                from .lora_triggers import set_trigger
+                set_trigger(FOLDER + '/' + addon['file'], addon['trigger'])
+            except Exception:  # noqa: BLE001 - Settings shows the word, so it can be typed
+                pass
         if not enabled():           # switched off while it downloaded
             _move_all(False, self.loras())
 

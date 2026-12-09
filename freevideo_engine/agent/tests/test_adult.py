@@ -1,4 +1,5 @@
 """The 18+ switch and its adults-only rule: python -m unittest freevideo_engine.agent.tests.test_adult"""
+import hashlib
 import io
 import os
 import tempfile
@@ -74,7 +75,7 @@ class Rule(unittest.TestCase):
 class Download(unittest.TestCase):
     def test_a_download_needs_the_switch_and_is_kept_only_at_its_exact_size(self):
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {'ECLIPSE_HOME': home}), \
-                mock.patch.dict(adult.ADDONS['pictures'], {'bytes': 5}):
+                mock.patch.dict(adult.ADDONS['pictures'], {'bytes': 5, 'sha256': hashlib.sha256(b'12345').hexdigest(), 'trigger': ''}):
             loras = Path(home) / 'loras'
 
             class Answer(io.BytesIO):
@@ -90,11 +91,29 @@ class Download(unittest.TestCase):
             downloads.start('pictures', wait=True)
             row = downloads.state()['addons'][0]
             self.assertEqual((row['state'], row['installed']), ('failed', False))
+            sent[0] = b'12346'
+            downloads.start('pictures', wait=True)
+            self.assertIn('published', downloads.state()['addons'][0]['error'])
             sent[0] = b'12345'
             downloads.start('pictures', wait=True)
             row = downloads.state()['addons'][0]
             self.assertEqual((row['state'], row['installed'], row['lora']), ('idle', True, ADDON))
             self.assertEqual((loras / ADDON).read_bytes(), b'12345')
+
+
+class Catalog(unittest.TestCase):
+    def test_every_addon_is_complete_and_lands_in_the_18plus_folder(self):
+        files = set()
+        for key, addon in adult.ADDONS.items():
+            self.assertIn(addon['group'], ('pictures', 'video', 'detail'), key)
+            self.assertTrue(addon['file'].endswith('.safetensors') and '/' not in addon['file'], key)
+            self.assertGreater(addon['bytes'], 1_000_000, key)
+            self.assertTrue(0 < addon['strength'] <= 1, key)
+            self.assertRegex(addon.get('sha256', '0' * 64), r'^[0-9a-f]{64}$', key)
+            for field in ('name', 'repo', 'licence', 'use'):
+                self.assertTrue(addon[field], key)
+            files.add(addon['file'])
+        self.assertEqual(len(files), len(adult.ADDONS))
 
 
 if __name__ == '__main__':

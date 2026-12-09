@@ -773,7 +773,10 @@ export async function openSetup(options) {
             switchBox.checked = !!state.enabled;
             list.replaceChildren();
             if (!state.enabled) return;
+            const groups = {pictures: t('Pictures', '图片'), video: t('Video: use one per shot', '视频：每个镜头用一个'), detail: t('Detail and action: stack under a video add-on and the character\'s own LoRA', '细节与动作：叠加在视频附加模型和角色 LoRA 之下')};
+            let group = null;
             for (const addon of state.addons) {
+                if (addon.group !== group) { group = addon.group; list.append(el('strong', '', groups[group] || group)); }
                 const line = el('div'); line.style.cssText = 'display:flex;gap:10px;align-items:center;flex-wrap:wrap';
                 const text = el('span', '', addon.name + ' · ' + (addon.bytes / 1e9 >= 1 ? (addon.bytes / 1e9).toFixed(1) + ' GB' : Math.round(addon.bytes / 1e6) + ' MB') + ' · ' + addon.licence);
                 text.title = addon.use; line.append(text);
@@ -784,7 +787,7 @@ export async function openSetup(options) {
                     line.append(get);
                     if (addon.state === 'failed') line.append(el('span', 'st-sz', t('Did not finish: ', '未完成：') + addon.error));
                 }
-                list.append(line, el('small', 'st-note', addon.use));
+                list.append(line, el('small', 'st-note', addon.use + (addon.trigger ? t(' Trigger word: ', ' 触发词：') + addon.trigger + '.' : '')));
             }
             if (state.addons.some(addon => addon.state === 'running')) timer = setTimeout(load, 3000);
         };
