@@ -127,6 +127,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] Film switch routes not registered: %s', error)
     try:
+        # Trial: the local prompt model rewrites a pasted film's action lines (fork addition; off by default).
+        from .freevideo_engine.film_enhance import register as film_enhance_routes
+        film_enhance_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Film enhance route not registered: %s', error)
+    try:
         # Take Report Card: checks every finished take (fork addition).
         from .freevideo_engine.report_card import register as report_card_routes
         report_card_routes()

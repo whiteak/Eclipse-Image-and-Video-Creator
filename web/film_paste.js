@@ -751,7 +751,42 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
     };
     const close = el('button', t('Close', '关闭')); close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove());
-    const actions = el('div', null, 'fv-rc-actions'); actions.append(check, board, make, close);
+    // Trial (Settings, Films & checks): the local prompt model rewrites each shot's action; the script box then holds
+    // the new words, to read, edit or undo before Check.
+    const enhance = el('button', t('Enhance actions (trial)', '增强动作描述（试用）')); enhance.hidden = true;
+    enhance.title = t('The local prompt model rewrites what happens in each shot. People, clothes, framing and spoken lines stay as written.', '本地提示词模型改写每个镜头里发生的事。人物、服装、构图和台词保持不变。');
+    const lib = {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'};
+    api.fetchApi('/freevideo/switches', {headers: lib}).then(r => r.json()).then(state => {
+        enhance.hidden = !(state?.switches || []).some(item => item.id === 'film_enhance' && item.value === true);
+    }).catch(() => {});
+    let beforeEnhance = null;
+    enhance.onclick = async () => {
+        if (beforeEnhance !== null) {      // Undo: the script as it was pasted
+            pasted.value = beforeEnhance; beforeEnhance = null; enhance.textContent = t('Enhance actions (trial)', '增强动作描述（试用）');
+            say.textContent = t('The script is back as you pasted it.', '剧本已恢复为粘贴时的内容。'); say.className = 'fv-rc-note'; return;
+        }
+        let play;
+        try { play = readFilm(pasted.value); } catch (error) { say.textContent = error.message; say.className = 'fv-rc-fail'; return; }
+        const whole = play.screenplay ? play : null;
+        enhance.disabled = check.disabled = true; say.textContent = t('Rewriting the actions… this can take a few minutes.', '正在改写动作描述…可能需要几分钟。'); say.className = 'fv-rc-note';
+        try {
+            const response = await api.fetchApi('/freevideo/film/enhance', {method: 'POST', headers: lib, body: JSON.stringify({screenplay: whole ? whole.screenplay : play})});
+            const answer = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(answer.error || t('Could not rewrite the script.', '没能改写剧本。'));
+            if (!answer.changed?.length) { say.textContent = t('Nothing was changed: every shot keeps its own words.', '没有改动：每个镜头保持原文。'); return; }
+            beforeEnhance = pasted.value;
+            pasted.value = JSON.stringify(whole ? {...whole, screenplay: answer.screenplay} : answer.screenplay, null, 2);
+            openCode(); result.replaceChildren(); request = null;
+            const list = el('ul');
+            for (const row of answer.changed.slice(0, 40)) { const item = el('li'); item.append(el('b', row.id + ': '), document.createTextNode(row.after)); list.append(item); }
+            result.append(list);
+            say.textContent = t('Rewrote {n} of {m} shots. Read them below, then press Check. Press Undo enhance to go back.', '已改写 {m} 个镜头中的 {n} 个。请查看下方内容后点“检查”，或点“撤销增强”恢复。')
+                .replace('{n}', String(answer.changed.length)).replace('{m}', String(answer.changed.length + (answer.kept?.length || 0)));
+            enhance.textContent = t('Undo enhance', '撤销增强');
+        } catch (error) { say.textContent = error.message; say.className = 'fv-rc-fail'; }
+        finally { enhance.disabled = check.disabled = false; }
+    };
+    const actions = el('div', null, 'fv-rc-actions'); actions.append(check, board, make, enhance, close);
     copy.className = 'fv-rc-primary';
     // One gold button at a time: Copy leads until a reply is pasted, then the way on (Storyboard first) does.
     pasted.addEventListener('input', () => { openCode(); const has = !!pasted.value.trim(); copy.classList.toggle('fv-rc-primary', !has); if (!make.classList.contains('fv-rc-primary')) board.classList.toggle('fv-rc-primary', has); pasted.rows = 10; });
