@@ -64,6 +64,20 @@ class Captions(unittest.TestCase):
             Image.new('RGBA', (64, 64), (200, 200, 200, 255)).save(Path(folder) / 'grey.png')
             self.assertEqual(fc.accent_of(folder, {'card': 'grey.png'}), fc.FALLBACK_ACCENT)
 
+    def test_brand_gradient_letters_the_said_word(self):
+        self.assertEqual(fc.gradient_of({'captions': {'gradient': ['#fb3d96', '9713a2']}}), [(251, 61, 150), (151, 19, 162)])
+        self.assertEqual(fc.gradient_of({'captions': {'gradient': ['#fb3d96']}}), [])
+        self.assertEqual(fc.gradient_of({'captions': {'gradient': ['red', 'blue']}}), [])
+        self.assertEqual(fc.gradient_of({}), [])
+        captions = fc.Captions(WORDS, 360, 640, 'highlight', (255, 0, 160), gradient=[(255, 0, 0), (0, 0, 255)])
+        sprite = captions._sprite('remember', True, 1.)[0]
+        lettered = sprite[..., 3] > .9
+        cols = np.where(lettered.any(0))[0]
+        left = sprite[:, cols[0]:cols[0] + 6][lettered[:, cols[0]:cols[0] + 6]]
+        right = sprite[:, cols[-1] - 5:cols[-1] + 1][lettered[:, cols[-1] - 5:cols[-1] + 1]]
+        self.assertGreater(left[:, 0].mean(), left[:, 2].mean())     # red at the start of the word
+        self.assertGreater(right[:, 2].mean(), right[:, 0].mean())   # blue at its end
+
     def test_words_are_drawn_only_while_shown(self):
         frame = np.full((640, 360, 3), 60, np.uint8)
         for style in fc.STYLES:

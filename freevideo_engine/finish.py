@@ -412,7 +412,8 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None, captions=
     motion = card_motion.Motion(card, style, logo, mask, float((preset.get('logo') or {}).get('delay') or 0), line, accent,
                                 brand_font, compliance_top) if (style != 'fade' or line) else None
     subtitles = film_captions.Captions(film_captions.with_script(words, lines), width, height, caption_style, accent,
-                                       brand_font, own.get('upper'), until=start) if caption_style and words else None
+                                       brand_font, own.get('upper'), until=start,
+                                       gradient=film_captions.gradient_of(preset)) if caption_style and words else None
     rate = 48000
     voice = read_audio(video, rate)
     music = read_audio(folder / preset['music'], rate, float(preset.get('music_start', 0))) if preset.get('music') else None

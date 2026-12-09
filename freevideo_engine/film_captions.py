@@ -9,7 +9,8 @@ Styles (all a few words at a time, low in the frame, above where phone apps put 
   box        capitals, the word being said on a rounded block of the brand's colour
   single     one word at a time, large capitals, each popping in
 
-brand.json may carry {"captions": {"style": "box", "accent": "#ff3fa4", "font": "MyFont.ttf", "upper": false}}:
+brand.json may carry {"captions": {"style": "box", "accent": "#ff3fa4", "gradient": ["#fb3d96", "#9713a2"],
+"font": "MyFont.ttf", "upper": false}} (gradient: the said word in highlight style lettered in it, left to right):
 accent defaults to the strongest colour of the brand's card and logo, font to Eclipse's own sans (SIL OFL, free for
 commercial use; a brand font must be one the brand may use in videos it sells).
 """
@@ -153,6 +154,21 @@ def accent_of(folder, preset):
     return tuple(int(round(v * 255)) for v in colour)
 
 
+def gradient_of(preset):
+    """The brand's caption gradient as RGB stops (captions.gradient: ["#fb3d96", "#9713a2"], 2 to 4 colours), else []."""
+    own = preset.get('captions') if isinstance(preset.get('captions'), dict) else {}
+    stops = own.get('gradient')
+    if not isinstance(stops, list) or not 2 <= len(stops) <= 4:
+        return []
+    found = []
+    for stop in stops:
+        if not isinstance(stop, str) or not re.fullmatch(r'#?[0-9a-fA-F]{6}', stop.strip()):
+            return []
+        value = stop.strip().lstrip('#')
+        found.append(tuple(int(value[i:i + 2], 16) for i in (0, 2, 4)))
+    return found
+
+
 @lru_cache(maxsize=8)
 def _font(path, size):
     from PIL import ImageFont
@@ -163,9 +179,10 @@ class Captions:
     """Draws the captions on finished frames: over(frame, t) for an RGB uint8 frame at t seconds. Safe to call from
     several threads at once (word pictures are made once and kept)."""
 
-    def __init__(self, words, width, height, style, accent=FALLBACK_ACCENT, font=None, upper=None, until=None):
+    def __init__(self, words, width, height, style, accent=FALLBACK_ACCENT, font=None, upper=None, until=None, gradient=None):
         self.style, self.width, self.height = style, width, height
         self.accent = tuple(accent)
+        self.gradient = [tuple(c) for c in gradient or ()]
         self.upper = style in ('box', 'single') if upper is None else bool(upper)
         self.rows = chunks(words, style, until)
         tall = height > width * 1.2
@@ -183,7 +200,7 @@ class Captions:
     def _layout(self, row):
         """The words of one chunk placed on one or two centred lines: [(text, start, end, x, y)]."""
         font = _font(self.font_path, self.size)
-        space = self.size * (.36 if self.style == 'box' else .3)
+        space = self.size * (.36 if self.style == 'box' else .32)
         widths = [font.getlength(self._text(text)) for text, _, _ in row]
         limit = self.width * .86
         lines, current, used = [], [], 0.
@@ -241,6 +258,19 @@ class Captions:
             canvas.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(size * .09)))
             ImageDraw.Draw(canvas).text(origin, shown, font=font, fill=fill,
                                         stroke_width=max(1, round(size * .025)), stroke_fill=(0, 0, 0, 140))
+            if said and self.style == 'highlight' and len(self.gradient) > 1:
+                # The brand's gradient across the said word, left to right, as its app and card letter their headlines.
+                ink = Image.new('L', (w, h))
+                ImageDraw.Draw(ink).text(origin, shown, font=font, fill=255)
+                stops = np.array(self.gradient, np.float32)
+                spot = np.linspace(0, len(stops) - 1, max(1, int(right - left)))
+                colours = np.array([np.interp(spot, np.arange(len(stops)), stops[:, c]) for c in range(3)]).T
+                row = np.empty((w, 3), np.float32)
+                row[:pad] = colours[0]
+                row[pad:pad + len(colours)] = colours[:w - pad]
+                row[pad + len(colours):] = colours[-1]
+                paint = np.concatenate([np.broadcast_to(row, (h, w, 3)), np.asarray(ink, np.float32)[..., None]], -1)
+                canvas.alpha_composite(Image.fromarray(paint.clip(0, 255).astype(np.uint8), 'RGBA'))
         made = (np.asarray(canvas, np.float32) / 255, pad, pad)
         with self._lock:
             self._sprites[key] = made
@@ -262,7 +292,7 @@ class Captions:
                     scale = round(.82 + .18 * (1 - (1 - grow) ** 3), 2)
                 elif said and self.style == 'highlight':
                     grow = min(1., (t - a) / POP)
-                    scale = round(1 + .08 * (1 - (1 - grow) ** 3), 2)
+                    scale = round(1 + .05 * (1 - (1 - grow) ** 3), 2)
                 sprite, px, py = self._sprite(text, said, scale)
                 # Centred on the word's unscaled place, so a lifted word grows about its middle.
                 base_w = sprite.shape[1] if scale == 1 else self._sprite(text, said, 1.)[0].shape[1]
