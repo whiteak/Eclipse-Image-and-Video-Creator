@@ -17,6 +17,7 @@
 - **Pictures.** H3 Image and Qwen-Image for stills, posters and starting frames, with a face check against your cast.
 - **LoRA Studio.** Train your own character, vehicle, product or style LoRA on this computer. See the [LoRA Studio guide](docs/LoRA-Studio.md).
 - **Editing and finishing.** A timeline editor, film looks, brand end cards in wide and tall, captions, upscaling and 60 fps.
+- **Sound Studio.** Sound effects and music made on this computer, with a library that feeds the editor.
 - **Runs locally.** MiniMax H3 video on NVIDIA cards from 8 GB of video memory and 16 GB of RAM, using FreeVideo's low-memory engine.
 
 ## Requirements
@@ -65,6 +66,62 @@ Afterwards, type `freevideo` to open it again. See the [Linux guide](docs/Linux.
 2. Open **Settings › Page check › Film checks** and press **Set up** for the face check and the speech check. Each gets its own Python under your home folder (`~/.eclipse/checkers`), so nothing on the computer needs to be set up by hand.
 3. Add your characters in **Cast** and your brand in **Settings › Brand**. To move cast cards, LoRAs and brands to another computer, see [Second PC](#second-pc).
 
+## Using Eclipse
+
+The side menu has a room for each job: **Home**, **Video**, **Pictures**, **Films**, **Cast**, **Edit**, **Sound Studio**, **Creations** and **Settings**. The three below are the ones that need a word of explanation.
+
+### Paste a film
+
+A film is made from a script that a chatbot writes for you. You do not write the script code yourself.
+
+1. Make a cast card in **Cast** for every character who must look the same across shots.
+2. Open **Films** in the side menu (the same page is called **Paste a film** elsewhere in Eclipse). The steps along the top are Script, Check, Storyboard and Shoot.
+3. Press **Copy instructions for the chatbot** and paste them into Claude, ChatGPT or any chatbot, with your story at the end. The instructions already name your cast cards.
+4. Paste the chatbot's whole reply into the box and press **Check**. Eclipse lists every shot in plain words and warns about anything it cannot film: a name with no cast card, a missing voice, a full disk.
+5. Press **Storyboard first (recommended)** to see and correct a picture of each shot before any video is made, or **Make the film now** to skip that.
+6. Eclipse films every shot, scores each take, films weak ones again, keeps the best take and joins the film with your end card. A long film takes hours; the page can be closed and the film carries on.
+
+When it is finished:
+
+- **Open the film** plays it. **Change the film** lets you move shots, pick another take, film one shot again with a note, and join it again.
+- **Open in the editor** puts the shots on a timeline in **Edit**.
+- **Delivery pack** makes wide, tall and square versions, a thumbnail and captions.
+- On a phone, open `/freevideo/review` (see [Phone](#phone)) to watch each shot with its scores and press **Keep it** or **Film it again**.
+
+**Settings › Films & checks** holds the switches that change how films are judged and finished. They take effect after a restart.
+
+### Edit
+
+**Edit** is a timeline editor for anything made in Eclipse or imported from disk.
+
+- **Media** on the left holds your creations and imported files. Drag one onto a track, or press **Import**.
+- On the timeline: **Split**, **Cut**, **Ripple delete**, **Remove gaps**, **Speed**, **Reverse**, **Fade in**, **Fade out**, and **Crossfade** or another **Transition** between two clips.
+- **Adjust** changes a clip's picture: frame size, scale, rotation, **Colour** (with scopes and **LUT** files), sharpen and effects.
+- **Text** adds titles. **Subtitles** can be typed or made with **Auto subtitles**.
+- Sound: **Voice** and **Narration** speak typed lines in a cast voice, **Record** takes your microphone, **Replace audio** and **Detach audio** change a clip's own sound, **Mixer** sets each track's level, and **Separate tracks** splits a clip into speech, music and effects.
+- A gap on the timeline can be filled with a new shot: select it, write a **Prompt** and press **Generate**.
+- **Export** saves the finished video. Edits save themselves and are part of the backup.
+
+### Sound Studio
+
+- **Sound effects.** Press **Set up sound effects** once. It downloads about 14 GB and needs 20 GB free. Then describe a sound ("heavy rain on a tin roof with distant thunder"), choose its length and press **Make sound**. The model is cleared for videos you sell. A video render always goes first: a sound that is being made waits and is made again afterwards.
+- **Music.** Describe the music, or pick a style and mood, and press **Make music**.
+- **Library.** Everything made here, to play, download or delete. **Send to editor** puts a sound under **Imported** in **Edit**.
+- **Voices.** Each character's voice lives on its cast card, so this tab sends you to **Cast**.
+- **Mix.** Mixing is done on the editor's tracks; **Open Edit** takes you there.
+
+### Phone
+
+Press **Phone** at the top of the page, switch **Phone access** on and set a password. With the phone on the same Wi-Fi, scan the code or use **Copy link**. The phone gets a simple page for making videos and following films. For the shot-by-shot review page, change the end of that address to `/freevideo/review`. The computer must stay on, and the phone must stay on the same network.
+
+### 18+ content
+
+Off unless you turn it on in **Settings › 18+ content**, which also downloads the add-ons. Every person in a prompt must be an adult, and the cast must be fictional characters or people who have agreed. Turning it off removes the add-ons from every list. A backup never carries this switch to another computer.
+
+### Keeping your work safe
+
+In **Settings › Storage**, type a **Backup folder** on another drive and press **Back up now**. A backup holds cast cards, film scripts and records, brands, LoRAs, edits, finished films, and the sounds and music you made. It does not hold single takes.
+
 ## Second PC
 
 Make a backup from Eclipse on your first PC and copy the **whole folder** containing
@@ -79,8 +136,11 @@ second-pc.cmd --backup "path to your backup folder"
 The helper checks the PC and model files, opens normal Eclipse setup for review if
 needed, sets up the Apache 2.0 AuraFace checker, and restores the backup without
 deleting files or replacing newer copies. It saves the backup location and prints
-the path to its log. A backup includes film scripts and records, not rendered takes
-or exported films. Copy those videos separately if you want them on the second PC.
+the path to its log. A backup includes film scripts and records, edits and finished
+films, but not single takes. Copy those videos separately if you want them on the second PC.
+The second PC needs its own one-time set-ups after the restore: **Settings › Models**,
+the film checks, and **Set up sound effects** in Sound Studio. 18+ content stays off there
+until it is switched on on that PC.
 Recreate any additional ComfyUI LoRA folder mappings before restoring.
 
 Use `--check-only` to inspect without installing, restoring, or writing a log.
