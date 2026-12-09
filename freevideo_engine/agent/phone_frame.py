@@ -19,6 +19,9 @@ CORNER = .135         # outer corner radius, as a share of the phone's width
 STATUS = .042         # height of the dark strip above the screenshot that holds the camera (x 2.2), share of the glass's width
 PHONE_TALL = .80      # the phone's height as a share of a portrait film's height (landscape: LANDSCAPE_TALL)
 LANDSCAPE_TALL = .86
+VIEW = 2532 / 1170    # the glass shows this much of a screenshot (height over width); a longer one scrolls
+SCROLL = 2.35         # a screenshot at least this many times taller than wide is a full-length capture, scrolled through
+TAP_GROW = .6         # seconds a tap's ripple takes to spread and fade
 SAMPLE = 2            # drawn at twice the size, then reduced: clean edges on a tilted phone
 
 _flat_cache = {}
@@ -75,7 +78,7 @@ def _layout(screen_size, width):
     """Sizes of a phone `width` pixels wide holding a screen of `screen_size`."""
     bezel = max(3, round(width * BEZEL / (1 + 2 * BEZEL)))
     glass_w = width - 2 * bezel
-    shot_h = round(screen_size[1] * glass_w / screen_size[0])
+    shot_h = round(min(screen_size[1] / screen_size[0], VIEW if screen_size[1] > SCROLL * screen_size[0] else 99) * glass_w)
     status = round(glass_w * STATUS * 2.2)
     return dict(bezel=bezel, glass_w=glass_w, shot_h=shot_h, status=status, glass_h=status + shot_h,
                 height=status + shot_h + 2 * bezel, radius=round(width * CORNER), edge=max(1, round(width * .004)))
@@ -124,19 +127,138 @@ def _body(screen_size, width):
     return info
 
 
-def flat_phone(screen, width, key=None):
-    """The phone, face on, `width` pixels wide, as {image: RGBA picture, glass: (x, y, w, h)}. The screenshot is scaled
-    once, with Lanczos, so it stays sharp. `key` names a still picture so it is drawn once, not for every frame."""
-    cached = ('phone', key, screen.size, width)
+def find_tap(screen):
+    """Where a finger would tap on a screenshot, as (x, y) shares of its size: the centre of its widest bar in the app's
+    own colour (a main button or a chosen row), below the header; None when there is no such bar."""
+    import numpy as np
+    w = 90
+    h = max(8, round(screen.height * w / screen.width))
+    small = np.asarray(screen.convert('RGB').resize((w, h)), np.float32) / 255
+    tone = np.array(_accent(screen), np.float32)
+    top, bottom = small.max(axis=2), small.min(axis=2)
+    hue = small / np.maximum(top, 1e-3)[..., None]
+    mask = (top - bottom > .28) & (top > .3) & (np.abs(hue - tone).max(axis=2) < .28)
+    # A button is one unbroken bar of colour; photos and outlines only give broken bits of it.
+    share, middle = np.zeros(h, np.float32), np.zeros(h, np.float32)
+    for y in range(round(h * .12), h):
+        edges = np.diff(np.concatenate([[0], mask[y].astype(np.int8), [0]]))
+        starts, ends = np.nonzero(edges == 1)[0], np.nonzero(edges == -1)[0]
+        if not len(starts):
+            continue
+        i = int(np.argmax(ends - starts))
+        a, b = starts[i], ends[i]
+        chroma = top[y] - bottom[y]
+        # flat like a button, not a photo, and set on the app's plain background either side
+        sides = [chroma[x] for x in (a - 2, b + 1) if 0 <= x < w]
+        if b - a > 2 and small[y, a + 1:b - 1].std(axis=0).mean() < .035 and all(c < .15 for c in sides):
+            share[y], middle[y] = (b - a) / w, (a + b) / 2
+    best, row = None, 0
+    while row < h:
+        if share[row] < .25:
+            row += 1
+            continue
+        end = row
+        while end < h and share[end] >= .25:
+            end += 1
+        area = float(share[row:end].sum())
+        if end - row >= 3 and (best is None or area >= best[0] * .9):
+            best = (max(area, best[0] if best else 0), row, end)
+        row = end
+    if best is None:
+        return None
+    _, a, b = best
+    x = float(np.median(middle[a:b]))
+    # Rows crossed by the button's lettering were not counted: take in the whole button, above and below.
+    edge = min(w - 1, round(x + (w * .2)))
+    while a > 0 and (mask[a - 1, edge] or mask[a - 1, round(x)]):
+        a -= 1
+    while b < h and (mask[b, edge] or mask[b, round(x)]):
+        b += 1
+    return (round(x / w, 3), round((a + b) / 2 / h, 3))
+
+
+def _scaled(screen, glass_w, key):
+    """The screenshot `glass_w` wide (Lanczos, once for a still picture)."""
+    from PIL import Image
+    cached = ('scaled', key, screen.size, glass_w)
     if key is not None and cached in _flat_cache:
         return _flat_cache[cached]
+    picture = screen.convert('RGB')
+    picture = picture.resize((glass_w, round(picture.height * glass_w / picture.width)), Image.LANCZOS)
+    if key is not None:
+        _flat_cache[cached] = picture
+    return picture
+
+
+def motion(screen_size, t, seconds, tap):
+    """(scroll, tap) at time t (0 to 1) of an overlay `seconds` long: how far down a full-length screenshot has scrolled
+    (0 to 1), and (x, y, seconds since the tap) or None. A long screenshot scrolls first and is tapped after; a tap that
+    the scroll has carried out of view is left out."""
+    long = screen_size[1] > SCROLL * screen_size[0]
+    scroll = _ease((t - .1) / .5) if long else 0.
+    if not tap:
+        return scroll, None
+    now = t * seconds
+    when = .72 * seconds if long else min(max(.7, .42 * seconds), max(0., seconds - TAP_GROW))
+    return scroll, (tap[0], tap[1], now - when)
+
+
+def _ripple(glass, x, y, since):
+    """A finger's press and the ripple it leaves, drawn on the glass picture at (x, y) pixels."""
+    from PIL import Image, ImageDraw, ImageFilter
+    if not -.18 < since < TAP_GROW:
+        return glass
+    w = glass.width
+    near, far = w * .045, w * .14
+    if since < 0:   # the finger presses: a soft spot grows in
+        radius, fill, ring = near * (.7 + .3 * (since + .18) / .18), .22 * (since + .18) / .18, 0.
+    else:
+        grow = 1 - (1 - since / TAP_GROW) ** 3
+        fade = 1 - since / TAP_GROW
+        radius, fill, ring = near + (far - near) * grow, .2 * fade, .5 * fade
+    box = [max(0, round(x - far - 4)), max(0, round(y - far - 4)),
+           min(glass.width, round(x + far + 4)), min(glass.height, round(y + far + 4))]
+    layer = Image.new('RGBA', (box[2] - box[0], box[3] - box[1]), (255, 255, 255, 0))
+    draw = ImageDraw.Draw(layer)
+    cx, cy = x - box[0], y - box[1]
+    draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=(255, 255, 255, round(255 * fill)),
+                 outline=(255, 255, 255, round(255 * ring)), width=max(1, round(w * .006)))
+    layer = layer.filter(ImageFilter.GaussianBlur(max(.8, w * .002)))
+    out = glass.convert('RGBA')
+    out.alpha_composite(layer, (box[0], box[1]))
+    return out.convert('RGB')
+
+
+def _found_tap(screen, key):
+    if key is None:
+        return find_tap(screen)
+    if ('tap', key) not in _flat_cache:
+        _flat_cache[('tap', key)] = find_tap(screen)
+    return _flat_cache[('tap', key)]
+
+
+def flat_phone(screen, width, key=None, *, t=0., seconds=3., tap=None):
+    """The phone, face on, `width` pixels wide, as {image: RGBA picture, glass: (x, y, w, h)}. The screenshot is scaled
+    once, with Lanczos, so it stays sharp. `key` names a still picture so it is drawn once, not for every frame. At time
+    t (0 to 1) of an overlay `seconds` long a full-length screenshot scrolls and `tap` ((x, y) shares of the screenshot)
+    is pressed with a ripple."""
     from PIL import Image, ImageDraw
     body = _body(screen.size, width)
     size = body['size']
-    screen = screen.convert('RGB')
+    scroll, pressed = motion(screen.size, t, seconds, tap)
+    still = key is not None and not scroll and (pressed is None or not -.18 < pressed[2] < TAP_GROW)
+    cached = ('phone', key, screen.size, width, scroll)
+    if still and cached in _flat_cache:
+        return _flat_cache[cached]
+    picture = _scaled(screen, size['glass_w'], key)
+    offset = round((picture.height - size['shot_h']) * scroll)
     # The status strip, in the app's own top colour, holds the camera above the screenshot.
-    glass = Image.new('RGB', (size['glass_w'], size['glass_h']), _top_colour(screen))
-    glass.paste(screen.resize((size['glass_w'], size['shot_h']), Image.LANCZOS), (0, size['status']))
+    glass = Image.new('RGB', (size['glass_w'], size['glass_h']), _top_colour(picture))
+    glass.paste(picture.crop((0, offset, size['glass_w'], offset + size['shot_h'])), (0, size['status']))
+    if pressed is not None:
+        x, y = pressed[0] * size['glass_w'], size['status'] + pressed[1] * picture.height - offset
+        if size['status'] < y < size['glass_h']:
+            glass = _ripple(glass, x, y, pressed[2])
     dot = max(3, round(size['glass_w'] * .028))
     cx, cy = size['glass_w'] // 2, size['status'] // 2
     draw = ImageDraw.Draw(glass)
@@ -145,7 +267,7 @@ def flat_phone(screen, width, key=None):
     image = body['image'].copy()
     image.paste(glass, body['glass'][:2], body['mask'])
     info = dict(image=image, glass=body['glass'])
-    if key is not None:
+    if still:
         _flat_cache[cached] = info
     return info
 
@@ -209,10 +331,11 @@ def _sheen(info, size, t):
     return np.exp(-((diagonal - (.15 + .5 * t)) / .12) ** 2) * .06 * inside + top
 
 
-def render(screen, width, height, t, style=DEFAULT_STYLE, host=None, key=None):
+def render(screen, width, height, t, style=DEFAULT_STYLE, host=None, key=None, *, seconds=3., tap='auto'):
     """One frame (an RGB uint8 array, height x width) of `screen` (a PIL picture) shown as a phone at time t (0 to 1
     through the overlay). `host` is the film's own frame under it, used by the scene style; `key` names a still
-    picture, so its phone is drawn once."""
+    picture, so its phone is drawn once. `seconds` is the overlay's length; `tap` is where a finger taps ((x, y) shares
+    of the screenshot), 'auto' to find its main button (find_tap), or None for no tap."""
     import numpy as np
     from PIL import Image, ImageFilter
     style = style if style in STYLES else DEFAULT_STYLE
@@ -237,7 +360,9 @@ def render(screen, width, height, t, style=DEFAULT_STYLE, host=None, key=None):
     tall = (PHONE_TALL if portrait else LANDSCAPE_TALL) * H
     ratio = phone_ratio(screen.size)
     phone_h = tall * zoom
-    info = flat_phone(screen, max(8, int(round(tall * ratio * 1.3 / 8) * 8)), key)  # one size for every frame: drawn once
+    if tap == 'auto':
+        tap = _found_tap(screen, key)
+    info = flat_phone(screen, max(8, int(round(tall * ratio * 1.3 / 8) * 8)), key, t=t, seconds=seconds, tap=tap)  # one size for every frame: drawn once
     picture = info['image']
     pw, ph = picture.size
     k = phone_h / ph

@@ -186,6 +186,72 @@ class Phone(unittest.TestCase):
             folder.cleanup()
 
 
+class Moving(unittest.TestCase):
+    """The screen looks in use: a finger taps its main button, and a full-length screenshot scrolls."""
+    def app(self, height=780):
+        screen = np.full((height, 360, 3), (14, 12, 16), np.uint8)
+        screen[60:90, 40:320] = (200, 200, 205)        # a heading, not the app's colour
+        screen[400:450, 30:330] = (210, 50, 140)       # the main button, in the app's own colour
+        screen[415:435, 120:240] = (250, 250, 250)     # its lettering
+        return screen
+
+    def test_the_main_button_is_found_and_a_photo_is_not(self):
+        from PIL import Image
+        from freevideo_engine.agent import phone_frame
+        x, y = phone_frame.find_tap(Image.fromarray(self.app()))
+        self.assertAlmostEqual(y, 425 / 780, delta=.02)
+        self.assertGreater(x, 30 / 360)
+        self.assertLess(x, 330 / 360)
+        photo = np.random.default_rng(5).integers(0, 255, (780, 360, 3), dtype=np.uint8)
+        self.assertIsNone(phone_frame.find_tap(Image.fromarray(photo)))
+
+    def test_a_tap_ripples_on_the_button_only_while_it_happens(self):
+        from PIL import Image
+        from freevideo_engine.agent import phone_frame
+        picture = Image.fromarray(self.app())
+        _, (x, y, since) = phone_frame.motion(picture.size, .5, 3, (.5, .55))
+        self.assertAlmostEqual(since, 1.5 - 1.26, places=2)
+        def frame(t, tap):
+            return phone_frame.render(picture, 360, 640, t, 'hero', key='tap-test', seconds=3, tap=tap).astype(np.float32)
+        when = .42 + .1 / 3      # a tenth of a second after the tap
+        tapped, untapped = frame(when, 'auto'), frame(when, None)
+        self.assertGreater(float(np.abs(tapped - untapped).max()), 25)          # the ripple shows
+        self.assertLess(float(np.abs(frame(.1, 'auto') - frame(.1, None)).max()), 1)   # not before the press
+        self.assertLess(float(np.abs(frame(1, 'auto') - frame(1, None)).max()), 1)     # and gone after
+
+    def test_a_long_screenshot_scrolls_and_a_screen_sized_one_does_not(self):
+        from freevideo_engine.agent import phone_frame
+        self.assertEqual(phone_frame.motion((360, 780), .9, 3, None)[0], 0)
+        self.assertEqual(phone_frame.motion((360, 1800), 0, 3, None)[0], 0)
+        self.assertEqual(phone_frame.motion((360, 1800), .9, 3, None)[0], 1)
+        long = np.full((1800, 360, 3), 20, np.uint8)
+        long[1500:1700] = (40, 200, 60)                  # only far down the page
+        from PIL import Image
+        picture = Image.fromarray(long)
+        first = phone_frame.render(picture, 360, 640, 0, 'hero', key='long', tap=None)
+        last = phone_frame.render(picture, 360, 640, 1, 'hero', key='long', tap=None)
+        green = lambda a: int(((a[..., 1] > 150) & (a[..., 0] < 100)).sum())
+        self.assertEqual(green(first), 0)
+        self.assertGreater(green(last), 1000)
+
+    def test_a_bad_tap_is_refused(self):
+        folder = tempfile.TemporaryDirectory()
+        root = Path(folder.name)
+        try:
+            clip(root / 'a.mp4', RED, frames=24, size=(144, 256))
+            from PIL import Image
+            Image.fromarray(self.app()).save(root / 'app.png')
+            for tap in ([.5], [1.5, .2], 'middle'):
+                with self.assertRaises(ValueError):
+                    media.assemble([root / 'a.mp4'], root / 'bad.mp4',
+                                   overlays=[dict(path=str(root / 'app.png'), clip=0, tap=tap)])
+            made = media.assemble([root / 'a.mp4'], root / 'ok.mp4',
+                                  overlays=[dict(path=str(root / 'app.png'), clip=0, tap=[.2, .3])])
+            self.assertTrue(made['overlays'])
+        finally:
+            folder.cleanup()
+
+
 class SpeechEnd(unittest.TestCase):
     def test_a_take_ends_shortly_after_its_line_and_a_stray_sound_later_does_not_count(self):
         with tempfile.TemporaryDirectory() as folder:

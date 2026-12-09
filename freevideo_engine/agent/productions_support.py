@@ -126,6 +126,8 @@ def overlays(state, refs, clip_shots):
                 row['seconds'] = item.get('show', item.get('seconds'))
             if item.get('phone', play.get('phone')):
                 row['phone'] = item.get('phone', play.get('phone'))
+            if 'tap' in item:
+                row['tap'] = item['tap']
         else:
             row['source'] = dict(job_ref=ref)
             row['seconds'] = item.get('show', min(drama.shot_seconds(play, item), LAID_SECONDS))
