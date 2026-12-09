@@ -346,7 +346,7 @@ def render(screen, width, height, t, style=DEFAULT_STYLE, host=None, key=None, *
     e = _ease(t)
     if style == 'scene':
         rise = _ease_out(t / .35)
-        yaw, pitch, roll = -12 + 6 * e, 4 - 2 * e, -1.5 + .8 * e
+        yaw, pitch, roll = 0, 0, 0     # Jason, 10 Dec 2026: flat and centred, not angled
         zoom = .97 + .05 * e
         lift = (1 - rise) * .05
     elif style == 'studio':
