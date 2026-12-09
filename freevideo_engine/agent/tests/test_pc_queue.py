@@ -84,6 +84,7 @@ class Queue(unittest.TestCase):
         self.assertEqual(started['characters'], {'ava': {'card': 'c0123456789ab'}, 'bo': {}})   # names became card ids
         self.assertTrue(started['planned'])                                                    # the checked script is the one filmed
         self.assertIn('Check refused', results['nofilm']['said'])
+        self.assertFalse((self.root / 'out' / 'nofilm.json').exists())   # no view saved for a film that never started
         self.assertIn('Exit 3', results['bad']['said'])
         words = (self.root / 'out' / 'results.md').read_text()
         self.assertIn('[PASSED] Two-shot film', words)
@@ -96,6 +97,12 @@ class Queue(unittest.TestCase):
         self.go(again)
         self.assertEqual([call[1] for call in again.calls if call[1].endswith('/drama/plan')], ['/freevideo/agent/drama/plan'])   # only the failed film
         self.assertFalse(any('sound-studio' in call[1] for call in again.calls))
+
+    def test_a_film_that_does_not_start_leaves_no_old_view_behind(self):
+        (self.root / 'out').mkdir()
+        (self.root / 'out' / 'nofilm.json').write_text('{"status": "finished"}')   # left by an earlier run in the same folder
+        self.go(Fake())
+        self.assertFalse((self.root / 'out' / 'nofilm.json').exists())
 
     def test_a_film_that_fails_says_why_and_the_stop_file_stops_between_steps(self):
         results = self.go(Fake(film_status='failed'))

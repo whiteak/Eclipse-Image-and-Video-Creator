@@ -9,7 +9,7 @@
   },
   {
    "id": "standard-compare",
-   "name": "Compare with the run before",
+   "name": "Compare with the approved run",
    "type": "command",
    "minutes": 5,
    "run": [
@@ -19,7 +19,9 @@
     "--history",
     "{history}",
     "--label",
-    "{label}"
+    "{label}",
+    "--script",
+    "{here}/standard-film.json"
    ]
   }
  ]
