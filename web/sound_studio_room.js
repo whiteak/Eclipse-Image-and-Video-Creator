@@ -163,12 +163,35 @@ function libraryTab(t) {
                 await post('/freevideo/sound-studio/library/delete', {id: sound.id}).catch(() => null);
                 load();
             };
+            // The editor's own import, so the sound sits under Imported there and can go under any shot of a film.
+            const send = el('button', 'fv-quiet', t('Send to editor', '发送到剪辑器')); send.type = 'button';
+            send.onclick = async () => {
+                send.disabled = true; send.textContent = t('Sending…', '发送中…');
+                try {
+                    const file = await fetch(player.src).then(r => { if (!r.ok) throw new Error('read'); return r.blob(); });
+                    const label = (sound.kind === 'music' ? 'Music' : sound.name).replace(/[^\p{L}\p{N} _-]+/gu, ' ').trim().slice(0, 60) || 'Sound';
+                    const sent = await api.fetchApi('/freevideo/editor/import', {method: 'POST', body: file,
+                        headers: {'Content-Type': 'application/octet-stream', 'X-FreeVideo-Filename': encodeURIComponent(label + '.m4a')}});
+                    if (!sent.ok) throw new Error('import');
+                    send.textContent = t('In the editor, under Imported', '已在剪辑器的“已导入”中');
+                } catch { send.disabled = false; send.textContent = t('Could not send. Try again', '发送失败，请重试'); }
+            };
             const text = el('div', 'fv-sound-text'); text.append(name, made);
-            item.append(text, player, save, remove);
+            item.append(text, player, send, save, remove);
             list.append(item);
         }
     }
     return {box, load, stop: () => {}};
+}
+
+function mixTab(t, close) {
+    const box = el('section', 'fv-sound-tab');
+    box.append(el('p', null, t('Mixing happens on the editor\'s timeline. In the Library, press "Send to editor" on each sound, then open Edit: the sounds wait under Imported, ready to drag under any shot, and the mixer there sets each track\'s level.',
+        '混音在剪辑器的时间线上完成。在声音库里对每个声音点“发送到剪辑器”，然后打开剪辑：声音在“已导入”中，可拖到任意镜头下方，并用那里的混音器调节各轨音量。')));
+    const go = el('button', 'fv-primary', t('Open Edit', '打开剪辑')); go.type = 'button';
+    go.onclick = () => { close(); document.querySelector('.fv-rail-item[data-item="edit"]')?.click(); };
+    box.append(go);
+    return {box, stop: () => {}};
 }
 
 function voicesTab(t, close) {
@@ -200,6 +223,7 @@ export function openSoundStudio(t = (en) => en) {
         [t('Sound effects', '音效'), effectsTab(t, () => library.load())],
         [t('Music', '音乐'), musicTab(t, () => library.load())],
         [t('Library', '声音库'), library],
+        [t('Mix', '混音'), mixTab(t, () => dialog.close())],
         [t('Voices', '人声'), voicesTab(t, () => dialog.close())],
     ];
     const buttons = pages.map(([name, page], index) => {

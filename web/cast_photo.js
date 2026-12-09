@@ -129,8 +129,19 @@ export function mountCastPhoto({container, api, text, viewURL, onState = () => {
             Object.assign(record, {file, url: URL.createObjectURL(file), edit: outcome.edit || null}); paint(); onChange();
         }
         const back = () => { if (!record?.original) return; URL.revokeObjectURL(record.url); Object.assign(record, record.original); delete record.original; delete record.edit; paint(); onChange(); };
-        face.onclick = () => { if (generator.state().running) return; if (record) void edit(); else input.click(); };
-        replace.onclick = () => { if (!generator.state().running) input.click(); };
+        // Choosing a picture: from this computer, or one already made here (the saved pictures of the image view).
+        let menu = null;
+        const choose = async anchor => {
+            if (menu?.box.isConnected) { menu.close(); return; }
+            if (!api || !viewURL) { input.click(); return; }
+            try {
+                const {openReferenceMenu} = await import('./image_library.js');
+                menu = openReferenceMenu({api, viewURL, anchor, host: anchor.closest('dialog') || document.body, onComputer: () => input.click(),
+                    onPick: file => { menu?.close(); take([file]); }, state: () => ({used: new Set(), full: false})});
+            } catch { input.click(); }
+        };
+        face.onclick = () => { if (generator.state().running) return; if (record) void edit(); else void choose(face); };
+        replace.onclick = () => { if (!generator.state().running) void choose(replace); };
         remove.onclick = () => { if (generator.state().running || !record) return; URL.revokeObjectURL(record.url); if (record.original) URL.revokeObjectURL(record.original.url); record = null; paint(); onChange(); };
         restore.onclick = back;
         input.onchange = () => { take(input.files); input.value = ''; };
@@ -139,7 +150,7 @@ export function mountCastPhoto({container, api, text, viewURL, onState = () => {
         face.ondrop = event => { event.preventDefault(); delete box.dataset.over; if (!generator.state().running) take(event.dataTransfer.files); };
         paint();
         return {element: box, face, get: () => record, disable: value => { face.disabled = replace.disabled = remove.disabled = restore.disabled = value; },
-            dispose: () => { if (record) { URL.revokeObjectURL(record.url); if (record.original) URL.revokeObjectURL(record.original.url); } }};
+            dispose: () => { menu?.close(); if (record) { URL.revokeObjectURL(record.url); if (record.original) URL.revokeObjectURL(record.original.url); } }};
     }
 
     // The source: a picture slot, or the description of the character.

@@ -21,7 +21,7 @@ dialog.fv-sound-room:not([open]) { display: none; }
 .fv-sound-status { color: var(--fv-muted, #a49f95); min-height: 1.2em; margin: 0; }
 .fv-sound-error { color: #e58a7a; margin: 0; }
 .fv-sound-tab audio { width: 100%; }
-.fv-sound-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 280px) auto auto; gap: 12px; align-items: center; padding: 10px 0;
+.fv-sound-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 280px) auto auto auto; gap: 12px; align-items: center; padding: 10px 0;
   border-bottom: 1px solid var(--fv-line, #2a2d36); }
 .fv-sound-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fv-sound-text small { color: var(--fv-muted, #a49f95); }

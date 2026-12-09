@@ -186,6 +186,8 @@ test('Sound Studio opens with its tabs, and Settings shows the film switches and
     await expect(button(studio, 'Make music')).toBeVisible();
     await studio.getByRole('tab', { name: 'Library', exact: true }).click();
     await expect(studio.getByText('Nothing yet.', { exact: false })).toBeVisible();
+    await studio.getByRole('tab', { name: 'Mix', exact: true }).click();
+    await expect(button(studio, 'Open Edit')).toBeVisible();
     await shot(page, '07-sound-studio');
     await button(studio, '← Back').click();
     await expect(studio).toBeHidden();
