@@ -199,7 +199,7 @@ class _ShotsMixin:
             item['loras'] = list(item.get('loras') or ()) + [row for row in rows if row['name'] not in have]
 
     def _first_with_lora(self, item, resolved):
-        """A close shot of one cast member with a chest-up start picture (drama first_lora): the picture as a hard first
+        """A close (or waist-up) shot of one cast member with a start picture (drama first_lora): the picture as a hard first
         frame and the card's linked LoRA, with no reference pictures. With her face picture beside it the picture became
         only a soft guide, and the take opened hips-up on a smeared face and stayed hips-up (7 Dec 2026). The card's
         trimmed words go in the prompt. False (nothing changed) when the card has no usable LoRA link."""
@@ -219,17 +219,27 @@ class _ShotsMixin:
         trigger = link.get('trigger_words') or link.get('trigger')
         trigger = trigger.strip().rstrip('.,') if isinstance(trigger, str) else ''
         name, description = subject.get('name'), (subject.get('description') or '').strip().rstrip('.')
+        # Waist-up (drama 'waist', 10 Dec 2026): the words keep what a waist-up frame shows, as chest-up keeps its part.
+        waist = drama.SHOT_SIZES['medium_waist'] if resolved.get('waist') else None
+        if waist is not None:
+            description = (drama.visible_only(description, waist) or '').strip().rstrip('.')
         # The trigger sits inside a sentence about the person: on its own ("scrlttv woman.") the video model read it out
         # as speech, made-up talking in every take of a shot (8 Dec 2026).
         if name and description:
             words.append('%s%s is %s.' % (name, ', a %s,' % trigger if trigger else '', description))
         elif trigger:
             words.append('%s is a %s.' % (name or 'The person on screen', trigger))
-        suffix = drama.above_chest(link.get('prompt_suffix')) if isinstance(link.get('prompt_suffix'), str) else None
+        trim = (lambda text: drama.visible_only(text, waist)) if waist is not None else drama.above_chest
+        suffix = trim(link.get('prompt_suffix')) if isinstance(link.get('prompt_suffix'), str) else None
         if suffix:
             words.append(suffix.strip().rstrip('.') + '.')
-        words.append('The video starts exactly on the first frame, with the same framing, set, light, clothes and face, '
-                     'and %s.' % drama.CLOSE_RETENTION)
+        if waist is not None:
+            # The hold sentence also tells the LoRA recipe (cast_loras.recipe) to trim its wardrobe words the same way.
+            words.append('The video starts exactly on the first frame, with the same framing, set, light, clothes and '
+                         'face. ' + waist['hold'])
+        else:
+            words.append('The video starts exactly on the first frame, with the same framing, set, light, clothes and face, '
+                         'and %s.' % drama.CLOSE_RETENTION)
         head = 'integrated_multimodal_description: '
         prompt = item.get('prompt') or ''
         item['prompt'] = (head + ' '.join(words) + ' ' + prompt[len(head):]) if prompt.startswith(head) else ' '.join(words + [prompt])

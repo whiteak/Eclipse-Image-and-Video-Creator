@@ -96,6 +96,23 @@ class ShotSizes(unittest.TestCase):
             self.assertNotIn('mid-thigh up for the whole shot', self.prompt(film(framing=framing)), framing)
         self.assertNotIn('mid-thigh up for the whole shot', self.prompt(film(framing='mid-thigh up', people=('ann', 'bo'))))
 
+    def test_waist_up_with_a_picture_takes_the_lora_route(self):
+        for kwargs in (dict(framing='medium shot, waist-up'), dict(size='medium_waist')):
+            play = film(kwargs.get('size'), kwargs.get('framing'), first=dict(file='waist.png'))
+            found = drama.cast_references(play, play['shots'][0], dict(ann=ann()))
+            self.assertTrue(found.get('first_lora') and found.get('waist'), kwargs)
+            self.assertFalse(found['ensemble'])
+        for framing in ('medium long shot, mid-thigh up', 'full-body wide shot'):
+            play = film(framing=framing, first=dict(file='x.png'))
+            found = drama.cast_references(play, play['shots'][0], dict(ann=ann()))
+            self.assertFalse(found.get('first_lora'), framing)
+            self.assertTrue(found['ensemble'], framing)
+        play = film(framing='medium close-up, chest up', first=dict(file='c.png'))
+        found = drama.cast_references(play, play['shots'][0], dict(ann=ann()))
+        self.assertTrue(found.get('first_lora'))
+        self.assertFalse(found.get('waist'))
+        self.assertFalse(drama.waist_framed(dict(framing='medium shot, waist-up', shot_size='medium_long_thigh')))
+
     def test_validation(self):
         bad = film('medium_waist', framing='close-up, head and shoulders')
         with self.assertRaises(drama.Screenplay) as caught:
