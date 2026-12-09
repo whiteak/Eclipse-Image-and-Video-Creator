@@ -131,6 +131,61 @@ class Lay(unittest.TestCase):
         self.assertGreater(shown[20][72, 5, 2], 150)
 
 
+class Phone(unittest.TestCase):
+    """A phone screenshot is shown in a drawn phone (9 Dec 2026: flat screens looked bland), sharp and whole."""
+    def setUp(self):
+        rng = np.random.default_rng(3)
+        self.screen = rng.integers(0, 255, (780, 360, 3), dtype=np.uint8)   # busy detail, phone shaped
+        self.screen[:40] = (20, 20, 24)
+        self.host = np.full((640, 360, 3), RED, np.uint8)
+
+    def test_every_style_draws_a_phone_with_the_screen_sharp_inside(self):
+        from freevideo_engine.agent import phone_frame
+        for style in phone_frame.STYLES:
+            for t in (0, .5, 1):
+                frame = media.lay_picture(self.screen, 360, 640, 'screen', phone=style, t=t, host=self.host)
+                self.assertEqual(frame.shape, (640, 360, 3))
+                middle = frame[260:380, 140:220].astype(np.float32)
+                # The screenshot's pixel noise survives (not blurred): neighbours still differ a lot.
+                self.assertGreater(float(np.abs(np.diff(middle, axis=1)).mean()), 25, (style, t))
+        scene = media.lay_picture(self.screen, 360, 640, 'screen', phone='scene', t=1, host=self.host)
+        self.assertGreater(int(scene[5, 5, 0]), int(scene[5, 5, 2]) + 20)   # the shot shows, softened, behind it
+        studio = media.lay_picture(self.screen, 360, 640, 'screen', phone='studio', t=1)
+        self.assertLess(int(studio[5, 5].sum()), 120)                       # a dark studio
+
+    def test_none_and_other_shapes_stay_flat(self):
+        flat = media.lay_picture(self.screen, 360, 640, 'screen', phone='none')
+        wide = np.random.default_rng(4).integers(0, 255, (200, 360, 3), dtype=np.uint8)
+        shown = media.lay_picture(wide, 360, 640, 'screen', phone='scene', host=self.host)
+        self.assertEqual(flat.shape, shown.shape)
+        self.assertTrue(np.array_equal(shown, media.lay_picture(wide, 360, 640, 'screen')))   # not phone shaped
+
+    def test_a_still_phone_is_drawn_once_and_moves(self):
+        from PIL import Image
+        from freevideo_engine.agent import phone_frame
+        picture = Image.fromarray(self.screen)
+        a = phone_frame.render(picture, 360, 640, 0, 'studio', key='k')
+        b = phone_frame.render(picture, 360, 640, 1, 'studio', key='k')
+        self.assertIn(('phone', 'k'), [k[:2] for k in phone_frame._flat_cache])
+        self.assertGreater(float(np.abs(a.astype(np.float32) - b).mean()), 2)   # slow turn and push
+
+    def test_a_film_uses_the_phone_and_a_bad_style_is_refused(self):
+        folder = tempfile.TemporaryDirectory()
+        root = Path(folder.name)
+        try:
+            clip(root / 'a.mp4', RED, frames=24, size=(144, 256))
+            from PIL import Image
+            Image.fromarray(self.screen).save(root / 'app.png')
+            made = media.assemble([root / 'a.mp4'], root / 'film.mp4',
+                                  overlays=[dict(path=str(root / 'app.png'), clip=0, at=0, seconds=1, phone='hero')])
+            self.assertEqual(made['overlays'][0]['seconds'], 1.)
+            with self.assertRaises(ValueError):
+                media.assemble([root / 'a.mp4'], root / 'bad.mp4',
+                               overlays=[dict(path=str(root / 'app.png'), clip=0, phone='tilted')])
+        finally:
+            folder.cleanup()
+
+
 class SpeechEnd(unittest.TestCase):
     def test_a_take_ends_shortly_after_its_line_and_a_stray_sound_later_does_not_count(self):
         with tempfile.TemporaryDirectory() as folder:

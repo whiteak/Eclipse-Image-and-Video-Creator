@@ -136,6 +136,8 @@ def check(play, single_seconds=BLOCK_SECONDS):
         problem('/match_skin', 'must be true or false')
     if 'skin_shine' in play and type(play['skin_shine']) is not bool:
         problem('/skin_shine', 'must be true or false')
+    if 'phone' in play and play['phone'] not in PHONE_STYLES:
+        problem('/phone', 'must be one of: %s' % ', '.join(PHONE_STYLES))
     # The brand preset whose end card, look and sound finish the joined film (finish.py); a folder name, never a path.
     if 'cast_pictures' in play and play['cast_pictures'] not in CAST_PICTURES:
         problem('/cast_pictures', 'must be one of: %s' % ', '.join(CAST_PICTURES))
@@ -335,6 +337,9 @@ def check(play, single_seconds=BLOCK_SECONDS):
 
 
 MAX_SCREENS = 40
+# How a phone-shaped screen is shown (phone_frame.py): as a phone over the shot, in a studio, face on with a push in, or
+# flat on a blurred copy of itself (none). A screenplay's "phone" sets every screen; a screen shot's own wins.
+PHONE_STYLES = ('scene', 'studio', 'hero', 'none')
 SCREEN_ONLY = ('lines', 'cast', 'continue', 'cuts', 'first', 'last', 'references', 'idea', 'prompt')
 LAID_NOT = ('lines', 'continue', 'cuts')
 
@@ -365,6 +370,8 @@ def _check_screen(shot, path, problem, validate):
             validate(specs._number, source[key], path + '/screen/' + key, 0., 3600.)
     if all(type(source.get(k)) in (int, float) for k in ('start', 'end')) and source['end'] <= source['start']:
         problem(path + '/screen/end', 'must be after start')
+    if 'phone' in shot and shot['phone'] not in PHONE_STYLES:
+        problem(path + '/phone', 'must be one of: %s' % ', '.join(PHONE_STYLES))
     for key in SCREEN_ONLY:
         if shot.get(key):
             problem(path + '/' + key, 'is not used on a screen shot: it shows the recording, not a filmed take')
@@ -376,6 +383,8 @@ def _check_laid(shot, path, problem, validate):
     if shot.get('over') is not None and not isinstance(shot['over'], str):
         problem(path + '/over', 'must name the shot it is shown over')
     laid = shot.get('over') is not None or 'screen' in shot
+    if 'phone' in shot and 'screen' not in shot:
+        problem(path + '/phone', 'goes with screen')
     for key in ('line', 'at', 'show'):
         if key in shot and not laid:
             problem(path + '/' + key, 'goes with over or screen')

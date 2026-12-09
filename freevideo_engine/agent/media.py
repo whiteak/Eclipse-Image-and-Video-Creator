@@ -595,6 +595,7 @@ LAY_DISSOLVE = .2        # seconds of dissolve in and out of every overlay, as f
 PICTURE_SECONDS = 3.     # a picture with no length shows this long
 PICTURE_PUSH = .04       # a still picture slowly grows by this much while it shows, so it does not sit dead
 SAME_SHAPE = .06         # a screen within 6 % of the film's shape fills the frame; otherwise it sits whole on a blurred fill
+PHONE_SHAPE = 1.6        # a screen at least this many times taller than wide is a phone's, and is shown in a phone (phone_frame)
 MIN_LAY_FRAMES = 6       # an overlay squeezed shorter than a quarter second is left out
 
 
@@ -725,8 +726,11 @@ def lay_plans(overlays, plans, starts, overlaps, width, height, rate):
             start = begin + round(float(row['at']) * FPS)
         else:
             start = None   # ends with its clips, placed below
+        phone = row.get('phone') or 'scene'
+        if phone not in ('scene', 'studio', 'hero', 'none'):
+            raise ValueError('%s.phone must be scene, studio, hero or none' % name)
         rows.append(dict(path=str(path), kind=row.get('kind', 'screen'), image=kind == 'image', source=source,
-                         clip=clip, window=(begin, end), start=start, frames=frames, found=found))
+                         clip=clip, window=(begin, end), start=start, frames=frames, found=found, phone=phone))
     # Overlays with no time end where their clips end, one after another in the order given.
     for key in {r['window'] for r in rows if r['start'] is None}:
         group = [r for r in rows if r['start'] is None and r['window'] == key]
@@ -766,13 +770,18 @@ def _heard(plans, offsets, rate):
     return spans
 
 
-def lay_picture(array, width, height, kind, push=0.):
-    """One overlay frame on the film's canvas: a filmed shot fills it; a screen fills it when it is nearly the same
-    shape, else sits whole and centred on a blurred, darkened copy of itself (never black bars)."""
+def lay_picture(array, width, height, kind, push=0., *, phone='none', t=0., host=None, key=None):
+    """One overlay frame on the film's canvas: a filmed shot fills it; a phone-shaped screen is shown in a drawn phone
+    (`phone` names the style, phone_frame.STYLES; `t` is how far through the overlay, 0 to 1, `host` the film's frame
+    under it, `key` names a still picture); another screen fills the frame when it is nearly the same shape, else sits
+    whole and centred on a blurred, darkened copy of itself (never black bars)."""
     import numpy as np
     from PIL import Image, ImageFilter
     picture = Image.fromarray(np.ascontiguousarray(array[..., :3]))
     shape = picture.width / picture.height
+    if kind == 'screen' and phone != 'none' and picture.height >= PHONE_SHAPE * picture.width:
+        from . import phone_frame
+        return phone_frame.render(picture, width, height, t, phone, host=host, key=key)
     near = abs(shape / (width / height) - 1) <= SAME_SHAPE
 
     def cover(image, w, h):
@@ -823,10 +832,13 @@ class _Overlays:
             self._open(row)
         import numpy as np
         number, total = index - row['begin'], row['frames']
+        t = number / max(1, total - 1)
+        phone = dict(phone=row.get('phone', 'none'), t=t, host=array)
         if row['image']:
-            picture = lay_picture(self.still, self.width, self.height, row['kind'], PICTURE_PUSH * number / max(1, total - 1))
+            picture = lay_picture(self.still, self.width, self.height, row['kind'], PICTURE_PUSH * t,
+                                  key=(row['path'], row['begin']), **phone)
         else:
-            picture = lay_picture(next(self.source), self.width, self.height, row['kind'])
+            picture = lay_picture(next(self.source), self.width, self.height, row['kind'], **phone)
         fade = min(round(LAY_DISSOLVE * FPS), (total - 1) // 2)
         weight = 1.
         # One that opens with its clip comes in hard: dissolving in showed the clip's own first frames (a frame of the

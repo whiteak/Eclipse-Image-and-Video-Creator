@@ -99,6 +99,25 @@ class Laid(unittest.TestCase):
         # Transitions are counted between the clips that are joined: two clips, one join.
         self.assertEqual(join_finish(state, dict(join, transition='flash')), dict(transitions=['flash']))
 
+    def test_a_screens_phone_style_comes_from_the_screen_or_the_film(self):
+        play = film(phone='studio')
+        play['shots'].append(dict(id='app2', screen='freevideo/screens/rates.png', phone='hero'))
+        state = self.finished(play)
+        rows = overlays(state, state['joins'][-1]['takes'], ['hello', 'reply'])
+        self.assertEqual([(r['id'], r['phone']) for r in rows], [('app', 'studio'), ('app2', 'hero')])
+        rows = overlays(self.finished(film()), self.finished(film())['joins'][-1]['takes'], ['hello', 'reply'])
+        self.assertNotIn('phone', rows[0])   # left out: the join's own default (a phone over the shot)
+
+    def test_a_phone_style_must_be_known_and_only_on_a_screen(self):
+        for play, path in ((film(phone='tilted'), '/phone'), (film(), '/shots/1/phone'), (film(), '/shots/0/phone')):
+            if path == '/shots/1/phone':
+                play['shots'][1]['phone'] = 'fancy'
+            if path == '/shots/0/phone':
+                play['shots'][0]['phone'] = 'scene'
+            with self.assertRaises(drama.Screenplay) as caught:
+                drama.check(play)
+            self.assertIn(path, [p['path'] for p in caught.exception.problems])
+
     def test_a_shot_cannot_continue_a_laid_shot(self):
         play = film()
         play['shots'][2]['continue'] = True
