@@ -731,6 +731,8 @@ def contracts(*, local=False):
         routes[key]['page_ok'] = True
     # Paste a film follows the film it started on its own page (progress, then Open the film), with its page session.
     routes['GET', '/drama/{id}']['page_ok'] = True
+    # The phone review page (web/review_page.js) lists the films to pick one from, with the same page session.
+    routes['GET', '/drama']['page_ok'] = True
     # Paste a film (web/film_paste.js): the page previews and starts a pasted screenplay itself, as the user.
     for page_path, source in (('/freevideo/agent/drama/plan', ('POST', '/drama/plan')), ('/freevideo/agent/drama/start', ('POST', '/drama'))):
         routes['POST', page_path] = dict(routes[source], auth=False, local=True)
