@@ -13,7 +13,7 @@ from . import production, schema, errors, operation_receipts
 from .jobs import DONE, JobError, iso
 
 from .productions_support import (
-    _beats, _domain, _LOGGER_NAME, _quoted, _safe_error, failure, MAX_CHILDREN, MAX_WAIT, MAX_WAITERS,
+    _beats, _domain, _LOGGER_NAME, _quoted, _safe_error, failure, child_limit, MAX_CHILDREN, MAX_WAIT, MAX_WAITERS,
 )
 
 
@@ -194,7 +194,7 @@ class _BoardMixin:
             record = dict(state=state, receipts=[], children={}, tasks={})
             if errors.SESSION.get():
                 record['session'] = errors.SESSION.get()
-            if self._count(record) > MAX_CHILDREN:
+            if self._count(record) > child_limit(record['state']):
                 raise JobError('production_limit', 'Too many child jobs')
             cards = self._cards(state['screenplay'])
             if not local:

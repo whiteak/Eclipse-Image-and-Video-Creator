@@ -12,7 +12,7 @@ from .length import WAIT_SECONDS, capability_table, single_frame_limit
 from .. import chain_plan
 
 from .productions_support import (
-    _domain, _LOGGER_NAME, ensemble_shot, MaterialRejected, MAX_CHILDREN, MAX_GENERATION, pictures_each,
+    _domain, _LOGGER_NAME, ensemble_shot, MaterialRejected, child_limit, MAX_CHILDREN, MAX_GENERATION, pictures_each,
     ProductionFailure, READY_SECONDS, screen_source,
 )
 
@@ -367,7 +367,7 @@ class _PlanningMixin:
         for old, new in zip(before['state']['shots'] if before else [], preview['state']['shots']):
             if self._generations(new) > MAX_GENERATION and self._generations(new) > self._generations(old):
                 raise JobError('reshoot_limit', 'Too many generations')
-        if self._count(preview) > max(MAX_CHILDREN, self._count(before) if before else 0):
+        if self._count(preview) > max(child_limit(preview['state']), self._count(before) if before else 0):
             raise JobError('production_limit', 'Too many child jobs')
 
     @staticmethod

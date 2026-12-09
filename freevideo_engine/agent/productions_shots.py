@@ -6,7 +6,7 @@ from . import drama, spec, errors
 from .jobs import DONE, JobError
 
 from .productions_support import (
-    _LOGGER_NAME, _on_frames, ensemble_shot, join_finish, laid_ids, MAX_CHILDREN, MAX_GENERATION,
+    _LOGGER_NAME, _on_frames, ensemble_shot, join_finish, laid_ids, child_limit, MAX_CHILDREN, MAX_GENERATION,
     overlays, pictures_each,
 )
 
@@ -42,7 +42,7 @@ class _ShotsMixin:
             failure = errors.build('submit_interrupted')
         else:
             try:
-                if len(set(children) | set(record['children'])) >= MAX_CHILDREN:
+                if len(set(children) | set(record['children'])) >= child_limit(record['state']):
                     raise JobError('production_limit', 'Too many child jobs')
                 if 'join' in action:
                     parts = item.get('pieces') or {}

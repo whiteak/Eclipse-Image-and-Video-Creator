@@ -28,6 +28,15 @@ SHEET_LEAST, SHEET_MOST = 6, 24  # frames per take when the caller gives no coun
 
 MAX_GENERATION = 4  # Generations are zero-based: original 0, reshoots 1 through 4.
 MAX_CHILDREN = 60   # Includes assembly, rejected submissions and resumed attempts.
+# A film's own limit grows with its shots (9 Dec 2026): 60 in all ran short of a 13-shot film with best-of-3 takes and
+# reshoots (a stress film used 57), and the film then stopped hours in. Each shot may use this many, plus joins.
+CHILDREN_PER_SHOT, CHILDREN_EXTRA = 12, 12
+
+
+def child_limit(state):
+    """The most child jobs one film may use: MAX_CHILDREN, or more for a film with many shots."""
+    shots = len((state or {}).get('shots') or ())
+    return max(MAX_CHILDREN, CHILDREN_PER_SHOT * shots + CHILDREN_EXTRA)
 MAX_WAITERS = 32    # Long GET waits served at once; more callers receive the current state.
 MAX_WAIT = 25
 # A joined film's master copy, made larger frame by frame once the film is joined (and its end card added): the long
