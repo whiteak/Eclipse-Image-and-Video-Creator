@@ -164,6 +164,9 @@ class ShotSizes(unittest.TestCase):
         thigh = drama.visible_only(text, drama.SHOT_SIZES['medium_long_thigh'])
         self.assertIn('knee-length black leather trench coat', thigh)
         self.assertNotIn('boots', thigh)
+        card = ('wearing a glossy black dress, an open knee-length soft black leather trench coat with notch lapels, '
+                'black over-knee boots')
+        self.assertIn('an open soft black leather trench coat', drama.visible_only(card, drama.SHOT_SIZES['medium_waist']))
 
 
 if __name__ == '__main__':

@@ -878,7 +878,7 @@ def visible_only(text, size):
             kept.append(', '.join(parts).strip())
     out = '. '.join(kept)
     if size['lengths']:
-        out = re.sub(r'\b(?:mini|micro|short|knee[- ]length|midi|maxi)[- ](?=(?:[\w-]+ ){0,2}(?:dress|skirt|coat|trench|jacket|parka|cardigan)\b)', '', out, flags=re.I)
+        out = re.sub(r'\b(?:mini|micro|short|knee[- ]length|midi|maxi)[- ](?=(?:[\w-]+ ){0,3}(?:dress|skirt|coat|trench|jacket|parka|cardigan)\b)', '', out, flags=re.I)
     return out or None
 
 
