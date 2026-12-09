@@ -335,3 +335,12 @@ test('the Look picker offers the presets with None selected', async ({ page }) =
     ]);
     await shot(page, '11-look-presets');
 });
+
+test('The phone review page lists films without the main page', async ({ page }) => {
+    await page.goto('/freevideo/review');
+    await expect(page.getByRole('heading', { name: 'Review films' })).toBeVisible();
+    await expect(page.getByText('Could not reach Eclipse', { exact: false })).toHaveCount(0);
+    await expect(page.getByText('Loading…')).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await shot(page, '08-phone-review');
+});

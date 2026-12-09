@@ -134,6 +134,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] Film enhance route not registered: %s', error)
     try:
+        # The phone review page: each film's shots, their checks, keep or film again (fork addition).
+        from .freevideo_engine.review_page import register as review_page_routes
+        review_page_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Review page not registered: %s', error)
+    try:
         # Take Report Card: checks every finished take (fork addition).
         from .freevideo_engine.report_card import register as report_card_routes
         report_card_routes()
