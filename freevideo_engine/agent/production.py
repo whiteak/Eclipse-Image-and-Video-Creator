@@ -75,7 +75,7 @@ def _compiled(play, shot):
 # What a screenplay shot and a line may say; anything else would be ignored without a word.
 SHOT_FIELDS = ('id', 'seconds', 'action', 'idea', 'prompt', 'camera', 'framing', 'sound', 'music', 'takes', 'seed',
                'continue', 'first', 'last', 'references', 'cast', 'lines', 'cuts', 'continuity', 'scene', 'blocking',
-               'screen', 'over', 'line', 'at', 'show', 'insert', 'addons', 'phone')
+               'screen', 'over', 'line', 'at', 'show', 'insert', 'addons', 'phone', 'tap')
 LINE_FIELDS = ('who', 'line', 'how', 'language')
 
 

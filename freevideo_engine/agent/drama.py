@@ -381,6 +381,9 @@ def _check_screen(shot, path, problem, validate):
         problem(path + '/screen/end', 'must be after start')
     if 'phone' in shot and shot['phone'] not in PHONE_STYLES:
         problem(path + '/phone', 'must be one of: %s' % ', '.join(PHONE_STYLES))
+    tap = shot.get('tap', False)
+    if not (tap is False or (isinstance(tap, list) and len(tap) == 2 and all(type(v) in (int, float) and 0 <= v <= 1 for v in tap))):
+        problem(path + '/tap', 'must be [x, y], where a finger taps as shares of the picture (0 to 1), or false')
     for key in SCREEN_ONLY:
         if shot.get(key):
             problem(path + '/' + key, 'is not used on a screen shot: it shows the recording, not a filmed take')
@@ -392,8 +395,9 @@ def _check_laid(shot, path, problem, validate):
     if shot.get('over') is not None and not isinstance(shot['over'], str):
         problem(path + '/over', 'must name the shot it is shown over')
     laid = shot.get('over') is not None or 'screen' in shot
-    if 'phone' in shot and 'screen' not in shot:
-        problem(path + '/phone', 'goes with screen')
+    for key in ('phone', 'tap'):
+        if key in shot and 'screen' not in shot:
+            problem(path + '/' + key, 'goes with screen')
     for key in ('line', 'at', 'show'):
         if key in shot and not laid:
             problem(path + '/' + key, 'goes with over or screen')

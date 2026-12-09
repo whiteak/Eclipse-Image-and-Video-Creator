@@ -729,8 +729,13 @@ def lay_plans(overlays, plans, starts, overlaps, width, height, rate):
         phone = row.get('phone') or 'scene'
         if phone not in ('scene', 'studio', 'hero', 'none'):
             raise ValueError('%s.phone must be scene, studio, hero or none' % name)
+        tap = row.get('tap', 'auto')
+        if not (tap in ('auto', False, None) or (isinstance(tap, (list, tuple)) and len(tap) == 2
+                                                 and all(type(v) in (int, float) and 0 <= v <= 1 for v in tap))):
+            raise ValueError('%s.tap must be [x, y] shares of the screen (0 to 1), or false' % name)
         rows.append(dict(path=str(path), kind=row.get('kind', 'screen'), image=kind == 'image', source=source,
-                         clip=clip, window=(begin, end), start=start, frames=frames, found=found, phone=phone))
+                         clip=clip, window=(begin, end), start=start, frames=frames, found=found, phone=phone,
+                         tap=tuple(tap) if isinstance(tap, (list, tuple)) else tap or None))
     # Overlays with no time end where their clips end, one after another in the order given.
     for key in {r['window'] for r in rows if r['start'] is None}:
         group = [r for r in rows if r['start'] is None and r['window'] == key]
@@ -770,10 +775,11 @@ def _heard(plans, offsets, rate):
     return spans
 
 
-def lay_picture(array, width, height, kind, push=0., *, phone='none', t=0., host=None, key=None):
+def lay_picture(array, width, height, kind, push=0., *, phone='none', t=0., host=None, key=None, seconds=3., tap=None):
     """One overlay frame on the film's canvas: a filmed shot fills it; a phone-shaped screen is shown in a drawn phone
     (`phone` names the style, phone_frame.STYLES; `t` is how far through the overlay, 0 to 1, `host` the film's frame
-    under it, `key` names a still picture); another screen fills the frame when it is nearly the same shape, else sits
+    under it, `key` names a still picture, `seconds` the overlay's length, `tap` where a finger taps: (x, y) shares,
+    'auto' or None; a full-length screenshot scrolls); another screen fills the frame when it is nearly the same shape, else sits
     whole and centred on a blurred, darkened copy of itself (never black bars)."""
     import numpy as np
     from PIL import Image, ImageFilter
@@ -781,7 +787,7 @@ def lay_picture(array, width, height, kind, push=0., *, phone='none', t=0., host
     shape = picture.width / picture.height
     if kind == 'screen' and phone != 'none' and picture.height >= PHONE_SHAPE * picture.width:
         from . import phone_frame
-        return phone_frame.render(picture, width, height, t, phone, host=host, key=key)
+        return phone_frame.render(picture, width, height, t, phone, host=host, key=key, seconds=seconds, tap=tap)
     near = abs(shape / (width / height) - 1) <= SAME_SHAPE
 
     def cover(image, w, h):
@@ -833,12 +839,13 @@ class _Overlays:
         import numpy as np
         number, total = index - row['begin'], row['frames']
         t = number / max(1, total - 1)
-        phone = dict(phone=row.get('phone', 'none'), t=t, host=array)
+        phone = dict(phone=row.get('phone', 'none'), t=t, host=array, seconds=total / FPS, tap=row.get('tap'))
         if row['image']:
             picture = lay_picture(self.still, self.width, self.height, row['kind'], PICTURE_PUSH * t,
                                   key=(row['path'], row['begin']), **phone)
         else:
-            picture = lay_picture(next(self.source), self.width, self.height, row['kind'], **phone)
+            # A recording moves by itself: no made-up tap on it.
+            picture = lay_picture(next(self.source), self.width, self.height, row['kind'], **dict(phone, tap=None))
         fade = min(round(LAY_DISSOLVE * FPS), (total - 1) // 2)
         weight = 1.
         # One that opens with its clip comes in hard: dissolving in showed the clip's own first frames (a frame of the

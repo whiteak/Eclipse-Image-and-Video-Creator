@@ -94,7 +94,8 @@ Rules:
   never filmed: my real recording is cut in over that shot. Never write a filmed shot that shows an app or a phone screen;
   show my recording instead, or keep the phone's screen turned away from the camera. A phone screen is shown in a real
   phone: add "phone": "studio" (the phone turning in a dark studio) or "hero" (face on, the camera pushing in) only when
-  I ask for that look; left out, the phone floats over the shot.
+  I ask for that look; left out, the phone floats over the shot. A finger taps the screen's main button by itself; to
+  tap something else add "tap": [x, y] (shares of the picture's width and height, 0 to 1), or "tap": false for no tap.
 - Give every character a "height_cm" (a believable adult height when I have not said), so people standing together are drawn at the right size beside each other.
 - ${cast}
 
