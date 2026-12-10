@@ -68,7 +68,7 @@ class LaunchTest(unittest.TestCase):
                 mock.patch.object(eclipse_port.webbrowser, 'open') as browser:
             self.assertEqual(eclipse_port.launch(r'C:\fork\start-freevideo-fork.cmd'), 0)
         self.assertIn('--port 8189', popen.call_args[0][0])
-        browser.assert_called_once_with('http://127.0.0.1:8189/')
+        browser.assert_called_once_with('http://127.0.0.1:8189/?freevideo=launch')
 
     def test_running_eclipse_opens_without_starting(self):
         with mock.patch.object(eclipse_port, 'find', return_value=('running', 8188)), \
@@ -76,7 +76,7 @@ class LaunchTest(unittest.TestCase):
                 mock.patch.object(eclipse_port.webbrowser, 'open') as browser:
             self.assertEqual(eclipse_port.launch('start.cmd'), 0)
         popen.assert_not_called()
-        browser.assert_called_once_with('http://127.0.0.1:8188/')
+        browser.assert_called_once_with('http://127.0.0.1:8188/?freevideo=launch')
 
 
 if __name__ == '__main__':

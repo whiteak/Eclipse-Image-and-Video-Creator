@@ -68,7 +68,8 @@ def launch(start_script, wait=START_WAIT_SECONDS):
             return 1
     elif state != 'running':
         return 1
-    webbrowser.open('http://127.0.0.1:%d/' % port)
+    # ?freevideo=launch is the mark that brings the Eclipse workspace over the ComfyUI page (web/launch_visit.js).
+    webbrowser.open('http://127.0.0.1:%d/?freevideo=launch' % port)
     return 0
 
 
