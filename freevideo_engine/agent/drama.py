@@ -817,13 +817,13 @@ SHOT_SIZES = {
         framing='medium shot, waist-up',
         lens='Shot on a 50mm lens at chest height: the frame runs from the waist to just above the head, waist-up and no wider.',
         hold='The framing stays waist-up for the whole shot: the knees, legs and feet are never in frame.',
-        hidden=re.compile(r'\b(?:' + FOOTWEAR + r'|legs?|thighs?|knees?|stockings?|tights|hosiery|very short|over[- ]knee)\b', re.I),
+        hidden=re.compile(r'\b(?:' + FOOTWEAR + r'|legs?|thighs?|knees?(?![- ]length)|stockings?|tights|hosiery|very short|over[- ]knee)\b', re.I),
         lengths=True),
     'medium_long_thigh': dict(
         framing='medium long shot, mid-thigh up',
         lens='Shot on a 40mm lens at chest height: the frame runs from mid-thigh to just above the head; the knees and feet stay out of frame.',
         hold='The framing stays mid-thigh up for the whole shot: the knees and feet are never in frame.',
-        hidden=re.compile(r'\b(?:' + FOOTWEAR + r'|knees?|over[- ]knee)\b', re.I),
+        hidden=re.compile(r'\b(?:' + FOOTWEAR + r'|knees?(?![- ]length)|over[- ]knee)\b', re.I),
         lengths=False),
     'full_body_wide': dict(
         framing='full-body wide shot',
@@ -849,9 +849,24 @@ def size_conflict(shot):
     return None
 
 
+# Mid-thigh framing words get the mid-thigh policy without asking for it (PC pilot, 10 Dec 2026, Scarlett at a bar):
+# "medium long shot, mid-thigh up" came out full length with boots in 0/12 frames, the policy held mid-thigh in 12/12 at
+# two seeds, faces all passing. Waist-up (both came out mid-thigh) and full-body wide (both already right) stay opt-in.
+THIGH_WORDS = re.compile(r'\b(medium long|mid[- ]?thigh|thigh[- ]?up)\b', re.I)
+
+
 def shot_size(play, shot):
     """The shot's SHOT_SIZES policy when it applies (one person, one generation, structured), else None."""
-    size = SHOT_SIZES.get(shot.get('shot_size'))
+    name, framing = shot.get('shot_size'), shot.get('framing') or ''
+    if name is None and THIGH_WORDS.search(framing) and not any(
+            pattern.search(framing) for size, pattern in SIZE_WORDS if size != 'medium_long_thigh'):
+        name = 'medium_long_thigh'
+    # Medium / waist-up framing words take the waist wording too (Jason, 10 Dec 2026: he preferred its take, which
+    # still comes out about mid-thigh, to the plain medium shot). Close and chest-up framings keep their own route.
+    if name is None and dict(SIZE_WORDS)['medium_waist'].search(framing) and not close_framed(shot) and not any(
+            pattern.search(framing) for size, pattern in SIZE_WORDS if size != 'medium_waist'):
+        name = 'medium_waist'
+    size = SHOT_SIZES.get(name)
     if size is None or shot.get('prompt') or shot.get('cuts') or shot.get('continue') or len(cast(play, shot)) != 1:
         return None
     return size
@@ -868,7 +883,7 @@ def visible_only(text, size):
             kept.append(', '.join(parts).strip())
     out = '. '.join(kept)
     if size['lengths']:
-        out = re.sub(r'\b(?:mini|micro|short|knee[- ]length|midi|maxi)[- ](?=(?:dress|skirt)\b)', '', out, flags=re.I)
+        out = re.sub(r'\b(?:mini|micro|short|knee[- ]length|midi|maxi)[- ](?=(?:[\w-]+ ){0,3}(?:dress|skirt|coat|trench|jacket|parka|cardigan)\b)', '', out, flags=re.I)
     return out or None
 
 

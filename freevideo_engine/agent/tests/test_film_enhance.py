@@ -53,6 +53,69 @@ class Rewrite(unittest.TestCase):
             film_enhance.rewrite({'shots': []}, lambda questions: [])
 
 
+BASE = 'Mara lifts the brass key in her right hand, wearing a red coat in the hotel lobby as the camera holds still.'
+MARA = {'characters': {'mara': {'name': 'Mara'}, 'ivan': {'name': 'Ivan'}},
+        'shots': [{'id': 's%d' % i, 'action': BASE, 'cast': ['mara'], 'camera': 'Locked off'} for i in range(3)]}
+
+
+class Facts(unittest.TestCase):
+    """Found by the outside audit of 9 Dec 2026: rewrites that swapped story facts were taken as they came."""
+
+    def test_a_swapped_side_colour_number_or_camera_move_is_dropped(self):
+        shot = MARA['shots'][0]
+        for bad, why in ((BASE.replace('right hand', 'left hand'), 'side'), (BASE.replace('red coat', 'blue jacket'), 'colour'),
+                         (BASE.replace('brass key', 'silver pistol'), 'colour'), (BASE.replace('holds still', 'whip-pans left'), 'side'),
+                         (BASE.replace('holds still', 'pans across the room'), 'camera'), (BASE.replace('the brass key', 'two brass keys'), 'number'),
+                         (BASE + ' Ivan enters.', 'Ivan')):
+            text, reason = film_enhance.judge(MARA, shot, bad)
+            self.assertIsNone(text, bad)
+            self.assertIn(why, reason)
+
+    def test_a_swap_the_rules_cannot_see_is_shown_as_left_out_words(self):
+        made = film_enhance.rewrite({**MARA, 'shots': MARA['shots'][:1]}, lambda questions: [dict(text=BASE.replace('hotel lobby', 'car park'))])
+        self.assertEqual(made['reports'][0]['status'], 'changed')
+        self.assertEqual(made['reports'][0]['lost'], ['hotel', 'lobby'])
+        self.assertEqual(made['changed'][0]['index'], 0)
+
+    def test_good_rewrites_still_pass(self):
+        self.assertEqual(film_enhance.accept(PLAY, PLAY['shots'][0], GOOD_A), GOOD_A)
+        self.assertEqual(film_enhance.accept(PLAY, PLAY['shots'][2], GOOD_C), GOOD_C)
+        self.assertEqual(film_enhance.lost_words(PLAY['shots'][2]['action'], GOOD_C, ['James']), [])
+
+
+class Answers(unittest.TestCase):
+    """An answer can never land on the wrong shot, and every shot is accounted for."""
+
+    def test_too_few_too_many_or_no_list_changes_nothing(self):
+        third = BASE.replace('brass key', 'sealed letter')
+        play = {**MARA, 'shots': [dict(row) for row in MARA['shots']]}
+        play['shots'][2]['action'] = third
+        for reply in ([dict(text=BASE + ' She waits.'), dict(text=third + ' She waits.')], [dict(text=BASE)] * 4, [], {}, None):
+            made = film_enhance.rewrite(play, lambda questions: reply)
+            self.assertEqual(made['screenplay'], play, reply)
+            self.assertEqual(made['changed'], [])
+            self.assertEqual(made['kept'], ['s0', 's1', 's2'])
+            self.assertEqual([row['status'] for row in made['reports']], ['failed'] * 3)
+
+    def test_one_row_per_shot_by_place_even_with_shared_ids(self):
+        shots = [dict(row, id='same') for row in MARA['shots']] + [{'id': 'same', 'prompt': 'By hand.'}]
+        shots += [dict(MARA['shots'][0], id='n%d' % i) for i in range(9)]     # 12 wanted shots: two asks of 8 and 4
+        play = {**MARA, 'shots': shots}
+        asked = []
+        def ask(questions):
+            asked.append(len(questions))
+            return [dict(error='context_length', text='') if i == 1 else dict(text=BASE + ' A beat passes.') for i in range(len(questions))]
+        made = film_enhance.rewrite(play, ask)
+        self.assertEqual(asked, [8, 4])
+        self.assertEqual([row['index'] for row in made['reports']], list(range(13)))
+        self.assertEqual([row['status'] for row in made['reports']][:5], ['changed', 'failed', 'changed', 'skipped', 'changed'])
+        self.assertEqual(made['reports'][10]['status'], 'failed')           # second place of the second ask
+        self.assertEqual(made['screenplay']['shots'][1]['action'], BASE)     # the failed shot keeps its words; nothing shifted
+        self.assertEqual(made['screenplay']['shots'][3], shots[3])
+        self.assertEqual(len(made['changed']) + len(made['kept']), 12)
+        self.assertIn('context_length', made['reports'][1]['reason'])
+
+
 class Service(unittest.TestCase):
     def test_it_waits_its_turn_and_reads_the_answers(self):
         calls = []

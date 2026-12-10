@@ -791,38 +791,76 @@ export async function openFilmPaste(t = (en) => en, {story = ''} = {}) {
     };
     const close = el('button', t('Close', '关闭')); close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove());
-    // Trial (Settings, Films & checks): the local prompt model rewrites each shot's action; the script box then holds
-    // the new words, to read, edit or undo before Check.
+    // Trial (Settings, Films & checks): the local prompt model suggests a rewrite of each shot's action. Each one is shown
+    // beside the words it replaces, with any words it left out (no rule can tell that "the key" became "a pistol"), and
+    // only the ticked ones go into the script. An answer that comes back after the script was edited is thrown away.
     const enhance = el('button', t('Enhance actions (trial)', '增强动作描述（试用）')); enhance.hidden = true;
-    enhance.title = t('The local prompt model rewrites what happens in each shot. People, clothes, framing and spoken lines stay as written.', '本地提示词模型改写每个镜头里发生的事。人物、服装、构图和台词保持不变。');
+    enhance.title = t('The local prompt model suggests a rewrite of what happens in each shot. You tick the ones to use. People, clothes, framing and spoken lines stay as written.', '本地提示词模型为每个镜头里发生的事提出改写建议，由你勾选采用。人物、服装、构图和台词保持不变。');
     const lib = {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'};
     api.fetchApi('/freevideo/switches', {headers: lib}).then(r => r.json()).then(state => {
         enhance.hidden = !(state?.switches || []).some(item => item.id === 'film_enhance' && item.value === true);
     }).catch(() => {});
-    let beforeEnhance = null;
+    const enhanceLabel = () => { enhance.textContent = t('Enhance actions (trial)', '增强动作描述（试用）'); };
+    let beforeEnhance = null, afterEnhance = null;   // the script box exactly as it was, and as the rewrites left it
+    const freshCheck = () => { request = null; result.replaceChildren(); };   // Check must run again on the new words
     enhance.onclick = async () => {
-        if (beforeEnhance !== null) {      // Undo: the script as it was pasted
-            pasted.value = beforeEnhance; beforeEnhance = null; enhance.textContent = t('Enhance actions (trial)', '增强动作描述（试用）');
-            say.textContent = t('The script is back as you pasted it.', '剧本已恢复为粘贴时的内容。'); say.className = 'fv-rc-note'; return;
+        if (beforeEnhance !== null) {      // Undo: the script box exactly as it was before the rewrites went in
+            const edited = pasted.value !== afterEnhance;
+            pasted.value = beforeEnhance; beforeEnhance = afterEnhance = null; enhanceLabel(); freshCheck();
+            say.textContent = edited ? t('The script is back as it was before the rewrites. Edits made since then were undone too.', '剧本已恢复到改写前的样子，之后的修改也一并撤销了。')
+                : t('The script is back as it was before the rewrites.', '剧本已恢复到改写前的样子。');
+            say.className = 'fv-rc-note'; return;
         }
+        const sent = pasted.value;
         let play;
-        try { play = readFilm(pasted.value); } catch (error) { say.textContent = error.message; say.className = 'fv-rc-fail'; return; }
+        try { play = readFilm(sent); } catch (error) { say.textContent = error.message; say.className = 'fv-rc-fail'; return; }
         const whole = play.screenplay ? play : null;
         enhance.disabled = check.disabled = true; say.textContent = t('Rewriting the actions… this can take a few minutes.', '正在改写动作描述…可能需要几分钟。'); say.className = 'fv-rc-note';
         try {
             const response = await api.fetchApi('/freevideo/film/enhance', {method: 'POST', headers: lib, body: JSON.stringify({screenplay: whole ? whole.screenplay : play})});
             const answer = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(answer.error || t('Could not rewrite the script.', '没能改写剧本。'));
-            if (!answer.changed?.length) { say.textContent = t('Nothing was changed: every shot keeps its own words.', '没有改动：每个镜头保持原文。'); return; }
-            beforeEnhance = pasted.value;
-            pasted.value = JSON.stringify(whole ? {...whole, screenplay: answer.screenplay} : answer.screenplay, null, 2);
-            openCode(); result.replaceChildren(); request = null;
-            const list = el('ul');
-            for (const row of answer.changed.slice(0, 40)) { const item = el('li'); item.append(el('b', row.id + ': '), document.createTextNode(row.after)); list.append(item); }
+            if (pasted.value !== sent) throw new Error(t('The script was edited while it was being rewritten, so the rewrites were not used. Press Enhance again.', '改写期间剧本被修改了，所以没有采用改写。请再点一次增强。'));
+            const rows = Array.isArray(answer.reports) ? answer.reports : [];
+            const count = status => rows.filter(row => row.status === status).length;
+            const asked = rows.length - count('skipped'), ready = rows.filter(row => row.status === 'changed');
+            const parts = [t('{c} of {e} shots with an action line have a rewrite to read ({n} shots in all).', '{e} 个有动作描述的镜头中有 {c} 个改写可查看（共 {n} 个镜头）。')
+                .replace('{c}', String(ready.length)).replace('{e}', String(asked)).replace('{n}', String(rows.length))];
+            if (count('failed')) parts.push(t('The prompt model gave no usable answer for {f}.', '提示词模型没能为其中 {f} 个给出可用答案。').replace('{f}', String(count('failed'))));
+            if (count('dropped')) parts.push(t('{d} broke a rule and keep their own words.', '{d} 个违反规则，保持原文。').replace('{d}', String(count('dropped'))));
+            if (!ready.length) { say.textContent = parts.join(' ') + ' ' + t('Nothing was changed.', '没有改动。'); say.className = count('failed') ? 'fv-rc-fail' : 'fv-rc-note'; }
+            else { say.textContent = parts.join(' ') + ' ' + t('Tick the ones to use, then press Use the ticked rewrites.', '勾选要采用的改写，然后点“采用勾选的改写”。'); }
+            result.replaceChildren(); request = null;
+            const list = el('ul', null, 'fv-film-enhance'), ticks = [];
+            const label = {skipped: t('not sent', '未发送'), same: t('no change', '无改动'), dropped: t('kept its words', '保持原文'), failed: t('no answer', '没有答案')};
+            for (const row of rows) {
+                const item = el('li');
+                if (row.status === 'changed') {
+                    const tick = el('input'); tick.type = 'checkbox'; tick.dataset.index = String(row.index); ticks.push([tick, row]);
+                    const head = el('label'); head.append(tick, el('b', ` ${row.id}`));
+                    item.append(head, el('div', t('Was: ', '原文：') + row.before), el('div', t('Now: ', '改写：') + row.after));
+                    if (row.lost?.length) item.append(el('div', t('Left out: ', '删去的词：') + row.lost.join(', '), 'fv-rc-note'));
+                } else item.append(el('b', `${row.id}: `), document.createTextNode([label[row.status] || row.status, row.reason].filter(Boolean).join(', ')));
+                list.append(item);
+            }
             result.append(list);
-            say.textContent = t('Rewrote {n} of {m} shots. Read them below, then press Check. Press Undo enhance to go back.', '已改写 {m} 个镜头中的 {n} 个。请查看下方内容后点“检查”，或点“撤销增强”恢复。')
-                .replace('{n}', String(answer.changed.length)).replace('{m}', String(answer.changed.length + (answer.kept?.length || 0)));
-            enhance.textContent = t('Undo enhance', '撤销增强');
+            if (!ready.length) return;
+            const all = el('button', t('Tick all', '全选')), use = el('button', t('Use the ticked rewrites', '采用勾选的改写'), 'fv-rc-primary');
+            all.onclick = () => { for (const [tick] of ticks) tick.checked = true; };
+            use.onclick = () => {
+                if (pasted.value !== sent) { say.textContent = t('The script was edited after the rewrites were made, so they were not used. Press Enhance again.', '改写之后剧本被修改了，所以没有采用。请再点一次增强。'); say.className = 'fv-rc-fail'; return; }
+                const picked = ticks.filter(([tick]) => tick.checked).map(([, row]) => row);
+                if (!picked.length) { say.textContent = t('Tick at least one rewrite first.', '请先勾选至少一个改写。'); say.className = 'fv-rc-note'; return; }
+                const copy = readFilm(sent), film = copy.screenplay || copy;   // a fresh copy of what was sent; everything else stays as pasted
+                for (const row of picked) if (film.shots?.[row.index]?.action === row.before) film.shots[row.index].action = row.after;
+                beforeEnhance = sent;
+                pasted.value = afterEnhance = JSON.stringify(copy, null, 2);
+                openCode(); freshCheck();
+                say.textContent = t('Put {n} rewrites into the script. Read them, then press Check. Undo enhance puts the script back exactly as it was.', '已把 {n} 个改写放进剧本。请查看后点“检查”。“撤销增强”会把剧本完全恢复原样。').replace('{n}', String(picked.length));
+                say.className = 'fv-rc-note';
+                enhance.textContent = t('Undo enhance', '撤销增强');
+            };
+            const row = el('div', null, 'fv-rc-actions'); row.append(all, use); result.append(row);
         } catch (error) { say.textContent = error.message; say.className = 'fv-rc-fail'; }
         finally { enhance.disabled = check.disabled = false; }
     };

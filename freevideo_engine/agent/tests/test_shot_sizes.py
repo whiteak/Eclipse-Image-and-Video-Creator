@@ -87,6 +87,15 @@ class ShotSizes(unittest.TestCase):
         raw = film('medium_waist', prompt='A raw prompt.')
         self.assertEqual(self.prompt(raw), 'A raw prompt.')
 
+    def test_mid_thigh_words_use_the_policy_by_themselves(self):
+        # 10 Dec 2026 pilot: the policy held mid-thigh 12/12 at two seeds where the words alone came out full length.
+        text = self.prompt(film(framing='medium long shot, mid-thigh up'))
+        self.assertIn(drama.SHOT_SIZES['medium_long_thigh']['hold'], text)
+        self.assertNotIn('over-knee boots', text)
+        for framing in ('medium shot, waist-up', 'full-body wide shot', 'medium full shot, knees up'):
+            self.assertNotIn('mid-thigh up for the whole shot', self.prompt(film(framing=framing)), framing)
+        self.assertNotIn('mid-thigh up for the whole shot', self.prompt(film(framing='mid-thigh up', people=('ann', 'bo'))))
+
     def test_validation(self):
         bad = film('medium_waist', framing='close-up, head and shoulders')
         with self.assertRaises(drama.Screenplay) as caught:
@@ -127,6 +136,31 @@ class ShotSizes(unittest.TestCase):
         self.assertNotIn('over-knee boots', made)
         wide = drama.prompt(film('full_body_wide'), film('full_body_wide')['shots'][0])
         self.assertIn('over-knee boots', cast_loras.recipe(wide, media, 720, 1280, folders=Folders(root))[0])
+
+
+    def test_waist_up_keeps_a_knee_length_coat(self):
+        text = 'A knee-length black leather trench coat over a black lace-up mini dress, black over-knee boots.'
+        waist = drama.visible_only(text, drama.SHOT_SIZES['medium_waist'])
+        self.assertIn('trench coat', waist)
+        for word in ('knee', 'boots', 'mini'):
+            self.assertNotIn(word, waist.lower())
+        thigh = drama.visible_only(text, drama.SHOT_SIZES['medium_long_thigh'])
+        self.assertIn('knee-length black leather trench coat', thigh)
+        self.assertNotIn('boots', thigh)
+        card = ('wearing a glossy black dress, an open knee-length soft black leather trench coat with notch lapels, '
+                'black over-knee boots')
+        self.assertIn('an open soft black leather trench coat', drama.visible_only(card, drama.SHOT_SIZES['medium_waist']))
+
+
+    def test_medium_shot_words_take_the_waist_wording(self):
+        # 10 Dec 2026: Jason preferred the waist wording's take (still about mid-thigh) to the plain medium shot.
+        hold = drama.SHOT_SIZES['medium_waist']['hold']
+        text = self.prompt(film(framing='medium shot'))
+        self.assertIn(hold, text)
+        self.assertNotIn('over-knee boots', text)
+        for framing in ('medium close-up', 'medium long shot', 'medium shot, wide', 'close-up', ''):
+            self.assertNotIn(hold, self.prompt(film(framing=framing)), framing)
+        self.assertNotIn(hold, self.prompt(film(framing='medium shot', people=('ann', 'bo'))))
 
 
 if __name__ == '__main__':

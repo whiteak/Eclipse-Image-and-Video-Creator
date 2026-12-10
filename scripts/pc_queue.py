@@ -316,7 +316,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description='Run a list of PC tests back to back.')
     parser.add_argument('list')
     parser.add_argument('--out', required=True, help='folder for the results')
-    parser.add_argument('--eclipse', default='http://127.0.0.1:8188')
+    parser.add_argument('--eclipse', default='auto', help='Eclipse URL; auto finds the port Eclipse answers on')
     parser.add_argument('--again', action='store_true', help='forget earlier results and start from the first step')
     parser.add_argument('--only', help='run just these step ids, comma separated')
     parser.add_argument('--set', action='append', default=[], metavar='name=value', help='a value for {name} in the list')
@@ -327,6 +327,10 @@ def main(argv=None):
         steps = [step for step in steps if step['id'] in wanted]
     names = {'here': str(Path(args.list).resolve().parent), 'repo': str(Path(__file__).resolve().parents[1])}
     names.update(pair.split('=', 1) for pair in args.set if '=' in pair)
+    if args.eclipse == 'auto':
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from eclipse_port import eclipse_url
+        args.eclipse = eclipse_url()
     results = run(steps, args.out, Eclipse(args.eclipse), names=names, again=args.again)
     failed = [key for key, row in results.items() if row['passed'] is False]
     print('Done. %d steps, %d failed. Results: %s' % (len(results), len(failed), Path(args.out) / 'results.md'))

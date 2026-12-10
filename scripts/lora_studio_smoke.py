@@ -1,6 +1,6 @@
 """LoRA Studio check against a running Eclipse (fork addition). Uses the real picture and prompt models.
 
-    envs\\unified\\python.exe scripts\\lora_studio_smoke.py [--url http://127.0.0.1:8188] [--keep] [--slots 2]
+    envs\\unified\\python.exe scripts\\lora_studio_smoke.py [--url auto|http://127.0.0.1:8188] [--keep] [--slots 2]
     envs\\unified\\python.exe scripts\\lora_studio_smoke.py --slots all --name Ava --train   (a whole set, then training)
 
 Creates a character set from a description, makes the reference with H3 Image, fills a few coverage slots as edits of
@@ -9,6 +9,7 @@ Prints each step with its time. Run it while nothing else is generating. Deletes
 """
 import argparse
 import json
+from pathlib import Path
 import sys
 import time
 import urllib.error
@@ -99,7 +100,7 @@ def ask(client, questions, **options):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--url', default='http://127.0.0.1:8188')
+    parser.add_argument('--url', default='auto', help='Eclipse URL; auto finds the port Eclipse answers on')
     parser.add_argument('--slots', default='2', help='how many coverage slots to fill, or "all"')
     parser.add_argument('--name', default='Smoke test')
     parser.add_argument('--train', action='store_true',
@@ -117,6 +118,10 @@ def main():
             stream.reconfigure(encoding='utf-8', errors='replace')
         except (AttributeError, ValueError):
             pass
+    if args.url == 'auto':
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from eclipse_port import eclipse_url
+        args.url = eclipse_url()
     client = Client(args.url)
 
     t = step('LoRA Studio info')
