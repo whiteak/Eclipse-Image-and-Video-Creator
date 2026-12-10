@@ -857,10 +857,15 @@ THIGH_WORDS = re.compile(r'\b(medium long|mid[- ]?thigh|thigh[- ]?up)\b', re.I)
 
 def shot_size(play, shot):
     """The shot's SHOT_SIZES policy when it applies (one person, one generation, structured), else None."""
-    name = shot.get('shot_size')
-    if name is None and THIGH_WORDS.search(shot.get('framing') or '') and not any(
-            pattern.search(shot.get('framing') or '') for size, pattern in SIZE_WORDS if size != 'medium_long_thigh'):
+    name, framing = shot.get('shot_size'), shot.get('framing') or ''
+    if name is None and THIGH_WORDS.search(framing) and not any(
+            pattern.search(framing) for size, pattern in SIZE_WORDS if size != 'medium_long_thigh'):
         name = 'medium_long_thigh'
+    # Medium / waist-up framing words take the waist wording too (Jason, 10 Dec 2026: he preferred its take, which
+    # still comes out about mid-thigh, to the plain medium shot). Close and chest-up framings keep their own route.
+    if name is None and dict(SIZE_WORDS)['medium_waist'].search(framing) and not close_framed(shot) and not any(
+            pattern.search(framing) for size, pattern in SIZE_WORDS if size != 'medium_waist'):
+        name = 'medium_waist'
     size = SHOT_SIZES.get(name)
     if size is None or shot.get('prompt') or shot.get('cuts') or shot.get('continue') or len(cast(play, shot)) != 1:
         return None

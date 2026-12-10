@@ -152,5 +152,16 @@ class ShotSizes(unittest.TestCase):
         self.assertIn('an open soft black leather trench coat', drama.visible_only(card, drama.SHOT_SIZES['medium_waist']))
 
 
+    def test_medium_shot_words_take_the_waist_wording(self):
+        # 10 Dec 2026: Jason preferred the waist wording's take (still about mid-thigh) to the plain medium shot.
+        hold = drama.SHOT_SIZES['medium_waist']['hold']
+        text = self.prompt(film(framing='medium shot'))
+        self.assertIn(hold, text)
+        self.assertNotIn('over-knee boots', text)
+        for framing in ('medium close-up', 'medium long shot', 'medium shot, wide', 'close-up', ''):
+            self.assertNotIn(hold, self.prompt(film(framing=framing)), framing)
+        self.assertNotIn(hold, self.prompt(film(framing='medium shot', people=('ann', 'bo'))))
+
+
 if __name__ == '__main__':
     unittest.main()
