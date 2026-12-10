@@ -1404,6 +1404,30 @@ PROMPT_LIMIT = 20000
 DESCRIPTION_CUTS = (500, 250, 120, 0)
 
 
+def kept_line(number, appears='all shots'):
+    """The retention_analysis line for a person carried by reference pictures; Films (ref2va) and the Ensemble shot both
+    use it, so the two paths cannot drift apart (11 Dec 2026)."""
+    return ('<Subject %d> (appears in %s): fully_preserved - identity, hair, clothing and accessories are kept exactly as '
+            'in the reference pictures.' % (number, appears))
+
+
+def voice_line(audio, number):
+    """The retention_analysis line tying a voice clip to a person (Films and the Ensemble shot)."""
+    return "<Audio %d>: reference - the target references the voice timbre of <Audio %d> for <Subject %d>'s lines." % (
+        audio, audio, number)
+
+
+def summary_of(text):
+    """The summary sentence: the first line's text without spoken words (<d>...</d>), at most 240 characters cut at a
+    sentence end. The summary never carries the spoken words: a long line cut at 240 left an open <d>, so the line check
+    read the rest of the prompt as the line and failed every take, and a line written twice was said twice (6 Dec 2026)."""
+    first = re.sub(r'\s{2,}', ' ', re.sub(r'<d>.*?(?:</d>|$)', ' ', text, flags=re.S)).strip()
+    if len(first) > 240:
+        cut = first[:240]
+        first = (cut[:cut.rfind('. ') + 1] if '. ' in cut else cut.rstrip()).strip()
+    return first
+
+
 def ref2va(text, resolved):
     """A prompt written for pictures: tags in the story, then summary, retention_analysis and detailed_description.
 
@@ -1433,13 +1457,7 @@ def ref2va(text, resolved):
         return ', '.join('[Shot %d]' % n for n in shots) if shots else 'the story'
 
     voiced = any(s.get('audio') for s in subjects)
-    first = re.sub(r'\[Shot \d+\](?: At [\d:.]+,)?\s*', '', body.split('\n')[0]).strip()
-    # The summary never carries the spoken words: a long line cut at 240 left an open <d>, so the line check read the
-    # rest of the prompt as the line and failed every take, and a line written twice was said twice (6 Dec 2026).
-    first = re.sub(r'\s{2,}', ' ', re.sub(r'<d>.*?(?:</d>|$)', ' ', first, flags=re.S)).strip()
-    if len(first) > 240:
-        cut = first[:240]
-        first = (cut[:cut.rfind('. ') + 1] if '. ' in cut else cut.rstrip()).strip()
+    first = summary_of(re.sub(r'\[Shot \d+\](?: At [\d:.]+,)?\s*', '', body.split('\n')[0]))
     summary = ('[reference generation%s] ' % (' + audio reference' if voiced else '')) + first
     lines = []
     for number, subject in enumerate(subjects, 1):
@@ -1453,12 +1471,10 @@ def ref2va(text, resolved):
                          'kept exactly as in the reference pictures; %s, nothing below the chest is seen.'
                          % (number, appears(number), CLOSE_RETENTION))
             continue
-        lines.append('<Subject %d> (appears in %s): fully_preserved - identity, hair, clothing and accessories are kept '
-                     'exactly as in the reference pictures.' % (number, appears(number)))
+        lines.append(kept_line(number, appears(number)))
     for number, subject in enumerate(subjects, 1):
         if subject.get('audio'):
-            lines.append("<Audio %d>: reference - the target references the voice timbre of <Audio %d> for <Subject %d>'s lines."
-                         % (subject['audio'], subject['audio'], number))
+            lines.append(voice_line(subject['audio'], number))
     return ('summary: ' + summary + '\n\nretention_analysis:\n' + '\n'.join(lines) +
             '\n\ndetailed_description:\n' + body + '\n\noverall_soundscape:' + rest)
 

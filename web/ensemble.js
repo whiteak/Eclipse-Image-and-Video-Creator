@@ -29,6 +29,14 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
         const label = el('label', null, 'fv-ens-pick'); const box = el('input'); box.type = 'checkbox'; box.value = card.id; box.checked = (preset.cards || []).includes(card.id);
         label.append(box, el('span', card.name || t('Character', '角色'))); picks.append(label); return box;
     });
+    // Four people is the limit (one opening picture + four faces fill the model's nine pictures with seconds; 11 Dec 2026).
+    const limit = el('p', t('Four people is the limit. Three or fewer hold faces best.', '最多四人；三人或更少时面孔最稳定。'), 'fv-rc-note');
+    const showLimit = () => { limit.hidden = boxes.filter(b => b.checked).length < 4; };
+    for (const box of boxes) box.addEventListener('change', () => {
+        if (box.checked && boxes.filter(b => b.checked).length > 4) box.checked = false;
+        showLimit();
+    });
+    showLimit();
     if (cards.length < 2) {
         const need = el('p', cards.length ? t('An ensemble shot needs at least two character cards. Add another in Cast.', '多人镜头至少需要两张角色卡，请在角色页再添加一个。')
             : t('Make at least two character cards in Cast first.', '请先在角色页创建至少两张角色卡。'), 'fv-rc-note');
@@ -85,7 +93,7 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
     const settings = el('div', null, 'fv-ens-grid');
     settings.append(field(t('Seconds', '秒数'), seconds), field(t('Takes', '版本'), takes), field(t('Camera move', '运镜'), camera),
                     field(t('Interaction', '互动'), interaction), field(t('Quality', '质量'), quality, 'fv-ens-wide'));
-    body.append(section(t('Characters', '角色'), picks), section(t('Opening picture', '开场图'), opening), field(t('What happens', '画面内容'), prompt), settings);
+    body.append(section(t('Characters', '角色'), picks), limit, section(t('Opening picture', '开场图'), opening), field(t('What happens', '画面内容'), prompt), settings);
     body.append(status);
 
     make.onclick = async () => {

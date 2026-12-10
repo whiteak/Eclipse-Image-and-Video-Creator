@@ -362,9 +362,10 @@ class Ensemble(unittest.TestCase):
         ada = dict(id='a', name='Ada', images=[dict(media=dict(file='a/face.png'), label='face'), dict(media=dict(file='a/id.png'), label='other')])
         ben = dict(id='b', name='Ben', images=[dict(media=dict(file='b/front.png'), label='front')])
         pictures, head = ensemble.plan([ada, ben], {'a': dict(first_frames=dict(waist='a/waist.png'))}, 'open.png')
-        self.assertEqual(pictures, ['open.png', 'a/face.png', 'a/id.png', 'a/waist.png', 'b/front.png'])
-        self.assertIn('<Subject 1> is Ada: face <Picture 2> and <Picture 3>, outfit exactly as in <Picture 4>.', head)
-        self.assertIn('<Subject 2> is Ben: face <Picture 5>, outfit exactly as in <Picture 5>.', head)
+        # Faces first, then second photos, then outfits (11 Dec 2026), so a third or fourth person keeps a face.
+        self.assertEqual(pictures, ['open.png', 'a/face.png', 'b/front.png', 'a/id.png', 'a/waist.png'])
+        self.assertIn('<Subject 1> is Ada: face <Picture 2> and <Picture 4>, outfit exactly as in <Picture 5>.', head)
+        self.assertIn('<Subject 2> is Ben: face <Picture 3>, outfit exactly as in <Picture 3>.', head)
         self.assertEqual(ensemble.frames_for(10), 243)
         g = ensemble.graph('p', pictures, 832, 1472, 10, 1, turbo=True)
         self.assertEqual(g['sched']['inputs']['steps'], 4)
