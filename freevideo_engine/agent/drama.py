@@ -1240,6 +1240,24 @@ def above_chest(description):
 
 
 CLOSE_RETENTION = 'the frame stays chest-up'
+# An 18+ shot (adult.film_loras): the card's outfit stays out, so what the shot's own words say is worn wins. With the
+# outfit in the card text, the retention line and the LoRA's wardrobe line, Scarlett kept her coat and boots on a shot
+# written nude (10 Dec 2026). cast_loras.recipe leaves the wardrobe line off a prompt carrying this phrase.
+UNDRESSED = 'the clothing in the reference pictures is not used'
+_WORN = re.compile(r'[^.]*\b(wears?|wearing|dressed|outfit)\b[^.]*\.?\s*', re.I)
+
+
+def undressed(resolved):
+    """The resolved cast of an 18+ shot with each card's outfit sentences out of its description and the prefix."""
+    for subject in resolved.get('subjects') or ():
+        description = subject.get('description')
+        if description:
+            bare = _WORN.sub('', description).strip() or None
+            if resolved.get('prefix'):
+                resolved['prefix'] = resolved['prefix'].replace(description.strip().rstrip('.'), (bare or '').rstrip('.'), 1)
+            subject['description'] = bare
+    resolved['undressed'] = True
+    return resolved
 
 
 def close_pictures(card):
@@ -1446,6 +1464,10 @@ def ref2va(text, resolved):
         if not subject.get('pictures'):
             lines.append('<Subject %d> (appears in %s): described - identity, hair, clothing and accessories follow '
                          'the written description.' % (number, appears(number)))
+            continue
+        if resolved.get('undressed'):
+            lines.append('<Subject %d> (appears in %s): fully_preserved - face, identity and hair are kept exactly as in the '
+                         'reference pictures; %s: the description says what is worn.' % (number, appears(number), UNDRESSED))
             continue
         if resolved.get('close'):
             # A close shot shows only the face picture; "clothing kept exactly" asked for the whole outfit.

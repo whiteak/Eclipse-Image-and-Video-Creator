@@ -180,6 +180,9 @@ class _ShotsMixin:
                     item['media']['model'] = 'ensemble'
                 except (ImportError, OSError, ValueError) as error:
                     logging.getLogger(_LOGGER_NAME).warning('Ensemble model not used for a film shot: %s', error)
+        from .. import adult
+        if resolved['prefix'] and adult.film_loras(play, play['shots'][shot['index'] - 1]):
+            drama.undressed(resolved)
         if resolved['prefix']:
             item['prompt'] = drama.with_cast(item['prompt'], resolved)
         item['metadata'] = dict(item.get('metadata') or {}, cast=dict(resolved['cards']),

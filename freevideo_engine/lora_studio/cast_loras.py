@@ -83,6 +83,9 @@ def recipe(text, media, width, height, *, folders=None):
         size = next((v for v in SHOT_SIZES.values() if v['hold'] in text), None)
         if size is not None:
             suffix = visible_only(suffix, size) or ''
+    from ..agent.drama import UNDRESSED
+    if isinstance(text, str) and film(text) and UNDRESSED in text:
+        suffix = None   # an 18+ shot: the card's wardrobe words stay out (agent.drama.undressed)
     if isinstance(suffix, str) and suffix and isinstance(text, str) and suffix.lower() not in text.lower():
         text = '%s %s' % (text.rstrip().rstrip('.') + '.', suffix)
     size = link.get('size')

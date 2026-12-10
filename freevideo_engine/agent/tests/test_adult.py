@@ -186,3 +186,33 @@ class FilmAddons(unittest.TestCase):
         self.assertIn('not downloaded', repr(vars(caught.exception)) + str(caught.exception))
         plain = {'screenplay': {'title': 'T', 'shots': [{'id': 'a', 'seconds': 5, 'action': 'Two adults embrace.'}]}}
         production.plan(plain)                                 # a script without add-ons is untouched by all this
+
+
+class Undressed(unittest.TestCase):
+    """An 18+ film shot leaves the card's outfit out (10 Dec 2026: Scarlett kept her coat and boots on a nude shot)."""
+    def test_outfit_leaves_the_card_text_and_the_retention_line(self):
+        from freevideo_engine.agent import builtin_director, drama
+        card = 'Adult woman, 170 cm tall, long brunette waves. Wears an open black leather trench coat and over-knee boots.'
+        subjects = [dict(name='Scarlett', description=card, pictures=(1, 2), audio=None)]
+        resolved = dict(subjects=subjects, prefix=drama.subject_definitions(subjects), references=[dict(file='a.png')])
+        drama.undressed(resolved)
+        self.assertNotIn('coat', resolved['prefix'])
+        self.assertIn('long brunette waves', resolved['prefix'])
+        text = drama.with_cast('integrated_multimodal_description: [Shot 1] Scarlett stands nude.\n\noverall_soundscape: room', resolved)
+        self.assertIn(drama.UNDRESSED, text)
+        self.assertNotIn('clothing and accessories are kept', text)
+        self.assertTrue(builtin_director._COVER_UP.search('use silk robe, avoid nudity, clear face'))
+        self.assertFalse(builtin_director._COVER_UP.search('keep the face clear and the camera still'))
+
+    def test_wardrobe_line_stays_off_an_undressed_shot(self):
+        from freevideo_engine.agent import drama
+        from freevideo_engine.lora_studio import cast_loras
+        link = {'c1': dict(prompt_suffix='wearing a black leather trench coat')}
+        media = dict(references=[dict(file='a.png', cast='c1')])
+        folders = mock.Mock(get_input_directory=lambda: tempfile.gettempdir())
+        with mock.patch.object(cast_loras, 'read_links', return_value=link):
+            base = 'summary: x\n\nretention_analysis:\n<Subject 1>: fully_preserved - %s.\n\ndetailed_description:\n[Shot 1] nude.'
+            kept = cast_loras.recipe(base % 'clothing kept', media, 832, 1472, folders=folders)[0]
+            left = cast_loras.recipe(base % drama.UNDRESSED, media, 832, 1472, folders=folders)[0]
+        self.assertIn('trench coat', kept)
+        self.assertNotIn('trench coat', left)

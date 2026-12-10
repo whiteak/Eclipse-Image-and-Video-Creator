@@ -521,11 +521,15 @@ def judge(shot_view, sheets, *, ask):
             return Decision('choose', shot['id'], best['reason'], take=best['take'])
         if _retaken(shot):
             return Decision('choose', shot['id'], _say('重拍后仍不理想：', 'Still not ideal after the reshoot: ') + best['reason'], take=best['take'])
-        return Decision('reshoot', shot['id'], best['reason'], note=best['note'], takes=_take_count(shot))
+        # The picture reader asked to "avoid nudity" on an 18+ shot written nude (9 Dec 2026): a note that fights the
+        # script is left out, and the retake keeps the script's words.
+        note = None if _COVER_UP.search(best['note']) else best['note']
+        return Decision('reshoot', shot['id'], best['reason'], note=note, takes=_take_count(shot))
     except (KeyError, TypeError, ValueError):
         return fallback()
 
 
+_COVER_UP = re.compile(r'\b(avoid|no|less|without|remove|reduce|cover)\b[\w\s]{0,12}\b(nudity|nude|naked|explicit|sexual)', re.I)
 CUT_AGREE = 0.3  # seconds by which the same cut may differ between takes
 
 
