@@ -11,6 +11,8 @@ import re
 import shutil
 from pathlib import Path
 
+from .agent.screen import side_of  # shared with drama and the Ensemble shot
+
 # Face photos only: a full photo brings its own background and clothes into the picture (the door shot was drawn in
 # the photo's hallway), so the set comes from the script and the clothes from the character's "look" text.
 PHOTO_LABELS = ('face', 'other')
@@ -149,15 +151,6 @@ def sentences_of(action, name):
 def seated(action, name):
     """Whether the shot's words have this person sitting: the composite stood everyone, even at a table (2 Dec 2026)."""
     return bool(SEATED.search(sentences_of(action, name)))
-
-
-def side_of(action, name):
-    """'left' or 'right' when the words soon after the name place that person on a side of the picture, else None."""
-    low = (action or '').lower()
-    at = low.find(name.lower())
-    near = low[at:at + 80] if at >= 0 else ''
-    sides = [(near.find(word), word) for word in ('left', 'right') if word in near]
-    return min(sides)[1] if sides else None
 
 
 def _place_key(text):

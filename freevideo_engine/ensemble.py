@@ -165,7 +165,7 @@ def plan(cards, links, opening, voices=False, text=''):
     """The reference pictures in order (opening first) and the subject definitions that name them; with `voices`,
     each card's voice clip is named as <Audio N> (plan 6.4; card_voice gives the files, in the same order). `text`, the
     user's prompt, may place a named person on the left or right of the frame."""
-    from .storyboard import side_of
+    from .agent.screen import side_of
     pictures, roles, _ = picture_plan(cards, links, opening)
     lines, heard = [], 0
     for number, (card, role) in enumerate(zip(cards, roles), 1):

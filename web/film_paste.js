@@ -23,6 +23,7 @@ Reply with the JSON only: no comments, no explanation.
   "aspect": "9:16",
   "quality": "medium",
   "style": "The look of the whole film, said once and used in every shot: live-action or animated, era, place, light, colour and camera. Eclipse adds no look of its own",
+  "blocking": {"front door": "Ava stands left, James right, facing each other across the doorway; the camera is on the street side"},
   "characters": {
     "ava": {"name": "Ava", "look": "age, hair, face, exact clothes and colours", "voice": "calm, clear", "height_cm": 168, "card": "Ava"}
   },
@@ -87,6 +88,8 @@ Rules:
   needs them in one frame, waist-up, turned partly toward each other in three-quarter view and looking at each other
   while they talk, so both faces are seen. Never have two people talking to each other look into the camera, and avoid
   full profile (side-on faces).
+- In "blocking", say for each scene who stands left and who stands right. Eclipse turns each single shot's eyes toward
+  the other person, so do not write where the eyes go in a single shot of a conversation yourself.
 - Keep the camera almost static or moving slowly; one small, natural action per shot.
 - A spoken line: "how": "says clearly and slowly", then the words in "line".
 - Keep each character's look identical in every shot unless the story changes it.

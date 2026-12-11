@@ -183,7 +183,7 @@ def check(play, single_seconds=BLOCK_SECONDS):
         scenes = {}
     for key, text in scenes.items():
         path = '/blocking/' + str(key).replace('~', '~0').replace('/', '~1')
-        if not isinstance(key, str) or not specs.SLUG.fullmatch(key):
+        if not isinstance(key, str) or not SCENE.fullmatch(key):
             problem(path, 'scene names must be short names')
         validate(specs._text, text, path, 20000, empty=True)
     if 'captions' in play:
@@ -641,6 +641,92 @@ def off_camera(text, many=False):
 EYE_LINE_MANY = ('%s are in one conversation, not talking to the camera: everyone looks at whoever is speaking. The '
                  'bodies stay angled toward the camera and only the heads turn partly toward the speaker, so the faces '
                  'are seen in three-quarter view with both eyes visible, never side-on in profile, and nobody looks into the lens.')
+def _names(play, key):
+    """The words a script may use for a character: its name, the name's first word, and its key."""
+    name = str(play.get('characters', {}).get(key, {}).get('name') or key)
+    return list(dict.fromkeys(w for w in (name, name.split()[0] if name.split() else '', key) if w))
+
+
+def sides_of_scene(play, scene):
+    """{character key: 'left' | 'right'} for a scene: from the scene's blocking, else from the first shot of the scene
+    with two or more cast whose words (action, blocking) give them a side. {} when nothing says; a side is never guessed."""
+    from .screen import side_of
+    if not isinstance(scene, str) or not scene:
+        return {}
+    blocking = play.get('blocking') if isinstance(play.get('blocking'), dict) else {}
+    texts = [blocking.get(scene)] if isinstance(blocking.get(scene), str) and blocking[scene].strip() else []
+    texts += [' '.join(str(shot.get(k) or '') for k in ('blocking', 'action')) for shot in play.get('shots') or ()
+              if isinstance(shot, dict) and shot.get('scene') == scene and len(cast(play, shot)) > 1]
+    for text in texts:
+        found = {}
+        for key in play.get('characters', {}):
+            side = next((side_of(text, word) for word in _names(play, key)
+                         if len(word) >= 3 and re.search(r'(?<!\w)%s(?!\w)' % re.escape(word), text, re.I)
+                         and side_of(text, word)), None)
+            if side:
+                found[key] = side
+        if found:
+            return found
+    return {}
+
+
+def _speakers(play, shot):
+    characters = play.get('characters', {})
+    return [line['who'] for row in (shot.get('cuts') or [shot]) for line in row.get('lines') or ()
+            if isinstance(line, dict) and line.get('who') in characters]
+
+
+def partner(play, index):
+    """For a single (one cast member) in a scene: the other character who speaks in this shot, or in the nearest shot
+    before or after it in the same scene. None when there is none (a monologue, a line to the viewer)."""
+    shots = play.get('shots') or []
+    shot = shots[index] if 0 <= index < len(shots) and isinstance(shots[index], dict) else None
+    if shot is None or not shot.get('scene'):
+        return None
+    people = cast(play, shot)
+    if len(people) != 1:
+        return None
+    others = [key for key in _speakers(play, shot) if key != people[0]]
+    if others:
+        return others[0]
+    for distance in range(1, len(shots)):
+        for j in (index - distance, index + distance):
+            if 0 <= j < len(shots) and isinstance(shots[j], dict) and shots[j].get('scene') == shot['scene']:
+                others = [key for key in _speakers(play, shots[j]) if key != people[0]]
+                if others:
+                    return others[0]
+    return None
+
+
+# A single in a conversation said nothing of where the other person stood, so the two singles' eyes did not meet and a
+# push-in single stared into the lens (11 Dec 2026, from the coverage spec). Names only: Eclipse never guesses gender.
+SINGLE_EYE_LINE = ('%(me)s talks with %(them)s, who is off screen to the %(side)s. %(me)s looks just past the %(side)s side '
+                   'of the lens at %(them)s, head turned partly toward screen %(side)s in three-quarter view with both eyes '
+                   'visible, never into the lens and never side-on. %(me)s is framed slightly %(own)s of centre, with open '
+                   'space on the %(side)s.')
+
+
+def single_eye_line(play, shot):
+    """The eye-line line for a partnered single whose scene says who stands where, else None."""
+    shots = play.get('shots') or []
+    index = next((i for i, s in enumerate(shots) if s is shot), None)
+    if index is None:
+        index = next((i for i, s in enumerate(shots) if isinstance(s, dict) and s.get('id') and s.get('id') == shot.get('id')), None)
+    if index is None or shot.get('cuts'):
+        return None
+    them = partner(play, index)
+    people = cast(play, shot)
+    if them is None or len(people) != 1:
+        return None
+    sides = sides_of_scene(play, shot.get('scene'))
+    me = people[0]
+    if sides.get(me) not in ('left', 'right') or sides.get(them) not in ('left', 'right') or sides[me] == sides[them]:
+        return None
+    characters = play.get('characters', {})
+    return SINGLE_EYE_LINE % dict(me=_cap(characters[me].get('name') or me), them=_cap(characters[them].get('name') or them),
+                                  side=sides[them], own=sides[me])
+
+
 # Shots asked for as "close-up, head and shoulders" came out full figure and standing (3 Dec 2026, a tall film whose
 # solo shots started from the card's full-length still): the framing is said once more as something that holds.
 CLOSE_FRAMING = re.compile(r'\b(extreme close[- ]?up|close[- ]?up|head and shoulders|head-and-shoulders|tight shot)\b', re.I)
@@ -926,7 +1012,10 @@ def prompt(play, shot):
     # The shot's own words on where the eyes go, before any ask to face the camera is turned (EYE_LINE reads these).
     asked = ' '.join(TO_CAMERA.sub('', x.get(k) or '') for x in [shot] + list(shot.get('cuts') or [])
                      for k in ('framing', 'action', 'camera') if isinstance(x.get(k) or '', str))
-    if talk:
+    # A single in a conversation (spec 3, 11 Dec 2026): its eyes go toward where the partner stands, so its asks to face
+    # the lens go too, and it gets no steady gaze on the camera.
+    single = None if talk or LOOKS_AWAY.search(asked) else single_eye_line(play, shot)
+    if talk or single:
         many = len(people) > 2
         shot = dict(shot, **{k: off_camera(shot[k], many) for k in ('framing', 'action', 'camera') if isinstance(shot.get(k), str)})
         if shot.get('cuts'):
@@ -1045,7 +1134,9 @@ def prompt(play, shot):
     if speakers and not cuts and not WAITS.search(scene_words):
         # One shot, one opening: the first speaker starts straight away (cuts carry their own timing).
         body += ' ' + SPEAKS_AT_ONCE % (_cap(characters[speakers[0]].get('name') or speakers[0]), 'begins')
-    if len(people) == 1 and not cuts and PUSH_IN.search(shot.get('camera') or '') and not LOOKS_AWAY.search(shot.get('action') or ''):
+    if single:
+        body += ' ' + single
+    elif len(people) == 1 and not cuts and PUSH_IN.search(shot.get('camera') or '') and not LOOKS_AWAY.search(shot.get('action') or ''):
         body += ' ' + STEADY_GAZE % (_cap(characters[people[0]].get('name') or people[0]), 'holds')
     if len(people) > 1 and speakers and not LOOKS_AWAY.search(asked):
         names = [_cap(characters[key].get('name') or key) for key in people]

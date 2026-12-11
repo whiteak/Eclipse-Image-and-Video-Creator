@@ -79,6 +79,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
     const setPlan = await api.fetchApi('/freevideo/storyboard/set-plan', {method: 'POST', headers: library,
         body: JSON.stringify({play, sets: (play.shots || []).map((_, i) => (sets[i] || {}).start || '')})})
         .then(r => r.json()).then(v => v.plan || []).catch(() => []);
+    const sceneSides = {};  // set_plan key -> {card id: x}: where the first two-person composite of the scene placed people
     const sceneSets = {};   // set_plan key -> {set, setReference, shot}: the set drawn for the scene, reused after cuts
     const photosFor = keys => Object.fromEntries(keys.map(key => [key, (cast[play.characters?.[key]?.card]?.photos || []).slice(0, 2)]));
     // A character's name as the script's sentences use it ("the waiter" -> "waiter"), and the sentences naming them.
@@ -343,7 +344,7 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         for (const key of carded) await pose(key, seed);
                         say.textContent = t('Drawing…', '绘制中…');
                         const compose = async () => (await api.fetchApi('/freevideo/storyboard/compose', {method: 'POST', headers: library,
-                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size, poses, others: extras.map(bare), sides: sidesBefore(),
+                            body: JSON.stringify({set, cast, framing: shot.framing || '', action: placing, size, poses, others: extras.map(bare), sides: sidesBefore() || (key && sceneSides[key]) || undefined,
                                 // What the script says of each person, so a tall man stands taller than a small woman.
                                 looks: Object.fromEntries(carded.map(key => [play.characters[key].card, play.characters[key].look || ''])),
                                 heights: Object.fromEntries(carded.filter(key => Number.isFinite(play.characters[key].height_cm)).map(key => [play.characters[key].card, play.characters[key].height_cm]))})})).json();
@@ -359,6 +360,8 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         if (!kept.frame) throw new Error(kept.error || 'The picture was not made.');
                         frames[i] = {...frames[i], [kind]: {...kept, set, setReference: setKept.reference}};
                         if (kind === 'start' && key && !extras.length && !earlier) sceneSets[key] = {set, setReference: setKept.reference, shot: i};
+                        // People keep their sides through the scene after a cut, not only along a "continue" chain.
+                        if (key && cast.length >= 2 && kept.sides && !sceneSides[key]) sceneSides[key] = kept.sides;
                         const name = kept.frame.split('/').pop();
                         img.src = api.apiURL('/view?' + new URLSearchParams({filename: name, subfolder: kept.frame.split('/').slice(0, -1).join('/'), type: 'input'}));
                         say.textContent = earlier && earlier === sceneSet ? t(`Same set as shot ${filmedNumber(sceneSet.shot)}.`, `与镜头 ${filmedNumber(sceneSet.shot)} 同一场景。`) : '';
@@ -399,6 +402,16 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
     // takes, so the director can keep the one whose faces come out best.
     const filmWith = () => {
         const film = JSON.parse(JSON.stringify(play));
+        // A scene with no written sides gets the sides its first two-person picture placed people on, in words, so the
+        // single shots of the scene look toward each other (drama.single_eye_line, 11 Dec 2026).
+        film.shots.forEach((shot, i) => {
+            const sides = sceneSides[setPlan[i]?.key], scene = shot.scene;
+            if (!sides || typeof scene !== 'string' || (film.blocking && typeof film.blocking[scene] === 'string' && film.blocking[scene].trim())) return;
+            const placed = Object.keys(play.characters || {}).filter(k => Number.isFinite(sides[play.characters[k]?.card]))
+                .sort((a, b) => sides[play.characters[a].card] - sides[play.characters[b].card]);
+            if (placed.length < 2) return;
+            film.blocking = {...(film.blocking || {}), [scene]: `${play.characters[placed[0]].name || placed[0]} stands on the left, ${play.characters[placed[placed.length - 1]].name || placed[placed.length - 1]} on the right.`};
+        });
         film.shots.forEach((shot, i) => {
             if (apart(i)) delete shot.continue;
             // A shot filmed without a picture (a close-up from the person's own LoRA) is told its place in words, or
