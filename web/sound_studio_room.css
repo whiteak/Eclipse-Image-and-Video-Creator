@@ -26,3 +26,6 @@ dialog.fv-sound-room:not([open]) { display: none; }
 .fv-sound-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fv-sound-text small { color: var(--fv-muted, #a49f95); }
 @media (max-width: 700px) { .fv-sound-item { grid-template-columns: 1fr; } }
+.fv-sound-thumb { height: 54px; border-radius: 6px; }
+.fv-sound-video { width: 100%; max-height: 360px; background: #000; border-radius: 8px; }
+.fv-sound-terms { margin: 0; padding-left: 20px; color: var(--fv-muted, #a49f95); }

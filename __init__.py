@@ -113,6 +113,13 @@ async def comfy_entrypoint():
         import logging
         logging.warning('[Eclipse] Sound Studio routes not registered: %s', error)
     try:
+        # Sound Studio "Match a video": sound effects timed to a clip (HunyuanVideo-Foley, set up on request).
+        from .freevideo_engine.foley import register as foley_routes
+        foley_routes()
+    except Exception as error:
+        import logging
+        logging.warning('[Eclipse] Match a video routes not registered: %s', error)
+    try:
         # 18+ content: the Settings switch (off by default), its add-ons and its adults-only rule (fork addition).
         from .freevideo_engine.adult import register as adult_routes
         adult_routes()
