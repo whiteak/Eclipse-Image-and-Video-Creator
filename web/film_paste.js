@@ -189,6 +189,7 @@ export function applyFinish(play, finish) {
     if (finish.camera) play.camera_look = finish.camera; else if (finish.camera === '') delete play.camera_look;
     if (finish.skin) play.match_skin = true; else delete play.match_skin;
     if (finish.shine) play.skin_shine = true; else delete play.skin_shine;
+    if (finish.sound) play.finish_sound = true; else if (finish.sound === false) delete play.finish_sound;
     if (finish.brand) play.brand = finish.brand; else if (finish.brand === '') delete play.brand;   // undefined: the script's own stands
     if (finish.master) play.master = finish.master;
     if (finish.score) play.score = finish.score; else if (finish.score === '') delete play.score;
@@ -245,6 +246,12 @@ function finishPicker(t) {
     const shine = el('input'); shine.type = 'checkbox'; shine.checked = false;
     shineWrap.title = t('Tones down bright, oily-looking shine on skin only, in waist-up and wider shots; chest-up close-ups and the rest of the picture stay as filmed.', '只在腰部以上及更宽的镜头中减弱皮肤油光；胸部以上特写和画面其他部分不变。');
     shineWrap.append(shine, el('span', t('Soften skin shine', '减弱皮肤油光'))); row.append(shineWrap);
+    // An option, never a default (11 Dec 2026): the editor's sound finish run on the joined film, saved as a mixed copy.
+    const soundWrap = el('label'); soundWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
+    const sound = el('input'); sound.type = 'checkbox'; sound.checked = !!saved.sound;
+    soundWrap.title = t('After the film is joined, its sound is finished as in the editor: dialogue evened out, the room sound steadier across cuts, the score (if the script has one) under the speech, one loudness. Saved as a second copy; the plain film stays.',
+        '成片后像剪辑器一样做声音收尾：对白音量一致、剪接处环境声更连贯、配乐（剧本有时）让开对白、统一响度。另存一份，原片保留。');
+    soundWrap.append(sound, el('span', t('Finish the sound: even dialogue, steady background, score under speech', '声音收尾：对白音量一致、背景声连贯、配乐让开对白'))); row.append(soundWrap);
     const barsWrap = el('label'); barsWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
     const bars = el('input'); bars.type = 'checkbox'; bars.checked = !!saved.letterbox;
     barsWrap.title = t('Black bars top and bottom for a 2.39:1 cinema frame. Only on wide (16:9) films.', '上下黑边，2.39:1 电影画幅。仅用于横屏影片。');
@@ -306,7 +313,7 @@ function finishPicker(t) {
         brandWrap.style.display = 'flex'; syncScore();
     }).catch(() => { /* The brand list could not be read: the picker stays hidden. */ });
     const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked, master: master.value,
-        camera: camera.value, skin: skin.checked, shine: shine.checked,
+        camera: camera.value, skin: skin.checked, shine: shine.checked, sound: sound.checked,
         ...(brandWrap.style.display === 'none' || brand.value === '__new' ? {} : {brand: brand.value}),
         ...(scoreWrap.style.display === 'none' ? {} : {score: score.value.trim(), captions: captions.value, motion: motion.value,
             appLine: appLine.value.trim()})});

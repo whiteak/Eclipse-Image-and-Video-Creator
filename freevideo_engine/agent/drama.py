@@ -137,6 +137,8 @@ def check(play, single_seconds=BLOCK_SECONDS):
         problem('/match_skin', 'must be true or false')
     if 'skin_shine' in play and type(play['skin_shine']) is not bool:
         problem('/skin_shine', 'must be true or false')
+    if 'finish_sound' in play and type(play['finish_sound']) is not bool:
+        problem('/finish_sound', 'must be true or false')
     if 'phone' in play and play['phone'] not in PHONE_STYLES:
         problem('/phone', 'must be one of: %s' % ', '.join(PHONE_STYLES))
     # The brand preset whose end card, look and sound finish the joined film (finish.py); a folder name, never a path.

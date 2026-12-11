@@ -30,6 +30,72 @@ def card_choices(play):
 
 class _FinishMixin:
 
+    def _sound(self, identity):
+        """With screenplay.finish_sound: the editor's own sound finish (sound.run_finish_sound: dialogue evened, the
+        score under speech, -18 LUFS with a -1 dBTP ceiling, room tone in digital silence) on the film's editor project,
+        then an export of it as the mixed copy. Before (11 Dec 2026) films never used it: every cut changed room sound
+        and voice level together. One try per joined film, kept in the record (sounded) so a restart does not repeat it;
+        the plain join stays as it is. A film with a brand gets no score here: its end card brings its own."""
+        record = self._record(identity)
+        play = record['state']['screenplay']
+        if play.get('finish_sound') is not True:
+            return
+        for output in record['state']['outputs'][-1:]:   # only the latest cut (see _brand)
+            join = output['job']
+            step = (record.get('sounded') or {}).get(join) or {}
+            if step.get('done') or not output.get('library_id'):
+                continue
+            project = ((record.get('projects') or {}).get(join) or {}).get('id')
+            if not project:
+                if ((record.get('projects') or {}).get(join) or {}).get('done'):
+                    self._sounded(identity, join, dict(done=True, library_id=None, error='no editor project'))
+                continue
+            try:
+                if not step:
+                    value = dict(revision=self.jobs.projects.get(project)['project']['revision'])
+                    words = score_words(play)
+                    if words and not (isinstance(play.get('brand'), str) and play['brand']):
+                        value['music'] = dict(caption=words)
+                    job = self.jobs.projects.finish_sound(project, value, jobs=self.jobs)['job']['id']
+                    self._sounded(identity, join, dict(stage='sound', job=job))
+                    continue
+                row = self.jobs.get(step['job'])
+                if row['status'] not in ('succeeded', 'failed', 'cancelled', 'interrupted'):
+                    continue
+                if row['status'] != 'succeeded':
+                    raise RuntimeError('%s %s' % (step['stage'], row['status']))
+                if step['stage'] == 'sound':
+                    value = dict(revision=self.jobs.projects.get(project)['project']['revision'])
+                    job = self.jobs.projects.export(project, value, jobs=self.jobs)['job']['id']
+                    self._sounded(identity, join, dict(stage='export', job=job))
+                    continue
+                library = (row.get('result') or {}).get('library_id')
+                self._sounded(identity, join, dict(done=True, library_id=library))
+                threading.Thread(target=self._noted, daemon=True, name='film-sound-' + identity, args=(
+                    identity, dict(action='finish', shot=None, reason='Finished the film\'s sound (even dialogue, steady room sound, score under speech).'))).start()
+            except Exception as error:  # noqa: BLE001 - the plain join is there either way
+                logging.getLogger(_LOGGER_NAME).warning('A film\'s sound was not finished (%s)', type(error).__name__)
+                self._sounded(identity, join, dict(done=True, library_id=None, error=str(error)[:200] or type(error).__name__))
+                threading.Thread(target=self._noted, daemon=True, name='film-sound-' + identity, args=(
+                    identity, dict(action='finish', shot=None, reason='The film\'s sound could not be finished; the plain join is ready.'))).start()
+
+    def _sounded(self, identity, join, value):
+        with self.changed:
+            if identity not in self.records:
+                return
+            draft = deepcopy(self._record(identity))
+            draft.setdefault('sounded', {})[join] = value
+            self._bump(draft)
+            self._save(draft)
+
+    def _mixed(self, record, join):
+        """(waiting, library id of the mixed copy or None): waiting while a film that asked for its sound finished has
+        not got it yet, so the end card and master start from the mixed copy."""
+        if record['state']['screenplay'].get('finish_sound') is not True:
+            return False, None
+        step = (record.get('sounded') or {}).get(join) or {}
+        return not step.get('done'), step.get('library_id')
+
     def _brand(self, identity):
         """Finish every joined film with its screenplay's brand preset (end card, look, sound), off the lock.
 
@@ -46,6 +112,9 @@ class _FinishMixin:
             join = output['job']
             if join in (record.get('branded') or {}) or (identity, join) in self._branding or not output.get('library_id'):
                 continue
+            waiting, mixed = self._mixed(record, join)
+            if waiting:
+                continue      # the sound finish first: the end card goes on the mixed copy
             score = (record.get('scored') or {}).get(join)
             if words and score is None:
                 # The film's own score is composed first, then played under the film in place of the preset's music.
@@ -56,7 +125,7 @@ class _FinishMixin:
                 continue
             self._branding.add((identity, join))
             threading.Thread(target=self._brand_run, daemon=True, name='brand-' + identity,
-                             args=(identity, join, output['library_id'], name, (score or {}).get('audio'),
+                             args=(identity, join, mixed or output['library_id'], name, (score or {}).get('audio'),
                                    card_choices(record['state']['screenplay']))).start()
 
     def _score_run(self, identity, join, library, words):
@@ -148,7 +217,13 @@ class _FinishMixin:
                 continue
             if isinstance(brand, str) and brand and join not in branded:
                 continue   # the end card first, so the master carries it
+            waiting, mixed = self._mixed(record, join)
+            if waiting:
+                continue   # the sound finish first, so the master carries it
             source = (branded.get(join) or {}).get('video')
+            if not source and mixed:
+                from ..report_card import take_folder
+                source = str(take_folder(self.jobs.port.output_root, mixed) / 'video.mp4')
             self._mastering.add((identity, join))
             threading.Thread(target=self._master_run, daemon=True, name='master-' + identity,
                              args=(identity, join, output['library_id'], source, long_side,
