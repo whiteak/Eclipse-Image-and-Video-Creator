@@ -666,7 +666,21 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
         # only given when one face is on screen through the speech.
         crowd = sum(1 for sample in result.get('samples') or () if len(sample.get('faces') or ()) > 1)
         if span and crowd * 2 > len(result.get('samples') or ()):
-            notes.append('Lip sync not measured: more than one face is on screen, so the lips cannot be tied to the voice.')
+            # Each speaker's own mouth, line by line, and the wrong mouth moving (lips.py, 11 Dec 2026); the note only
+            # when that cannot be done (an old worker, a hand-written prompt, no line heard).
+            per_speaker = None
+            try:
+                from . import lips
+                per_speaker = lips.speaker_flags((folder / 'prompt.txt').read_text(encoding='utf-8'), words,
+                                                 result.get('mouths'), result.get('samples'),
+                                                 speech.loudness(audio, fps, *span), fps, span[0])
+            except (OSError, ValueError, KeyError, TypeError, ImportError):
+                per_speaker = None
+            if per_speaker is None:
+                notes.append('Lip sync not measured: more than one face is on screen, so the lips cannot be tied to the voice.')
+            else:
+                flags += per_speaker[0]
+                notes += per_speaker[1]
         elif span:
             sync, said = speech.sync_flags(speech.lip_lag(result.get('mouth') or [], speech.loudness(audio, fps, *span)), fps)
             flags += sync
