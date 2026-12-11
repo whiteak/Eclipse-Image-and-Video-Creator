@@ -74,6 +74,12 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
     const cardIds = [...new Set(Object.values(play.characters || {}).map(p => p?.card).filter(c => typeof c === 'string'))];
     const cast = cardIds.length ? await (await api.fetchApi('/freevideo/storyboard/cast', {method: 'POST', headers: library, body: JSON.stringify({cards: cardIds})})).json() : {};
     const castPhotos = cast;   // (a shot's own "cast" list shadows the name below)
+    // Which shots stand in one set (storyboard.set_plan): shots of one scene share the set drawn for the first of them,
+    // even after a cut (11 Dec 2026: a wide shot and the wide shot after its close-ups stood in two different rooms).
+    const setPlan = await api.fetchApi('/freevideo/storyboard/set-plan', {method: 'POST', headers: library,
+        body: JSON.stringify({play, sets: (play.shots || []).map((_, i) => (sets[i] || {}).start || '')})})
+        .then(r => r.json()).then(v => v.plan || []).catch(() => []);
+    const sceneSets = {};   // set_plan key -> {set, setReference, shot}: the set drawn for the scene, reused after cuts
     const photosFor = keys => Object.fromEntries(keys.map(key => [key, (cast[play.characters?.[key]?.card]?.photos || []).slice(0, 2)]));
     // A character's name as the script's sentences use it ("the waiter" -> "waiter"), and the sentences naming them.
     const bare = key => String(play.characters?.[key]?.name || key).toLowerCase().replace(/^(the|a|an)\s+/, '');
@@ -269,7 +275,12 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         // A shot that continues another stands in that shot's own set picture: drawn again from the same
                         // words, the wall and window came out different (2 Dec 2026). Changed words draw a new one.
                         const before = kind === 'start' ? shotBefore() : -1;
-                        const earlier = before >= 0 && !extras.length && words.value.trim() === setText ? (frames[before].end || frames[before].start) : null;
+                        const sameWords = !extras.length && words.value.trim() === setText;
+                        // After a cut, a shot of the same scene stands in the scene's set too (set_plan); a redo of the
+                        // shot that drew it, or changed words, draws a new one, which becomes the scene's set.
+                        const key = setPlan[i]?.key, scene = key && sceneSets[key];
+                        const sceneSet = kind === 'start' && sameWords && scene && scene.shot !== i ? scene : null;
+                        const earlier = before >= 0 && sameWords ? (frames[before].end || frames[before].start) : sceneSet;
                         const set = earlier?.set || await picture(parts.join(' '), kind === 'end' ? [frames[i].start.setReference] : [], size, seed);
                         const setKept = earlier?.setReference ? {reference: earlier.setReference} : await (await api.fetchApi('/freevideo/storyboard/keep', {method: 'POST', headers: library, body: JSON.stringify({file: set})})).json();
                         const cast = carded.map(key => [play.characters[key].card, play.characters[key].name || key]);
@@ -347,9 +358,11 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
                         }
                         if (!kept.frame) throw new Error(kept.error || 'The picture was not made.');
                         frames[i] = {...frames[i], [kind]: {...kept, set, setReference: setKept.reference}};
+                        if (kind === 'start' && key && !extras.length && !earlier) sceneSets[key] = {set, setReference: setKept.reference, shot: i};
                         const name = kept.frame.split('/').pop();
                         img.src = api.apiURL('/view?' + new URLSearchParams({filename: name, subfolder: kept.frame.split('/').slice(0, -1).join('/'), type: 'input'}));
-                        say.textContent = ''; redo.disabled = false; seed += 1; check();
+                        say.textContent = earlier && earlier === sceneSet ? t(`Same set as shot ${filmedNumber(sceneSet.shot)}.`, `与镜头 ${filmedNumber(sceneSet.shot)} 同一场景。`) : '';
+                        redo.disabled = false; seed += 1; check();
                         void inspect(kept.frame, cast.map(c => c[0]), cast.length + extras.length); offer(kept.frame, cast.map(c => c[0]), cast.length + extras.length, placing);
                         return;
                     }
@@ -390,7 +403,8 @@ export async function storyboard(host, play, rows, ends, t, {onReady, sets = []}
             if (apart(i)) delete shot.continue;
             // A shot filmed without a picture (a close-up from the person's own LoRA) is told its place in words, or
             // the model makes up a room: two close-ups of one restaurant scene came out in other rooms (2 Dec 2026).
-            const place = (sets[i] || {}).start;
+            const first = setPlan[i]?.first;
+            const place = (sets[i] || {}).start || (first != null ? (sets[first] || {}).start : '');
             if (place && !frames[i]?.start && !shot.continue && !(shot.continuity && shot.continuity.set))
                 // Said twice over for a close-up: its background is small and soft, and the person's LoRA put its own room there
                 // (a blue city-window room behind two close-ups of a restaurant scene, 3 Dec 2026).

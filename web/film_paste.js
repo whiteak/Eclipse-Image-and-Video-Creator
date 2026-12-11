@@ -27,7 +27,7 @@ Reply with the JSON only: no comments, no explanation.
     "ava": {"name": "Ava", "look": "age, hair, face, exact clothes and colours", "voice": "calm, clear", "height_cm": 168, "card": "Ava"}
   },
   "shots": [
-    {"id": "arrival", "seconds": 8, "framing": "medium shot, waist up",
+    {"id": "arrival", "scene": "front door", "seconds": 8, "framing": "medium shot, waist up",
      "action": "What happens, second by second, in plain visible terms. Use the characters' names.",
      "camera": "One camera move, or a still camera",
      "lines": [{"who": "ava", "line": "Welcome to the opening night.", "how": "says clearly and slowly"}],
@@ -35,7 +35,7 @@ Reply with the JSON only: no comments, no explanation.
      "set": "The place at the start of the shot with nobody in it: e.g. the closed black front door of a modern mansion at night, black marble wall, two wall lamps",
      "end": "Only when the shot changes something: how its last frame looks, e.g. the door now open, James in the doorway",
      "end_set": "With end only: the place at the end, nobody in it, e.g. the same door now wide open, a softly lit foyer inside"},
-    {"id": "inside", "seconds": 10, "continue": true, "framing": "medium close-up", "action": "...", "camera": "..."},
+    {"id": "inside", "scene": "front door", "seconds": 10, "continue": true, "framing": "medium close-up", "action": "...", "camera": "..."},
     {"id": "app-booking", "screen": "booking.mp4", "seconds": 3, "over": "inside", "line": 1}
   ]
 }
@@ -74,6 +74,8 @@ Rules:
 - A person with a line starts speaking as the shot opens and faces the same way through the line, still natural
   and alive (blinks, breathing, small expressions), never stiff: write a pause, a look away or a head movement before
   or during the line only when the story needs it.
+- Give every shot a "scene": a short name for the place ("kitchen"). Shots with the same scene are drawn in the same set,
+  even after a cut, so write the same "set" words for them.
 - Make the film flow: shots in one place use the same "set" words, the same light and the same "sound" bed, and each
   shot picks up where the last one ended (her line, then his reaction to it). Vary the framing from shot to shot
   (wide, then medium, then close) instead of repeating one framing.

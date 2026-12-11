@@ -59,6 +59,7 @@ class Screenplay(ValueError):
 
 CAPTIONED = 3  # the score of a take with unwanted captions
 BRAND = re.compile(r'[\w][\w .-]{0,79}')  # screenplay.brand: a brand preset's folder name
+SCENE = re.compile(r"[\w][\w .'-]{0,63}")   # shot.scene: a short name for the place ("kitchen", "rooftop bar")
 CARD = re.compile(r'c[0-9a-f]{12}')  # characters.<key>.card names a cast library card
 # How a shot carries its cast cards. Change these after the reference tests; nothing else needs to.
 # Each person is two pictures: one sheet of every view (made by the cast library when the card has none), then
@@ -224,8 +225,10 @@ def check(play, single_seconds=BLOCK_SECONDS):
             problem(path + '/continue', '/shots/0 cannot continue a previous shot')
         if 'continue' in shot:
             validate(specs._bool, shot['continue'], path + '/continue')
-        if 'scene' in shot and (not isinstance(shot['scene'], str) or shot['scene'] not in scenes):
-            problem(path + '/scene', 'must name a scene of blocking')
+        # A scene is a short name for the place; it no longer needs a blocking entry (11 Dec 2026): shots with the same
+        # scene share one storyboard set across cuts (storyboard.set_plan).
+        if 'scene' in shot and (not isinstance(shot['scene'], str) or not SCENE.fullmatch(shot['scene'])):
+            problem(path + '/scene', 'must be a short name for the place')
         for field in ('action', 'idea', 'prompt', 'camera', 'framing', 'sound', 'music', 'blocking'):
             if field in shot:
                 validate(specs._text, shot[field], path + '/' + field, 20000, empty=True)
