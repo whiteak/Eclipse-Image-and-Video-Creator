@@ -320,6 +320,16 @@ class _FinishMixin:
             saved = dict(done=True, flags=found.get('flags') or [], notes=found.get('notes') or [])
         except Exception as error:  # noqa: BLE001 - the film is finished either way
             saved = dict(done=True, flags=[], notes=['Continuity not checked: %s' % type(error).__name__])
+        try:
+            # One voice per character across the film (report_card.voices): each kept take's speaker vectors against
+            # the character's first kept shot (each take is already checked against the card's voice clip). Advice only.
+            from ..report_card import saved as saved_report
+            from ..report_card.voices import film_lines
+            shots = [('Shot %d' % number, (saved_report(self.jobs.port.output_root, library) or {}).get('voices') or {})
+                     for number, (library, _) in enumerate(kept, 1)]
+            saved['flags'] += [dict(check='voice', advice=True, text=line) for line in film_lines(shots, {})]
+        except Exception:  # noqa: BLE001 - advice only
+            pass
         with self.changed:
             self._continuing.discard((identity, join))
             if identity not in self.records:

@@ -57,6 +57,18 @@ def mouth_by_name(mouths, samples, fps, first):
     return series
 
 
+def line_times(text, words):
+    """[(name, line, start, end)] for each film-prompt line (spoken_by) the speech check heard (match_lines)."""
+    from ..subtitle_sherpa import match_lines
+    lines = spoken_by(text)
+    heard = [dict(text=w['text'].strip(' .,!?;:"'), start=w['start'], end=w['end']) for w in words or ()]
+    heard = [w for w in heard if w['text']]
+    if not lines or not heard:
+        return []
+    return [(who, line, m['start'], m['end']) for (who, line), m in zip(lines, match_lines([l for _, l in lines], heard))
+            if m.get('matched')]
+
+
 def speaker_flags(text, words, mouths, samples, voice, fps, first):
     """(flags, notes) for a take with two or more faces, or None when per-speaker data cannot be made (no mouths, no
     speakers in the prompt, or no line heard): the caller then keeps its old note."""

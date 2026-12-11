@@ -167,7 +167,10 @@ def cast_cards(output_root, input_root, folder, wanted=()):
                 if path.is_relative_to(root) and path.is_file():
                     (pictures if image['label'] in CARD_LABELS else angled).append(str(path))
         bar = card.get('face_bar')
+        clip = (((card.get('voice') or {}).get('clip')) or {}).get('file')
+        voice = (root / clip).resolve() if isinstance(clip, str) else None
         chosen.append(dict(id=identity, name=card['name'], pictures=pictures, angled=angled,
+                           voice=str(voice) if voice is not None and voice.is_relative_to(root) and voice.is_file() else None,
                            bar=float(bar) if isinstance(bar, (int, float)) and 0 < bar < 1 and face_model() == 'buffalo_l' else default_bar()))
     return chosen
 
@@ -704,6 +707,23 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
             notes.append('%d face sightings were under %d px and not scored.' % (small, min_px))
     except (Unavailable, OSError, ValueError, subprocess.TimeoutExpired) as error:
         notes.append('Faces not checked: %s' % error)
+    heard_voices = None
+    if lines and audio is not None and words:
+        # Does each speaker sound like their card's voice clip (voices.py, 11 Dec 2026)? Advice only.
+        try:
+            from . import lips, voices
+            spans = lips.line_times((folder / 'prompt.txt').read_text(encoding='utf-8'), words)
+            embed = voices.embed_function() if spans else None
+            if spans and embed is None:
+                notes.append('Voices not checked: the dubbing voice model is not installed.')
+            elif spans:
+                found = voices.line_voices(audio, [(name, start, end) for name, _, start, end in spans], embed)
+                cache = Path(output_root) / 'FreeVideo' / '.agent' / 'voice-vectors'
+                known = {c['name']: voices.card_vector(c['voice'], embed, cache) for c in cards if c.get('voice')}
+                flags += voices.take_flags(found, known, {name: start for name, _, start, _ in reversed(spans)})
+                heard_voices = {name: [round(float(x), 4) for x in vector] for name, vector in voices.mean_vectors(found).items()}
+        except Exception as error:  # noqa: BLE001 - advice only: the other checks go on
+            notes.append('Voices not checked: %s' % type(error).__name__)
     shimmer_added = None
     source = upscale_source(output_root, folder)
     if source is not None:
@@ -725,6 +745,8 @@ def check(output_root, input_root, folder, video, cards=(), identity=None):
     report = dict(version=1, id=identity, passed=passed, checks_passed=passed, frames=len(frames), fps=fps, faces=faces, flags=flags, notes=notes)
     if exposure is not None:
         report['exposure'] = exposure
+    if heard_voices:
+        report['voices'] = heard_voices   # per speaker, for the film's voice check (productions_finish._film_report)
     if shimmer_added:
         report['shimmer'] = dict(added_median=round(float(sorted(shimmer_added.values())[len(shimmer_added) // 2]), 3),
                                  added_worst=round(max(shimmer_added.values()), 3), moments=len(shimmer_added))
