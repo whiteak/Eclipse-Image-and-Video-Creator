@@ -274,6 +274,7 @@ def assemble(*, local=False):
         transitions=nullable(array(enum(TRANSITIONS), 0, 199, description='One kind per join; overrides transition')),
         look=enum(LOOKS, default='none'), letterbox={'type': 'boolean', 'default': False},
         match_skin={'type': 'boolean', 'default': False, 'description': 'Clips of one film: bring skin colour that is stronger or paler than the rest to the film\'s middle (a small saturation change per clip)'},
+        match_groups=nullable(array({'type': ['string', 'null']}, 1, 200, description='One per clip, with match_skin: the scene each clip belongs to; colour is matched within each scene, not across the film')),
         skin_shine={'type': 'boolean', 'default': False, 'description': 'Roll off bright shine on skin only (an option, never a default)'},
         skin_shine_clips=nullable(array({'anyOf': [{'type': 'boolean'}, number(0, 1)]}, 1, 200, description='One per clip, with skin_shine: whether that clip has its shine rolled off, or how much of the full roll-off (0 to 1)')),
         master={'type': 'boolean', 'default': False, 'description': 'Save finer than usual, for a file that is finished (encoded) again afterwards'},

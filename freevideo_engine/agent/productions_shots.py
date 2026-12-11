@@ -91,6 +91,11 @@ class _ShotsMixin:
                                 or record['state']['screenplay'].get('transition_seconds', .5),
                                 # An option, not a default (Jason, 7 Dec 2026): skin colour evened out across the shots only when the film asks.
                                 match_skin=record['state']['screenplay'].get('match_skin') is True,
+                                # Matched within each scene, so a night scene keeps its light beside a lit kitchen (11 Dec 2026).
+                                **({'match_groups': [(written_shots.get(s) or {}).get('scene') if isinstance((written_shots.get(s) or {}).get('scene'), str) else None
+                                                     for s in clip_shots]}
+                                   if record['state']['screenplay'].get('match_skin') is True
+                                   and any(isinstance((written_shots.get(s) or {}).get('scene'), str) for s in clip_shots) else {}),
                                 # Also an option (Jason, 7 Dec 2026: "How do we fix the shiny skin?"): shine on skin rolled off.
                                 # Chest-up close-ups get CLOSE_SHINE of it (they were left out at first, likeness -0.01 to -0.04,
                                 # until a promo of only close-ups kept all its shine, 8 Dec 2026).

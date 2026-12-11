@@ -291,6 +291,45 @@ class _FinishMixin:
             self._save(draft)
             self._film_report(identity)
 
+    def _continuity(self, identity, join, record):
+        """The continuity check (colour, brightness, cut to cut inside a scene, crossed line, eye-lines) on the kept takes
+        in film order, once per joined film, off the lock (it runs the face checker). It never reshoots anything: it
+        only goes in the film report (11 Dec 2026; before, it ran only when picked by hand in the library). True while it
+        is still to do or running."""
+        if join in (record.get('continuity') or {}):
+            return False
+        if (identity, join) in self._continuing:
+            return True
+        written = {s.get('id'): s for s in record['state']['screenplay'].get('shots') or () if isinstance(s, dict)}
+        kept = [(take['library_id'], (written.get(shot['id']) or {}).get('scene'))
+                for shot in record['state']['shots'] if shot['id'] in written and 'screen' not in written[shot['id']]
+                and written[shot['id']].get('over') is None
+                for take in shot['takes'] if take.get('take') == shot.get('chosen') and take.get('library_id')]
+        if len(kept) < 2:
+            return False
+        self._continuing.add((identity, join))
+        threading.Thread(target=self._continuity_run, daemon=True, name='film-continuity-' + identity,
+                         args=(identity, join, kept)).start()
+        return True
+
+    def _continuity_run(self, identity, join, kept):
+        from ..report_card.continuity import check
+        try:
+            found = check(self.jobs.port.output_root, self.jobs.port.input_root, [k for k, _ in kept],
+                          scenes=[s if isinstance(s, str) else None for _, s in kept])
+            saved = dict(done=True, flags=found.get('flags') or [], notes=found.get('notes') or [])
+        except Exception as error:  # noqa: BLE001 - the film is finished either way
+            saved = dict(done=True, flags=[], notes=['Continuity not checked: %s' % type(error).__name__])
+        with self.changed:
+            self._continuing.discard((identity, join))
+            if identity not in self.records:
+                return
+            draft = deepcopy(self._record(identity))
+            draft.setdefault('continuity', {})[join] = saved
+            self._bump(draft)
+            self._save(draft)
+            self._film_report(identity)
+
     def _film_report(self, identity):
         """Save film-report.html beside every joined film, once: each shot's kept take, its scores and what was not
         checked (film_report.py). A failure leaves the film as it is."""
@@ -301,13 +340,15 @@ class _FinishMixin:
                 continue
             if self._film_look(identity, join, record):
                 continue      # the kept takes are being read first; the report is written when that is done
+            if self._continuity(identity, join, record):
+                continue      # the continuity check first; the report is written when it is done
             try:
                 from . import film_report
                 view = self._view(record)
                 folder = Path(self.jobs.port.library_video(output['library_id'])).parent
                 path = folder / 'film-report.html'
-                path.write_text(film_report.page(record['state'].get('title') or record['state'].get('id'), view['shots']),
-                                encoding='utf-8')
+                path.write_text(film_report.page(record['state'].get('title') or record['state'].get('id'), view['shots'],
+                                                 (record.get('continuity') or {}).get(join)), encoding='utf-8')
                 state, summary = film_report.verdict(film_report.rows(view['shots']))
                 saved = dict(done=True, path=str(path), state=state, summary=summary)
             except Exception as error:  # noqa: BLE001 - the film is finished either way

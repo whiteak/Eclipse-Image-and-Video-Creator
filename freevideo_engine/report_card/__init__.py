@@ -884,7 +884,7 @@ def register():
                     return web.json_response(dict(error='The picture reader is free only when no video is rendering; ask again then.'), status=409)
             async with busy:
                 result = await asyncio.to_thread(check, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
-                                                 list(dict.fromkeys(ids)), service)
+                                                 list(dict.fromkeys(ids)), service, ordered=False)
         except (TypeError, AttributeError) as error:
             raise web.HTTPBadRequest(text=str(error)) from error
         except (ValueError, RuntimeError, OSError) as error:

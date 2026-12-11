@@ -316,6 +316,32 @@ def colour_gains(means, deadband=COLOUR_DEADBAND, limits=COLOUR_LIMITS):
     return gains
 
 
+def scene_gains(values, groups, gains, unchanged):
+    """`gains` (colour_gains or skin_gains) worked out within each scene: a scene of 3+ clips goes to its own median, a
+    scene of 2 to its first clip, one clip alone is left as it is. Without groups: across the whole film, as before.
+    Matching across the film pulled a dusk exterior toward a lit kitchen (11 Dec 2026)."""
+    if not groups or len(groups) != len(values):
+        return gains(values)
+    result = [unchanged] * len(values)
+    order = {}
+    for index, group in enumerate(groups):
+        order.setdefault(group, []).append(index)
+    for group, members in order.items():
+        if len(members) < 2:
+            continue
+        mine = [values[i] for i in members]
+        if len(members) == 2:
+            # The first clip twice makes it the median, so only the second clip moves.
+            mine = [mine[0], mine[0], mine[1]]
+            found = gains(mine)
+            found = [found[0], found[2]]
+        else:
+            found = gains(mine)
+        for i, g in zip(members, found):
+            result[i] = g
+    return result
+
+
 def _clip_colour(plans, width, height):
     """Average (r, g, b) of a few frames of every clip; an empty list when it cannot be measured."""
     try:
@@ -361,7 +387,7 @@ def _clip_levels(plans, starts, joins, overlaps, rate):
 
 def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions=None, look='none', letterbox=False,
              width=None, height=None, audio=True, progress=None, cancelled=None, smooth_sound=True, master=False,
-             match_skin=False, speaking=None, overlays=None, skin_shine=False):
+             match_skin=False, speaking=None, overlays=None, skin_shine=False, match_groups=None):
     """Join trimmed clips into one 24 fps H.264/AAC MP4.
 
     `overlays` lays pictures over clips, picture only, while the clips' sound plays on (lay_plans): an app screen
@@ -370,7 +396,8 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
     `smooth_sound` brings the clips' sound to one level (sound_gains) and fades a few hundredths of a second on each
     side of every hard cut, so separately made shots do not jump in volume or click where they meet.
     `master` saves at MASTER_OPTIONS, for a file that will be encoded again.
-    `match_skin` evens out skin colour between the clips of one film (skin_gains).
+    `match_skin` evens out skin colour between the clips of one film (skin_gains); with `match_groups` (one scene name
+    or None per clip) within each scene only (scene_gains).
     `skin_shine` rolls off bright shine on skin (film_look.skin_shine), an option, never a default: true for every clip,
     or one true/false per clip.
     `speaking` says for each clip whether somebody speaks in it, so room tone is set under the dialogue (sound_gains).
@@ -439,9 +466,10 @@ def assemble(clips, out, *, transition='cut', transition_seconds=.5, transitions
         shine_clips = [skin_shine] * len(plans)
     else:
         raise ValueError('skin_shine must be true or false')
-    balance = colour_gains(_clip_colour(plans, width, height)) if match_skin and joins else []
+    groups = match_groups if isinstance(match_groups, (list, tuple)) and len(match_groups) == len(plans) else None
+    balance = scene_gains(_clip_colour(plans, width, height), groups, colour_gains, (1., 1., 1.)) if match_skin and joins else []
     balance = balance if len(balance) == len(plans) else [(1., 1., 1.)] * len(plans)
-    colours = skin_gains(_clip_skin(plans, width, height)) if match_skin and joins else []
+    colours = scene_gains(_clip_skin(plans, width, height), groups, skin_gains, 1.) if match_skin and joins else []
     colours = colours if len(colours) == len(plans) else [1.] * len(plans)
     rate = next((plan['sample_rate'] for plan in plans if plan['sample_rate']), None) if audio else None
     if speaking is not None and (not isinstance(speaking, (list, tuple)) or len(speaking) != len(plans)
