@@ -296,6 +296,7 @@ class _FinishMixin:
                 saved['fallback'] = str(made['fallback_reason'])[:200]
                 words += ('. Made with the fallback upscaler, which looks softer, because Kandinsky Video SR could '
                           'not run (%s).' % saved['fallback'])
+            words += self._master_shimmer(out, video, saved)
         except Exception as error:  # noqa: BLE001 - the film is there either way
             if type(error).__name__ == 'NotUpscalable':
                 saved = dict(done=True, video=None, skipped='already this size or larger')
@@ -313,6 +314,23 @@ class _FinishMixin:
             self._bump(draft)
             self._save(draft)
         self._noted(identity, dict(action='finish', shot=None, reason=words[:400]))
+
+    @staticmethod
+    def _master_shimmer(master, source, saved):
+        """11 Dec 2026 (spec 12, the part kept): single upscaled takes got the shimmer check, film masters never did,
+        though a master is what gets sold. Same measure, against the file it was made from; advice only, nothing is
+        redone. Returns the words to add to the master's note."""
+        from ..report_card import shimmer
+        try:
+            extra = shimmer.added(master, source)
+        except Exception as error:  # noqa: BLE001 - the master is made either way
+            return '. Shimmer not checked (%s).' % type(error).__name__
+        found = shimmer.flags(extra)
+        if not found:
+            return ''
+        saved['shimmer'] = dict(worst=round(max(extra.values()), 3), first=found[0]['t'])
+        return ('. Fine detail crawls in the master from %.1f s; the 1080p master or the film itself may look better.'
+                % found[0]['t'])
 
     def _film_look(self, identity, join, record):
         """With FREEVIDEO_FILM_LOOK: has the picture reader look at each shot's kept take once the film is joined (the

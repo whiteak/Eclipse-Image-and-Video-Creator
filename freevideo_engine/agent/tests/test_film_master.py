@@ -84,6 +84,30 @@ class Master(unittest.TestCase):
             self.run_master(films)
         self.assertEqual(calls, [(Path('/out/finished/film-my-brand-speech.mp4'), 'film-my-brand-speech-4k.mp4', 3840)])
 
+    def test_a_master_whose_detail_crawls_says_so(self):
+        # 11 Dec 2026: film masters get the shimmer check single upscaled takes already had; advice only.
+        films, notes = self.films(), []
+        films._noted = lambda identity, event: notes.append(event['reason'])
+        def upscale_file(video, out, *, long_side, interrupted=None):
+            return dict(width=1920, height=1088)
+        with mock.patch('freevideo_engine.comfy_bridge.upscale_file', upscale_file), \
+                mock.patch('freevideo_engine.report_card.shimmer.added', return_value={1.0: .02, 3.5: .3, 4.0: .25}):
+            self.run_master(films)
+        saved = films.records['d1']['mastered']['join1']
+        self.assertEqual(saved['shimmer'], dict(worst=.3, first=3.5))
+        self.assertIn('crawls in the master from 3.5 s', notes[-1])
+
+    def test_a_steady_master_has_no_shimmer_note(self):
+        films, notes = self.films(), []
+        films._noted = lambda identity, event: notes.append(event['reason'])
+        def upscale_file(video, out, *, long_side, interrupted=None):
+            return dict(width=1920, height=1088)
+        with mock.patch('freevideo_engine.comfy_bridge.upscale_file', upscale_file), \
+                mock.patch('freevideo_engine.report_card.shimmer.added', return_value={1.0: .02}):
+            self.run_master(films)
+        self.assertNotIn('shimmer', films.records['d1']['mastered']['join1'])
+        self.assertNotIn('crawls', notes[-1])
+
     def test_a_quick_4k_master_uses_relayvsr(self):
         films, calls = self.films(master='4k-quick'), []
         def upscale_file(video, out, *, long_side, interrupted=None, upscaler=None):
