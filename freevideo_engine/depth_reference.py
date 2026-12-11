@@ -33,8 +33,12 @@ LINES_CAP = (99.5, .8, .55)
 # Thin lines led the video model to paint a stock-footage-like corner logo on one sample clip; thick lines did not
 # in 16 samples (gap-08a round 2).
 LINES_GROW = 1
-LABELS = {'depth': 'Extracting depth from the reference video', 'lines': 'Drawing lines from the reference video'}
-OUTPUT = {'depth': 'depth.mp4', 'lines': 'lines.mp4'}
+LABELS = {'depth': 'Extracting depth from the reference video', 'lines': 'Drawing lines from the reference video',
+          'still': 'Measuring depth in the opening picture'}
+OUTPUT = {'depth': 'depth.mp4', 'lines': 'lines.mp4', 'still': 'depth.png'}
+# Depth of one still (camera path guides, 11 Dec 2026): a 16-bit grey PNG, 0 far to 65535 near. Its own version, so a
+# still key never matches a depth or lines key.
+STILL_VERSION = 1
 LINES_SOURCE_CHANGED = ('The reference video changed while it was being turned into lines. Try again, and leave the file '
                         'unchanged until the video is generated.')
 
@@ -168,6 +172,13 @@ def inspect_video(path, check=lambda: None, *, depth=False):
         dimensions = dimensions[::-1]
     return dict(width=dimensions[0], height=dimensions[1], fps_num=rate.numerator, fps_den=rate.denominator,
                 frames=len(pts), pts=pts, time_base=str(time_base), rotation=rotation)
+
+
+def weights_path(root):
+    """The depth model's weights when they are already on disk (right size), else None. Never downloads."""
+    row = catalog()['files'][0]
+    path = Path(root) / 'models' / 'depth-anything-v2-small' / row['file']
+    return path if path.is_file() and path.stat().st_size == row['bytes'] else None
 
 
 def identity(source, video, device, check=lambda: None, mode='depth'):
@@ -496,6 +507,8 @@ def _convert(request, emit, check):
         raise ValueError('Reference mode must be depth or lines')
     if mode == 'lines':
         return _convert_lines(request, source, work, emit, check)
+    if mode == 'still':
+        return _convert_still(request, source, root, emit, check)
     device = request.get('device', 'auto')
     if device == 'auto':
         import torch
@@ -543,6 +556,49 @@ def _convert(request, emit, check):
         return dict(path=str(target / 'depth.mp4'), cache_hit=False, key=key)
 
 
+def _convert_still(request, source, root, emit, check):
+    """The depth of one picture, on the CPU (one frame of the small model takes a second or two, and the graphics card
+    may be busy with a render): a 16-bit PNG, 0 far to 65535 near. The model gives relative inverse depth, larger is
+    nearer, so it is written as it comes (the depth clips draw near as white the same way). Never downloads."""
+    import numpy as np
+    import torch
+    from PIL import Image
+    weights = weights_path(root)
+    if weights is None:
+        raise FileNotFoundError('Depth model not downloaded')
+    emit(phase=STAGE, label=LABELS['still'], detail='Checking depth cache')
+    config = dict(mode='still', source_sha256=digest(source, check), source_size=source.stat().st_size,
+                  weights_sha256=catalog()['files'][0]['sha256'], code_version=CODE_VERSION, still_version=STILL_VERSION)
+    cache = Path(request['cache'])
+    key = cache_key(config)
+    target = cache / key
+    with _lock(cache / '.locks' / (key + '.lock'), check):
+        output = target / OUTPUT['still']
+        try:
+            if json.loads((target / 'manifest.json').read_text(encoding='utf-8'))['config'] == config and output.is_file():
+                return dict(path=str(output), cache_hit=True, key=key)
+        except (OSError, ValueError, KeyError):
+            pass
+        rgb = np.asarray(Image.open(source).convert('RGB'))
+        torch.set_num_threads(min(8, os.cpu_count() or 1))
+        model = _load_model(weights, 'cpu')
+        check()
+        with torch.inference_mode():
+            depth = np.asarray(model.infer_image(rgb[..., ::-1].copy(), 518), dtype=np.float32)
+        if depth.shape != rgb.shape[:2] or not np.isfinite(depth).all():
+            raise ValueError('Depth model returned invalid/nonfinite pixels')
+        lo, hi = float(depth.min()), float(depth.max())
+        gray = ((depth - lo) / max(hi - lo, 1e-6) * 65535).round().astype(np.uint16)
+        stage = target.with_name(key + '.part-' + uuid.uuid4().hex)
+        stage.mkdir(parents=True)
+        Image.fromarray(gray, 'I;16').save(stage / OUTPUT['still'])
+        (stage / 'manifest.json').write_text(canonical_json(dict(config=config, low=lo, high=hi, near='65535')), encoding='utf-8')
+        if target.exists():
+            target.rename(cache / (key + '.rejected-' + uuid.uuid4().hex))
+        os.replace(stage, target)
+        return dict(path=str(target / OUTPUT['still']), cache_hit=False, key=key)
+
+
 def _convert_lines(request, source, work, emit, check):
     """The line drawing: no model, no download, no GPU; same cache, validation and manifest as depth."""
     emit(phase=STAGE, label=LABELS['lines'], detail='Checking line reference cache')
@@ -586,6 +642,8 @@ def convert(source, *, root=None, cache=None, device='auto', python=None, enviro
     stops the whole child tree and removes only this request's temporary files.
     """
     root = Path(root or data_root()).resolve()
+    if mode == 'still' and weights_path(root) is None:
+        raise FileNotFoundError('Depth model not downloaded')   # a still never downloads: the camera path goes flat
     cache = Path(cache or cache_directory(root)).resolve()
     cache.mkdir(parents=True, exist_ok=True)
     def check():

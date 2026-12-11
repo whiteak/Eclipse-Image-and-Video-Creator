@@ -392,8 +392,10 @@ def run(url, output_root, input_root, body, identity, update=lambda **v: None, w
         build_package()
         camera = None
         if body.get('camera'):
-            from .camera_paths import guide
+            from .camera_paths import guide, guide_info
             camera = guide(input_root, pictures[0], body['camera'], seconds, width, height)
+            if guide_info(input_root, camera).get('depth_source') != 'model':
+                update(camera_note='Depth model not downloaded, so the camera move is flatter.')
         heard = [card_voice(c) for c in cards if card_voice(c)][:MAX_VOICES]
         g = engine_graph(prompt, pictures, width, height, seconds, seed, camera, heard)
         library = Path(output_root) / 'FreeVideo'

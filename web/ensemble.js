@@ -122,7 +122,8 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
                 status.textContent = (state.takes_planned > 1 ? t('Take {n} of {count}: ', '第 {n}/{count} 个：', { n: state.take_number, count: state.takes_planned }) : '') + ({queued: t('Waiting for the GPU…', '排队中…'), preparing: t('Preparing the ensemble model (first time only)…', '准备模型…'), rendering: t('Rendering…', '生成中…'), checking: t('Checking faces…', '检查中…')}[state.phase] || '');
                 if (state.phase === 'complete') {
                     const report = state.report;
-                    status.textContent = (state.results?.length > 1 ? t('Best of {n} takes: ', '{n} 个版本中最佳：', { n: state.results.length }) : '') + (state.take ? t('Saved in Creations. ', '已保存到作品。') : t('Saved to ', '已保存：') + state.video + ' · ') + report.faces.map(f => f.text).join(' · ');
+                    status.textContent = (state.results?.length > 1 ? t('Best of {n} takes: ', '{n} 个版本中最佳：', { n: state.results.length }) : '') + (state.take ? t('Saved in Creations. ', '已保存到作品。') : t('Saved to ', '已保存：') + state.video + ' · ') + report.faces.map(f => f.text).join(' · ')
+                        + (state.camera_note ? ' · ' + t('Depth model not downloaded, so the camera move is flatter.', '未下载深度模型，运镜会更平。') : '');
                     status.className = report.passed ? 'fv-rc-pass' : 'fv-rc-fail';
                     break;
                 }
