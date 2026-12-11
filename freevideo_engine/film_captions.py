@@ -179,8 +179,11 @@ class Captions:
     """Draws the captions on finished frames: over(frame, t) for an RGB uint8 frame at t seconds. Safe to call from
     several threads at once (word pictures are made once and kept)."""
 
-    def __init__(self, words, width, height, style, accent=FALLBACK_ACCENT, font=None, upper=None, until=None, gradient=None):
+    def __init__(self, words, width, height, style, accent=FALLBACK_ACCENT, font=None, upper=None, until=None, gradient=None,
+                 screens=()):
         self.style, self.width, self.height = style, width, height
+        # (start, end) seconds where an app screen's phone sits in the middle of the frame: captions move clear of it.
+        self.screens = [(float(a), float(b)) for a, b in screens or ()]
         self.accent = tuple(accent)
         self.gradient = [tuple(c) for c in gradient or ()]
         self.upper = style in ('box', 'single') if upper is None else bool(upper)
@@ -193,16 +196,23 @@ class Captions:
         self.font_path = str(font) if font and Path(font).is_file() else str(FONT)
         self._sprites, self._lock = {}, threading.Lock()
         self._layouts = [self._layout(row[2]) for row in self.rows]
+        # Beside the phone (phone_frame: ~.86 of the height, about a quarter of a wide frame across, centred): a wide
+        # film puts the words in the free band left of it; a tall one under it, where only ~a tenth of the height is free.
+        # shortcut: assumes phone_frame's centred flat phone sizes, update if the phone layout changes.
+        aside = (self.width * .19, self.width * .30, self.base_y) if not tall else (self.width / 2, self.width * .86, round(height * .945))
+        self._asides = [self._layout(row[2], *aside) for row in self.rows] if self.screens else self._layouts
 
     def _text(self, text):
         return text.upper() if self.upper else text
 
-    def _layout(self, row):
-        """The words of one chunk placed on one or two centred lines: [(text, start, end, x, y)]."""
+    def _layout(self, row, centre=None, limit=None, base_y=None):
+        """The words of one chunk placed on one or two lines centred on `centre`: [(text, start, end, x, y)]."""
         font = _font(self.font_path, self.size)
         space = self.size * (.36 if self.style == 'box' else .32)
         widths = [font.getlength(self._text(text)) for text, _, _ in row]
-        limit = self.width * .86
+        centre = self.width / 2 if centre is None else centre
+        limit = self.width * .86 if limit is None else limit
+        base_y = self.base_y if base_y is None else base_y
         lines, current, used = [], [], 0.
         for index, w in enumerate(widths):
             if current and used + space + w > limit:
@@ -213,11 +223,11 @@ class Captions:
         if current:
             lines.append(current)
         line_height = round(self.size * 1.28)
-        top = self.base_y - (len(lines) - 1) * line_height
+        top = base_y - (len(lines) - 1) * line_height
         placed = []
         for n, line in enumerate(lines):
             total = sum(widths[i] for i in line) + space * (len(line) - 1)
-            x = (self.width - total) / 2
+            x = centre - total / 2
             for i in line:
                 text, a, b = row[i]
                 placed.append((text, a, b, round(x), top + n * line_height))
@@ -278,7 +288,8 @@ class Captions:
 
     def over(self, frame, t):
         import numpy as np
-        for (start, end, _), placed in zip(self.rows, self._layouts):
+        on_screen = any(a <= t < b for a, b in self.screens)
+        for (start, end, _), placed in zip(self.rows, self._asides if on_screen else self._layouts):
             if not start <= t < end:
                 continue
             image = frame.astype(np.float32)

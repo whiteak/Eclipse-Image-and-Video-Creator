@@ -333,6 +333,17 @@ def _held(video, total):
 MAX_RATE, BUFFER = '16M', '32M'   # finished-film bitrate cap (libx264 VBV)
 
 
+def screen_spans(video):
+    """(start, end) seconds of the app screens laid over a joined film, from the sequence manifest beside it
+    (jobs_media writes video.json), so captions can keep clear of the phone; none when there is no manifest."""
+    try:
+        rows = json.loads(Path(video).with_suffix('.json').read_text(encoding='utf-8')).get('overlays') or []
+        return [(float(r['start']), float(r['start']) + float(r['seconds'])) for r in rows
+                if r.get('kind') == 'screen' and not r.get('skipped') and float(r.get('seconds') or 0) > 0]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return []
+
+
 def finish(video, out, folder, preset, words, seed=0, saturation=None, captions=None, reveal=None, app_line=None, lines=None):
     """Writes the finished take to `out`; returns (card start in seconds, saturation used).
     captions, reveal, app_line: the film's own choices (screenplay caption_style, end_card_motion, app_line) over the
@@ -424,7 +435,8 @@ def finish(video, out, folder, preset, words, seed=0, saturation=None, captions=
                                 brand_font, compliance_top) if (style != 'fade' or line) else None
     subtitles = film_captions.Captions(film_captions.with_script(words, lines), width, height, caption_style, accent,
                                        brand_font, own.get('upper'), until=start,
-                                       gradient=film_captions.gradient_of(preset)) if caption_style and words else None
+                                       gradient=film_captions.gradient_of(preset),
+                                       screens=screen_spans(video)) if caption_style and words else None
     rate = 48000
     voice = read_audio(video, rate)
     music = read_audio(folder / preset['music'], rate, float(preset.get('music_start', 0))) if preset.get('music') else None

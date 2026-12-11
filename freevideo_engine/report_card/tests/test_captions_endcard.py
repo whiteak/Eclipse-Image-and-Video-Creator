@@ -89,6 +89,28 @@ class Captions(unittest.TestCase):
         rows = np.where((np.abs(drawn.astype(int) - 60).sum(2) > 30).any(1))[0]
         self.assertGreater(rows.min(), 640 * .6)   # low in the frame
 
+    def test_captions_keep_clear_of_an_app_screens_phone(self):
+        for w, h in ((640, 360), (360, 640)):
+            frame = np.full((h, w, 3), 60, np.uint8)
+            drawn = fc.Captions(WORDS, w, h, 'highlight', (255, 0, 160), screens=[(.5, 1.5)]).over(frame, 1.)
+            ys, xs = np.where(np.abs(drawn.astype(int) - 60).sum(2) > 30)
+            self.assertTrue(len(xs))
+            if w > h:   # left of the centred phone
+                self.assertLess(xs.max(), w * .37)
+            else:       # under it
+                self.assertGreater(ys.min(), h * .9)
+            after = fc.Captions(WORDS, w, h, 'highlight', (255, 0, 160), screens=[(.5, .9)]).over(frame, 1.)
+            self.assertGreater(np.where(np.abs(after.astype(int) - 60).sum(2) > 30)[1].max(), w * .5)   # back to the middle
+
+    def test_screen_spans_come_from_the_manifest_beside_the_film(self):
+        with tempfile.TemporaryDirectory() as folder:
+            video = Path(folder) / 'video.mp4'
+            self.assertEqual(fin.screen_spans(video), [])
+            video.with_suffix('.json').write_text(json.dumps({'overlays': [
+                {'kind': 'screen', 'start': 1.5, 'seconds': 2.5}, {'kind': 'screen', 'start': 9, 'seconds': 0, 'skipped': 'no room'},
+                {'kind': 'shot', 'start': 5, 'seconds': 2}]}), encoding='utf-8')
+            self.assertEqual(fin.screen_spans(video), [(1.5, 4.0)])
+
 
 class EndCard(unittest.TestCase):
     def test_bands_find_each_line_and_the_backdrop_keeps_none(self):
