@@ -8,6 +8,8 @@ import importlib
 
 REGISTRY = {
     'cosyvoice3': 'freevideo_engine.dubbing.backends:CosyVoice3Backend',
+    # 11 Dec 2026: the stronger voice, in a Python of its own (dots.py); the default once a PC listen test agrees.
+    'dots': 'freevideo_engine.dubbing.backends:DotsBackend',
 }
 DEFAULT = 'cosyvoice3'
 MAX_REFERENCE_SECONDS = 29.0
@@ -51,6 +53,44 @@ class CosyVoice3Backend(Backend):
 
     def close(self):
         self.model = None
+
+
+class DotsBackend(Backend):
+    """dots.tts-soar. The model has no speed setting, so a line is made once at its natural pace and `speed` is a
+    pitch-kept tempo change of that take: the later passes of `align.fit` cost no new generation and keep one take."""
+    name = 'dots'
+    sample_rate = 48000
+    languages = ('en',)
+
+    def __init__(self, model_dir, device='cuda'):
+        import sys
+        from . import dots
+        shim = str(dots.shim_folder())
+        if shim not in sys.path:
+            sys.path.append(shim)   # after the installed packages: a real tn or lingua would win
+        from dots_tts.runtime import DotsTtsRuntime
+        self.steps = dots.STEPS
+        self.model = DotsTtsRuntime.from_pretrained(str(model_dir), precision='bfloat16')
+        self.sample_rate = int(self.model.sample_rate)
+        self.takes = {}
+
+    def synth(self, text, reference, reference_text, speed=1.0, instruction=None):
+        import numpy as np
+        key = (text, str(reference), reference_text)
+        if key not in self.takes:
+            result = self.model.generate(text=text, prompt_audio_path=str(reference), prompt_text=reference_text,
+                                         num_steps=self.steps)
+            audio = result['audio'].float().cpu().numpy().reshape(-1).astype(np.float32)
+            self.takes = {key: audio}   # one line at a time: the previous line's take is let go
+        audio = self.takes[key]
+        if abs(speed - 1.0) < 1e-3:
+            return audio.copy(), self.sample_rate
+        from .align import stretch
+        return stretch(audio, self.sample_rate, speed), self.sample_rate
+
+    def close(self):
+        self.model = None
+        self.takes = {}
 
 
 def names():

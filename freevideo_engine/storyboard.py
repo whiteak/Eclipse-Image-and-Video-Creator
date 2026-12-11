@@ -11,6 +11,8 @@ import re
 import shutil
 from pathlib import Path
 
+from .agent.screen import side_of  # shared with drama and the Ensemble shot
+
 # Face photos only: a full photo brings its own background and clothes into the picture (the door shot was drawn in
 # the photo's hallway), so the set comes from the script and the clothes from the character's "look" text.
 PHOTO_LABELS = ('face', 'other')
@@ -151,13 +153,26 @@ def seated(action, name):
     return bool(SEATED.search(sentences_of(action, name)))
 
 
-def side_of(action, name):
-    """'left' or 'right' when the words soon after the name place that person on a side of the picture, else None."""
-    low = (action or '').lower()
-    at = low.find(name.lower())
-    near = low[at:at + 80] if at >= 0 else ''
-    sides = [(near.find(word), word) for word in ('left', 'right') if word in near]
-    return min(sides)[1] if sides else None
+def _place_key(text):
+    return re.sub(r'\s+', ' ', str(text or '')).strip().lower().rstrip('.').strip() or None
+
+
+def set_plan(play, sets=None):
+    """Which storyboard set each shot stands in: [{key, first}] per shot. `key` is the shot's scene, else its set words
+    normalised (`sets[i]`, the page's "set" words, which it takes off the shots before the check), else None (no lock);
+    `first` is the first shot with that key. Shots of one scene share the set drawn for the first of them, even after a
+    cut: a new empty set was drawn for every shot that did not continue the one before, so a wide shot and the wide shot
+    after its close-ups stood in two different rooms (11 Dec 2026)."""
+    plan, firsts = [], {}
+    for i, shot in enumerate(play.get('shots') or []):
+        shot = shot if isinstance(shot, dict) else {}
+        words = (sets[i] if sets and i < len(sets) else None) or shot.get('set')
+        key = ('scene:' + _place_key(shot['scene'])) if _place_key(shot.get('scene')) else (
+            ('set:' + _place_key(words)) if _place_key(words) else None)
+        if key is not None:
+            firsts.setdefault(key, i)
+        plan.append(dict(key=key, first=firsts.get(key) if key else None))
+    return dict(plan=plan)
 
 
 def placements(framing, action, names, others=(), given=None):
@@ -695,6 +710,18 @@ def register():
             result = await asyncio.to_thread(card_photos, folder_paths.get_output_directory(), folder_paths.get_input_directory(),
                                              list(body.get('cards') or []))
         except (ValueError, TypeError, KeyError, OSError) as error:
+            return web.json_response(dict(error=str(error)), status=400)
+        return web.json_response(result, headers={'Cache-Control': 'no-store'})
+
+    @server.routes.post('/freevideo/storyboard/set-plan')
+    async def set_plan_route(request):
+        """{play, sets: [set words per shot]}: which shots share one set (set_plan)."""
+        guarded(request)
+        try:
+            body = await request.json()
+            sets = body.get('sets') if isinstance(body.get('sets'), list) else None
+            result = set_plan(body.get('play') or {}, [s if isinstance(s, str) else None for s in sets] if sets else None)
+        except (ValueError, TypeError, AttributeError) as error:
             return web.json_response(dict(error=str(error)), status=400)
         return web.json_response(result, headers={'Cache-Control': 'no-store'})
 

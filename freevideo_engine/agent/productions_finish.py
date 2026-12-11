@@ -30,6 +30,72 @@ def card_choices(play):
 
 class _FinishMixin:
 
+    def _sound(self, identity):
+        """With screenplay.finish_sound: the editor's own sound finish (sound.run_finish_sound: dialogue evened, the
+        score under speech, -18 LUFS with a -1 dBTP ceiling, room tone in digital silence) on the film's editor project,
+        then an export of it as the mixed copy. Before (11 Dec 2026) films never used it: every cut changed room sound
+        and voice level together. One try per joined film, kept in the record (sounded) so a restart does not repeat it;
+        the plain join stays as it is. A film with a brand gets no score here: its end card brings its own."""
+        record = self._record(identity)
+        play = record['state']['screenplay']
+        if play.get('finish_sound') is not True:
+            return
+        for output in record['state']['outputs'][-1:]:   # only the latest cut (see _brand)
+            join = output['job']
+            step = (record.get('sounded') or {}).get(join) or {}
+            if step.get('done') or not output.get('library_id'):
+                continue
+            project = ((record.get('projects') or {}).get(join) or {}).get('id')
+            if not project:
+                if ((record.get('projects') or {}).get(join) or {}).get('done'):
+                    self._sounded(identity, join, dict(done=True, library_id=None, error='no editor project'))
+                continue
+            try:
+                if not step:
+                    value = dict(revision=self.jobs.projects.get(project)['project']['revision'])
+                    words = score_words(play)
+                    if words and not (isinstance(play.get('brand'), str) and play['brand']):
+                        value['music'] = dict(caption=words)
+                    job = self.jobs.projects.finish_sound(project, value, jobs=self.jobs)['job']['id']
+                    self._sounded(identity, join, dict(stage='sound', job=job))
+                    continue
+                row = self.jobs.get(step['job'])
+                if row['status'] not in ('succeeded', 'failed', 'cancelled', 'interrupted'):
+                    continue
+                if row['status'] != 'succeeded':
+                    raise RuntimeError('%s %s' % (step['stage'], row['status']))
+                if step['stage'] == 'sound':
+                    value = dict(revision=self.jobs.projects.get(project)['project']['revision'])
+                    job = self.jobs.projects.export(project, value, jobs=self.jobs)['job']['id']
+                    self._sounded(identity, join, dict(stage='export', job=job))
+                    continue
+                library = (row.get('result') or {}).get('library_id')
+                self._sounded(identity, join, dict(done=True, library_id=library))
+                threading.Thread(target=self._noted, daemon=True, name='film-sound-' + identity, args=(
+                    identity, dict(action='finish', shot=None, reason='Finished the film\'s sound (even dialogue, steady room sound, score under speech).'))).start()
+            except Exception as error:  # noqa: BLE001 - the plain join is there either way
+                logging.getLogger(_LOGGER_NAME).warning('A film\'s sound was not finished (%s)', type(error).__name__)
+                self._sounded(identity, join, dict(done=True, library_id=None, error=str(error)[:200] or type(error).__name__))
+                threading.Thread(target=self._noted, daemon=True, name='film-sound-' + identity, args=(
+                    identity, dict(action='finish', shot=None, reason='The film\'s sound could not be finished; the plain join is ready.'))).start()
+
+    def _sounded(self, identity, join, value):
+        with self.changed:
+            if identity not in self.records:
+                return
+            draft = deepcopy(self._record(identity))
+            draft.setdefault('sounded', {})[join] = value
+            self._bump(draft)
+            self._save(draft)
+
+    def _mixed(self, record, join):
+        """(waiting, library id of the mixed copy or None): waiting while a film that asked for its sound finished has
+        not got it yet, so the end card and master start from the mixed copy."""
+        if record['state']['screenplay'].get('finish_sound') is not True:
+            return False, None
+        step = (record.get('sounded') or {}).get(join) or {}
+        return not step.get('done'), step.get('library_id')
+
     def _brand(self, identity):
         """Finish every joined film with its screenplay's brand preset (end card, look, sound), off the lock.
 
@@ -46,6 +112,9 @@ class _FinishMixin:
             join = output['job']
             if join in (record.get('branded') or {}) or (identity, join) in self._branding or not output.get('library_id'):
                 continue
+            waiting, mixed = self._mixed(record, join)
+            if waiting:
+                continue      # the sound finish first: the end card goes on the mixed copy
             score = (record.get('scored') or {}).get(join)
             if words and score is None:
                 # The film's own score is composed first, then played under the film in place of the preset's music.
@@ -56,7 +125,7 @@ class _FinishMixin:
                 continue
             self._branding.add((identity, join))
             threading.Thread(target=self._brand_run, daemon=True, name='brand-' + identity,
-                             args=(identity, join, output['library_id'], name, (score or {}).get('audio'),
+                             args=(identity, join, mixed or output['library_id'], name, (score or {}).get('audio'),
                                    card_choices(record['state']['screenplay']))).start()
 
     def _score_run(self, identity, join, library, words):
@@ -148,7 +217,13 @@ class _FinishMixin:
                 continue
             if isinstance(brand, str) and brand and join not in branded:
                 continue   # the end card first, so the master carries it
+            waiting, mixed = self._mixed(record, join)
+            if waiting:
+                continue   # the sound finish first, so the master carries it
             source = (branded.get(join) or {}).get('video')
+            if not source and mixed:
+                from ..report_card import take_folder
+                source = str(take_folder(self.jobs.port.output_root, mixed) / 'video.mp4')
             self._mastering.add((identity, join))
             threading.Thread(target=self._master_run, daemon=True, name='master-' + identity,
                              args=(identity, join, output['library_id'], source, long_side,
@@ -221,6 +296,7 @@ class _FinishMixin:
                 saved['fallback'] = str(made['fallback_reason'])[:200]
                 words += ('. Made with the fallback upscaler, which looks softer, because Kandinsky Video SR could '
                           'not run (%s).' % saved['fallback'])
+            words += self._master_shimmer(out, video, saved)
         except Exception as error:  # noqa: BLE001 - the film is there either way
             if type(error).__name__ == 'NotUpscalable':
                 saved = dict(done=True, video=None, skipped='already this size or larger')
@@ -238,6 +314,23 @@ class _FinishMixin:
             self._bump(draft)
             self._save(draft)
         self._noted(identity, dict(action='finish', shot=None, reason=words[:400]))
+
+    @staticmethod
+    def _master_shimmer(master, source, saved):
+        """11 Dec 2026 (spec 12, the part kept): single upscaled takes got the shimmer check, film masters never did,
+        though a master is what gets sold. Same measure, against the file it was made from; advice only, nothing is
+        redone. Returns the words to add to the master's note."""
+        from ..report_card import shimmer
+        try:
+            extra = shimmer.added(master, source)
+        except Exception as error:  # noqa: BLE001 - the master is made either way
+            return '. Shimmer not checked (%s).' % type(error).__name__
+        found = shimmer.flags(extra)
+        if not found:
+            return ''
+        saved['shimmer'] = dict(worst=round(max(extra.values()), 3), first=found[0]['t'])
+        return ('. Fine detail crawls in the master from %.1f s; the 1080p master or the film itself may look better.'
+                % found[0]['t'])
 
     def _film_look(self, identity, join, record):
         """With FREEVIDEO_FILM_LOOK: has the picture reader look at each shot's kept take once the film is joined (the
@@ -291,6 +384,55 @@ class _FinishMixin:
             self._save(draft)
             self._film_report(identity)
 
+    def _continuity(self, identity, join, record):
+        """The continuity check (colour, brightness, cut to cut inside a scene, crossed line, eye-lines) on the kept takes
+        in film order, once per joined film, off the lock (it runs the face checker). It never reshoots anything: it
+        only goes in the film report (11 Dec 2026; before, it ran only when picked by hand in the library). True while it
+        is still to do or running."""
+        if join in (record.get('continuity') or {}):
+            return False
+        if (identity, join) in self._continuing:
+            return True
+        written = {s.get('id'): s for s in record['state']['screenplay'].get('shots') or () if isinstance(s, dict)}
+        kept = [(take['library_id'], (written.get(shot['id']) or {}).get('scene'))
+                for shot in record['state']['shots'] if shot['id'] in written and 'screen' not in written[shot['id']]
+                and written[shot['id']].get('over') is None
+                for take in shot['takes'] if take.get('take') == shot.get('chosen') and take.get('library_id')]
+        if len(kept) < 2:
+            return False
+        self._continuing.add((identity, join))
+        threading.Thread(target=self._continuity_run, daemon=True, name='film-continuity-' + identity,
+                         args=(identity, join, kept)).start()
+        return True
+
+    def _continuity_run(self, identity, join, kept):
+        from ..report_card.continuity import check
+        try:
+            found = check(self.jobs.port.output_root, self.jobs.port.input_root, [k for k, _ in kept],
+                          scenes=[s if isinstance(s, str) else None for _, s in kept])
+            saved = dict(done=True, flags=found.get('flags') or [], notes=found.get('notes') or [])
+        except Exception as error:  # noqa: BLE001 - the film is finished either way
+            saved = dict(done=True, flags=[], notes=['Continuity not checked: %s' % type(error).__name__])
+        try:
+            # One voice per character across the film (report_card.voices): each kept take's speaker vectors against
+            # the character's first kept shot (each take is already checked against the card's voice clip). Advice only.
+            from ..report_card import saved as saved_report
+            from ..report_card.voices import film_lines
+            shots = [('Shot %d' % number, (saved_report(self.jobs.port.output_root, library) or {}).get('voices') or {})
+                     for number, (library, _) in enumerate(kept, 1)]
+            saved['flags'] += [dict(check='voice', advice=True, text=line) for line in film_lines(shots, {})]
+        except Exception:  # noqa: BLE001 - advice only
+            pass
+        with self.changed:
+            self._continuing.discard((identity, join))
+            if identity not in self.records:
+                return
+            draft = deepcopy(self._record(identity))
+            draft.setdefault('continuity', {})[join] = saved
+            self._bump(draft)
+            self._save(draft)
+            self._film_report(identity)
+
     def _film_report(self, identity):
         """Save film-report.html beside every joined film, once: each shot's kept take, its scores and what was not
         checked (film_report.py). A failure leaves the film as it is."""
@@ -301,13 +443,15 @@ class _FinishMixin:
                 continue
             if self._film_look(identity, join, record):
                 continue      # the kept takes are being read first; the report is written when that is done
+            if self._continuity(identity, join, record):
+                continue      # the continuity check first; the report is written when it is done
             try:
                 from . import film_report
                 view = self._view(record)
                 folder = Path(self.jobs.port.library_video(output['library_id'])).parent
                 path = folder / 'film-report.html'
-                path.write_text(film_report.page(record['state'].get('title') or record['state'].get('id'), view['shots']),
-                                encoding='utf-8')
+                path.write_text(film_report.page(record['state'].get('title') or record['state'].get('id'), view['shots'],
+                                                 (record.get('continuity') or {}).get(join)), encoding='utf-8')
                 state, summary = film_report.verdict(film_report.rows(view['shots']))
                 saved = dict(done=True, path=str(path), state=state, summary=summary)
             except Exception as error:  # noqa: BLE001 - the film is finished either way

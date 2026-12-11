@@ -58,8 +58,9 @@ STYLE = ('body{font:15px/1.5 system-ui,sans-serif;margin:32px auto;max-width:860
          'small{color:#999}')
 
 
-def page(title, shots):
-    """The report as a self-contained HTML page."""
+def page(title, shots, continuity=None):
+    """The report as a self-contained HTML page; `continuity` ({flags, notes}, report_card.continuity.check) adds a
+    Continuity section, each line naming its shot."""
     found = rows(shots)
     state, sentence = verdict(found)
     e = html.escape
@@ -79,5 +80,14 @@ def page(title, shots):
                         said or '<span class="pass">clean</span>'))
     return ('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>Film report</title><style>%s</style><h1>%s</h1><small>Film report</small><p class="sum %s">%s</p>'
-            '<table><tr><th>Shot</th><th>Kept</th><th>Faces</th><th>Checks</th></tr>%s</table></html>'
-            % (STYLE, e(title or 'Film'), state, e(sentence), ''.join(lines)))
+            '<table><tr><th>Shot</th><th>Kept</th><th>Faces</th><th>Checks</th></tr>%s</table>%s</html>'
+            % (STYLE, e(title or 'Film'), state, e(sentence), ''.join(lines), _continuity(continuity)))
+
+
+def _continuity(found):
+    if not found:
+        return ''
+    e = html.escape
+    lines = ''.join('<div class="dip">%s</div>' % e(f.get('text') or '') for f in found.get('flags') or ())
+    lines += ''.join('<div><small>%s</small></div>' % e(n) for n in found.get('notes') or ())
+    return '<h2>Continuity</h2>%s' % (lines or '<span class="pass">Every cut matches.</span>')

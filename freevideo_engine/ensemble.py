@@ -109,24 +109,77 @@ def card_voice(card):
     return name if isinstance(name, str) else None
 
 
-def plan(cards, links, opening, voices=False):
-    """The reference pictures in order (opening first) and the subject definitions that name them; with `voices`,
-    each card's voice clip is named as <Audio N> (plan 6.4; card_voice gives the files, in the same order)."""
-    pictures, lines, heard = [opening], [], 0
-    for number, card in enumerate(cards, 1):
+MAX_PEOPLE = 4      # 1 opening + 4 faces fit the nine pictures with room for seconds; three hold faces best
+TRAITS = 200        # characters of a card's description written after the name
+
+
+def traits(card):
+    """The card's description, trimmed to about TRAITS characters at a sentence or comma boundary; '' when it has none.
+    H3 Ref2V guides (stable-diffusion-art.com, malcolmrey) and the Films path agree: a name plus a picture alone often
+    gives a generic or swapped face, the written traits help hold it (11 Dec 2026)."""
+    text = re.sub(r'\s+', ' ', str(card.get('description') or '')).strip().rstrip('.')
+    if len(text) <= TRAITS:
+        return text
+    cut = text[:TRAITS]
+    for mark in ('. ', ', ', '; '):
+        if mark in cut:
+            return cut[:cut.rfind(mark)].rstrip(' .,;')
+    return cut[:cut.rfind(' ')].rstrip(' .,;') if ' ' in cut else cut
+
+
+def picture_plan(cards, links, opening):
+    """(pictures, roles, outfit_only): the reference pictures in order, each card's {face, second, outfit} picture
+    numbers (outfit may equal face), and the names that are outfit stills only (never a face).
+
+    Filled in passes, every face before any second photo, every second before any outfit: filling person by person ran
+    out of the nine slots, so a third person lost their outfit and a fourth crashed with no face at all (11 Dec 2026).
+    Duplicates go within a card first, so a second photo that is the face file is never labelled as a second face."""
+    wanted = []
+    for card in cards:
         face, second, outfit = card_pictures(card, links.get(card['id']))
         if face is None:
             raise ValueError('%s has no face or front photo on the card.' % card['name'])
-        tags = []
-        for name in (face, second, outfit):
+        wanted.append(dict(face=face, second=second if second != face else None,
+                           outfit=outfit if outfit != face else None, doubles=outfit == face))
+    pictures = [opening]
+    for role in ('face', 'second', 'outfit'):
+        for want in wanted:
+            name = want[role]
             if name and name not in pictures and len(pictures) < MAX_REFERENCES:
                 pictures.append(name)
-                tags.append(pictures.index(name) + 1)
-        words = '<Subject %d> is %s: face <Picture %d>' % (number, card['name'], tags[0])
-        if len(tags) > 1 and second:
-            words += ' and <Picture %d>' % tags[1]
-        if outfit and outfit in pictures:
-            words += ', outfit exactly as in <Picture %d>' % (pictures.index(outfit) + 1)
+    roles = []
+    for want in wanted:
+        number = {role: pictures.index(want[role]) + 1 for role in ('face', 'second', 'outfit')
+                  if want[role] and want[role] in pictures}
+        if 'face' not in number:
+            raise ValueError('Too many pictures for one shot.')
+        if want['doubles']:
+            number['outfit'] = number['face']
+        roles.append(number)
+    faces = {want['face'] for want in wanted} | {want['second'] for want in wanted if want['second']}
+    outfit_only = {want['outfit'] for want in wanted if want['outfit'] and want['outfit'] not in faces}
+    return pictures, roles, outfit_only
+
+
+def plan(cards, links, opening, voices=False, text=''):
+    """The reference pictures in order (opening first) and the subject definitions that name them; with `voices`,
+    each card's voice clip is named as <Audio N> (plan 6.4; card_voice gives the files, in the same order). `text`, the
+    user's prompt, may place a named person on the left or right of the frame."""
+    from .agent.screen import side_of
+    pictures, roles, _ = picture_plan(cards, links, opening)
+    lines, heard = [], 0
+    for number, (card, role) in enumerate(zip(cards, roles), 1):
+        words = '<Subject %d> is %s' % (number, card['name'])
+        if traits(card):
+            words += ' (%s)' % traits(card)
+        words += ': face <Picture %d>' % role['face']
+        if 'second' in role:
+            words += ' and <Picture %d>' % role['second']
+        if 'outfit' in role:
+            words += ', outfit exactly as in <Picture %d>' % role['outfit']
+        side = side_of(text, card['name']) if text else None
+        if side:
+            words += ', on the %s of the frame' % side
         if voices and card_voice(card) and heard < MAX_VOICES:
             heard += 1
             words += ', voice <Audio %d>' % heard
@@ -135,6 +188,31 @@ def plan(cards, links, opening, voices=False):
             'exactly on <Picture 1>, with the same framing, set, light, clothes and faces, and everyone moves on from where '
             'they stand in it.\n\n')
     return pictures, head
+
+
+HEADERS = re.compile(r'^(summary|retention_analysis|detailed_description):', re.M)
+
+
+def sections(cards, text, voices=False):
+    """The user's plain prompt laid out as the Films path lays out a reference prompt (summary, retention_analysis,
+    detailed_description), with names as <Subject N>; the same wording as Films (drama.kept_line / voice_line). Text that
+    already has these headers is the user's own layout and is kept as written."""
+    from .agent.drama import kept_line, summary_of, voice_line
+    if not text.strip() or HEADERS.search(text):
+        return text
+    body = text
+    for number, card in sorted(enumerate(cards, 1), key=lambda pair: -len(pair[1]['name'])):
+        if card['name'].strip():
+            body = re.sub(r'(?<![\w<])%s(?!\w)' % re.escape(card['name'].strip()), '<Subject %d>' % number, body, flags=re.I)
+    first = re.split(r'(?<=[.!?])\s', summary_of(body.strip().split('\n')[0]), maxsplit=1)[0]
+    lines = [kept_line(number) for number in range(1, len(cards) + 1)]
+    heard = 0
+    for number, card in enumerate(cards, 1):
+        if voices and card_voice(card) and heard < MAX_VOICES:
+            heard += 1
+            lines.append(voice_line(heard, number))
+    return ('summary: ' + first + '\n\nretention_analysis:\n' + '\n'.join(lines) +
+            '\n\ndetailed_description:\n' + body.strip())
 
 
 def build_package():
@@ -205,16 +283,20 @@ def prepare(output_root, input_root, card_ids, opening, text, voices=False):
         cards.append(card)
     if len(cards) < 2:
         raise ValueError('An ensemble shot needs at least two character cards.')
+    if len(cards) > MAX_PEOPLE:
+        raise ValueError('An Ensemble shot holds up to four people; three is the most reliable.')
     from .lora_studio.cast_loras import read_links
     links = read_links(input_root)
-    pictures, head = plan(cards, links, opening, voices)
-    outfits = {card_pictures(c, links.get(c['id']))[2] for c in cards}
+    pictures, head = plan(cards, links, opening, voices, text)
+    # Only the opening picture and outfit-only stills get neutral blacks: a face picture doubling as the outfit (no LoRA
+    # frames, front photo only) was swapped for its neutral copy before (11 Dec 2026).
+    outfits = picture_plan(cards, links, opening)[2]
     for i, name in enumerate(pictures):
         if i == 0 or name in outfits:
             pictures[i] = neutral_copy(input_root, name)
         elif not (input_root / name).resolve().is_relative_to(input_root.resolve()) or not (input_root / name).is_file():
             raise ValueError('Picture not found in the input folder: %s' % name)
-    return pictures, head + text, cards
+    return pictures, head + sections(cards, text, voices), cards
 
 
 class Runs:
@@ -310,8 +392,10 @@ def run(url, output_root, input_root, body, identity, update=lambda **v: None, w
         build_package()
         camera = None
         if body.get('camera'):
-            from .camera_paths import guide
+            from .camera_paths import guide, guide_info
             camera = guide(input_root, pictures[0], body['camera'], seconds, width, height)
+            if guide_info(input_root, camera).get('depth_source') != 'model':
+                update(camera_note='Depth model not downloaded, so the camera move is flatter.')
         heard = [card_voice(c) for c in cards if card_voice(c)][:MAX_VOICES]
         g = engine_graph(prompt, pictures, width, height, seconds, seed, camera, heard)
         library = Path(output_root) / 'FreeVideo'

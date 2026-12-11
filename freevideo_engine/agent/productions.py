@@ -62,6 +62,7 @@ class Productions(_BoardMixin, _PlanningMixin, _DirectorMixin, _FinishMixin, _Re
         self._clearing = set()   # films whose spare takes are being deleted
         self._scoring = set()
         self._looking = set()
+        self._continuing = set()   # (film, join) whose continuity check runs (productions_finish._continuity)
         # note(session, event) writes what the built-in director did into the film's conversation.
         self.note = None
         # The built-in director of each film runs on its own thread: {id: (thread, revision it stopped at or None)}.

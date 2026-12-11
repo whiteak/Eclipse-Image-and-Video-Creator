@@ -171,6 +171,7 @@ class _DirectorMixin:
         if draft != record:
             self._save(draft)
         self._projects(identity)
+        self._sound(identity)
         self._brand(identity)
         self._master(identity)
         self._notify(identity)

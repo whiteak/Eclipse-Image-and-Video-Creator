@@ -84,6 +84,20 @@ def warnings(play, cards, *, faces=True, speech=True):
                      'Give the laugh to a close-up of one person instead.'
                      % ('One shot' if len(feeling) == 1 else '%d shots' % len(feeling),
                         'asks' if len(feeling) == 1 else 'ask', _list(feeling)))
+    # A conversation over cuts with no sides written: the singles cannot be turned toward each other (drama.single_eye_line,
+    # 11 Dec 2026), so their eyes may not meet when cut together.
+    scenes = {}
+    for shot in shots:
+        if isinstance(shot.get('scene'), str) and shot['scene']:
+            for key in dict.fromkeys(drama._speakers(play, shot)):
+                scenes.setdefault(shot['scene'], {}).setdefault(key, set()).add(shot['id'])
+    for scene, talkers in scenes.items():
+        if len(talkers) < 2 or len(set().union(*talkers.values())) < 2:
+            continue
+        sides = drama.sides_of_scene(play, scene)
+        if any(sides.get(key) not in ('left', 'right') for key in talkers):
+            found.append('Say who stands left and who stands right in the "%s" scene\'s blocking, so the single shots look '
+                         'at each other.' % scene)
     # A look preset with a style that already says how the picture looks: the preset is left out (drama.preset_skipped).
     skipped = drama.preset_skipped(play)
     if skipped:

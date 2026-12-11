@@ -47,14 +47,27 @@ def sample_frames(video, count, width=256):
     return rows
 
 
+WARM_LIMIT = 12.       # cut to cut: 0-255 red-minus-blue difference flagged (first guess, 11 Dec 2026, like the two above)
+
+
 def colour_flags(shots):
-    """shots: [{name, sat, luma}] in film order; flags the ones off the film's median."""
+    """shots: [{name, sat, luma, scene?}] in film order; flags the ones off the median of their scene when the scene has
+    three or more shots, else off the film's median (11 Dec 2026: a darker night scene was flagged as wrong against a lit
+    day scene)."""
     import numpy as np
     flags = []
-    sats = [s['sat'] for s in shots if s['sat'] is not None]
-    sat_mid = float(np.median(sats)) if sats else None
-    luma_mid = float(np.median([s['luma'] for s in shots]))
+
+    def middles(group):
+        sats = [s['sat'] for s in group if s['sat'] is not None]
+        return (float(np.median(sats)) if sats else None), float(np.median([s['luma'] for s in group]))
+    film = middles(shots)
+    by_scene = {}
+    for shot in shots:
+        if shot.get('scene'):
+            by_scene.setdefault(shot['scene'], []).append(shot)
     for number, shot in enumerate(shots, 1):
+        group = by_scene.get(shot.get('scene')) or ()
+        sat_mid, luma_mid = middles(group) if len(group) >= 3 else film
         if sat_mid and shot['sat'] is not None and abs(shot['sat'] / sat_mid - 1) > SAT_LIMIT:
             change = shot['sat'] / sat_mid - 1
             flags.append(dict(check='colour', shot=number, text='Shot %d: skin %d%% %s saturated than the rest of the film.'
@@ -63,6 +76,38 @@ def colour_flags(shots):
             flags.append(dict(check='brightness', shot=number, text='Shot %d is %s than the rest of the film (%.0f vs %.0f).'
                               % (number, 'brighter' if shot['luma'] > luma_mid else 'darker', shot['luma'], luma_mid)))
     return flags
+
+
+def cut_flags(shots):
+    """Cut to cut, inside one scene only: the end of shot N against the start of shot N+1 (warmth, brightness, skin
+    saturation). shots: [{scene, start: {warm, luma, sat}, end: {...}}] in film order. A jump between two neighbours
+    that both sit near the film's median passed the median check (11 Dec 2026)."""
+    flags = []
+    for number in range(1, len(shots)):
+        before, after = shots[number - 1], shots[number]
+        if not before.get('scene') or before.get('scene') != after.get('scene'):
+            continue
+        a, b = before['end'], after['start']
+        cut = 'Cut %d to %d: shot %d is noticeably ' % (number, number + 1, number + 1)
+        if abs(b['warm'] - a['warm']) > WARM_LIMIT:
+            flags.append(dict(check='cut_colour', shot=number + 1,
+                              text=cut + '%s than the end of shot %d.' % ('warmer' if b['warm'] > a['warm'] else 'cooler', number)))
+        if abs(b['luma'] - a['luma']) > LUMA_LIMIT:
+            flags.append(dict(check='cut_brightness', shot=number + 1,
+                              text=cut + '%s than the end of shot %d.' % ('brighter' if b['luma'] > a['luma'] else 'darker', number)))
+        elif a.get('sat') and b.get('sat') and abs(b['sat'] / a['sat'] - 1) > SAT_LIMIT:
+            flags.append(dict(check='cut_colour', shot=number + 1,
+                              text=cut + 'more saturated in skin than the end of shot %d.' % number if b['sat'] > a['sat']
+                              else cut + 'less saturated in skin than the end of shot %d.' % number))
+    return flags
+
+
+def edge(rgb):
+    """{warm, luma, sat} of one RGB frame, for cut_flags."""
+    sat, luma = skin_colour([rgb])
+    import numpy as np
+    pixels = rgb.astype(np.float32)
+    return dict(warm=float((pixels[..., 0] - pixels[..., 2]).mean()), luma=luma, sat=sat)
 
 
 def sides(track_by_name, seconds, at_end):
@@ -159,11 +204,16 @@ def order(output_root, identities):
     return sorted(identities, key=lambda i: (take_folder(output_root, i) / 'video.mp4').stat().st_mtime)
 
 
-def check(output_root, input_root, identities, service=None):
-    """Continuity across the takes; with `service` (the picture reader) also set and wardrobe at each cut."""
+def check(output_root, input_root, identities, service=None, *, ordered=True, scenes=None):
+    """Continuity across the takes in the order given (a film's shot order); with `service` (the picture reader) also set
+    and wardrobe at each cut. ordered=False (takes picked by hand in the library): the order they were made in.
+    It used to always reorder by file time, so a shot reshot after shot 5 was checked as the last shot (11 Dec 2026).
+    scenes: each take's scene name (or None), for the scene medians and the cut-to-cut check."""
     import av
     from . import take_folder
-    identities = order(output_root, identities)
+    if not ordered:
+        identities = order(output_root, identities)
+    scenes = list(scenes) if scenes else [None] * len(identities)
     shots, ends = [], []
     for identity in identities:
         video = take_folder(output_root, identity) / 'video.mp4'
@@ -173,9 +223,15 @@ def check(output_root, input_root, identities, service=None):
             raise ValueError('A take is too short or its frame count is unknown.')
         rows = sample_frames(video, count)
         sat, luma = skin_colour([rgb for _, rgb, _ in rows])
-        shots.append(dict(id=identity, sat=None if sat is None else round(sat, 3), luma=round(luma, 1)))
+        shots.append(dict(id=identity, sat=None if sat is None else round(sat, 3), luma=round(luma, 1),
+                          scene=scenes[len(shots)] if len(shots) < len(scenes) else None,
+                          start=edge(rows[0][1]), end=edge(rows[-1][1])))
         ends.append((rows[0][2], rows[-1][2]))
-    flags = colour_flags(shots)
+    flags = colour_flags(shots) + cut_flags(shots)
+    for shot in shots:
+        shot.pop('start'), shot.pop('end')
+        if shot['scene'] is None:
+            shot.pop('scene')
     notes = []
     # Screen direction: only takes with two or more cast characters can cross the line.
     directions = [screen_sides(output_root, input_root, identity) for identity in identities]

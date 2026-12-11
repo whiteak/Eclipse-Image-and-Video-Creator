@@ -16,7 +16,7 @@ import threading
 import time
 import uuid
 
-from . import backends, pack
+from . import backends, dots, pack
 from ..disk_space import ran_out
 from ..prompt_vlm.service import Worker
 
@@ -151,7 +151,7 @@ class Service:
         speech = self.speech_state()
         if speech and not speech[0]:
             state['ready'], state['bytes'] = False, state['bytes'] + speech[1]
-        return dict(ready=state['ready'], model=pack.NAME, license=state['license'], bytes=state['bytes'],
+        return dict(ready=state['ready'], dots_ready=dots.ready(), model=pack.NAME, license=state['license'], bytes=state['bytes'],
                     published=state['published'], supported=state['supported'], busy=self.busy(), backends=backends.names())
 
     @staticmethod
@@ -192,9 +192,9 @@ class Service:
             if not isinstance(value, dict) or value.get('accept_download') is not True:
                 raise ValueError('consent_required')
         else:
-            if not pack.settle(root):
-                raise ValueError('model_missing')
             value = request(value)
+            if not (dots.ready() if value.get('backend') == 'dots' else pack.settle(root)):
+                raise ValueError('model_missing')
             for item in [value.get('reference')] + [line.get('reference') for line in value['lines']]:
                 if item:
                     item['path'] = item['file'] if trusted and os.path.isabs(item['file']) else self.resolve(item['file'])
@@ -372,10 +372,15 @@ class Service:
         return env
 
     @staticmethod
-    def spawn(root, machine, env, descriptor=None):
+    def spawn(root, machine, env, descriptor=None, backend=None):
         from .. import processes
-        command = processes.module_command('freevideo_engine.dubbing.worker', pack.directory(root), pack.runtime_path(root) or '')
-        command[0] = machine['comfy_python']
+        if backend == 'dots':
+            # dots.tts runs in its own Python (dots.py) and needs no downloaded runtime folder.
+            command = processes.module_command('freevideo_engine.dubbing.worker', dots.model_folder(), '')
+            command[0] = str(dots.own_python())
+        else:
+            command = processes.module_command('freevideo_engine.dubbing.worker', pack.directory(root), pack.runtime_path(root) or '')
+            command[0] = machine['comfy_python']
         return processes.popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
                                pass_fds=() if descriptor is None else (descriptor,),
@@ -427,7 +432,7 @@ class Service:
                 else:
                     raise ValueError(made)
             job['lines'].append(row)
-        session = Worker(self.spawn(root, machine, env, descriptor))
+        session = Worker(self.spawn(root, machine, env, descriptor, value.get('backend')))
         child = session.process
         self.process = child
         result = {}

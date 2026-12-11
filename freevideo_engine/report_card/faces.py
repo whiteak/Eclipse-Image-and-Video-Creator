@@ -99,7 +99,7 @@ def main():
                 entry['angle'] = round(angled[name], 3)
             row.append(entry)
         samples.append(dict(t=round(index / fps, 3), faces=row))
-    mouth = []
+    mouth, mouths = [], []
     if job.get('mouth'):   # [first, last] frame: lip opening of the biggest face on every frame, for the lip-sync check
         lips = FaceAnalysis(allowed_modules=['detection', 'landmark_2d_106'], **pack)
         lips.prepare(ctx_id=-1, det_size=(640, 640))
@@ -110,12 +110,18 @@ def main():
             if not ok:
                 break
             faces = lips.get(image)
+
+            def opening(face):
+                k = face.landmark_2d_106
+                return round(float(np.linalg.norm(k[71] - k[53]) / np.linalg.norm(k[1] - k[17])), 4)
+            # Every face's mouth too (11 Dec 2026), so a two-person take can tie each mouth to a name (report_card.lips).
+            mouths.append([dict(box=[round(float(v)) for v in face.bbox], open=opening(face)) for face in faces])
             if not faces:
                 mouth.append(None)
                 continue
-            k = max(faces, key=lambda f: f.bbox[2] - f.bbox[0]).landmark_2d_106
-            mouth.append(round(float(np.linalg.norm(k[71] - k[53]) / np.linalg.norm(k[1] - k[17])), 4))
-    json.dump(dict(fps=fps, frames=frames, width=width, height=height, refs=used, samples=samples, mouth=mouth), sys.stdout)
+            mouth.append(opening(max(faces, key=lambda f: f.bbox[2] - f.bbox[0])))
+    json.dump(dict(fps=fps, frames=frames, width=width, height=height, refs=used, samples=samples, mouth=mouth,
+                   mouths=mouths), sys.stdout)
 
 
 if __name__ == '__main__':

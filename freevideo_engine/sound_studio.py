@@ -200,8 +200,15 @@ class Effects:
     def _view(job):
         return {key: job[key] for key in ('id', 'state', 'phase', 'reason', 'result', 'text', 'seconds')}
 
+    # foley.Foley (11 Dec 2026) reuses this queue with its own request check, worker and job.
+    validate = staticmethod(validate)
+    WORKER = 'sound_effects_worker.py'
+
+    def _command(self):
+        return [str(own_python()), '-I', str(Path(__file__).with_name(self.WORKER))]
+
     def submit(self, body):
-        request = validate(body)
+        request = self.validate(body)
         if not self.is_ready():
             raise Busy('not_set_up')
         hexid = secrets.token_hex(16)
@@ -279,7 +286,7 @@ class Effects:
         """Runs the model in its own process. A cancel, or a render that starts, stops it at once: the card is never
         shared. Returns (state, process output): state is 'done', 'cancelled', 'preempted' or 'timeout'."""
         flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
-        process = self.spawn([str(own_python()), '-I', str(Path(__file__).with_name('sound_effects_worker.py'))],
+        process = self.spawn(self._command(),
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, creationflags=flags)
         sent, began = json.dumps(request), time.monotonic()
         while True:
@@ -353,8 +360,11 @@ def library(output_root):
             note = {}
         relative = path.relative_to(root).as_posix()
         if _SFX.fullmatch(relative):
-            rows.append(dict(kind='effect', id=relative, name=str(note.get('text') or 'Sound effect')[:MAX_TEXT],
-                             seconds=note.get('seconds'), made=note.get('made') or path.stat().st_mtime))
+            row = dict(kind='effect', id=relative, name=str(note.get('text') or 'Sound effect')[:MAX_TEXT],
+                       seconds=note.get('seconds'), made=note.get('made') or path.stat().st_mtime)
+            if note.get('kind') == 'foley' and path.with_name('video.mp4').is_file():
+                row['video'] = path.with_name('video.mp4').relative_to(root).as_posix()   # "Match a video": the clip with it
+            rows.append(row)
     for path in (root / MUSIC_FOLDER).glob('*.mp4'):
         relative = path.relative_to(root).as_posix()
         if _MUSIC.fullmatch(relative):

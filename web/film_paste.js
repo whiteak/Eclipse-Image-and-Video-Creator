@@ -23,11 +23,12 @@ Reply with the JSON only: no comments, no explanation.
   "aspect": "9:16",
   "quality": "medium",
   "style": "The look of the whole film, said once and used in every shot: live-action or animated, era, place, light, colour and camera. Eclipse adds no look of its own",
+  "blocking": {"front door": "Ava stands left, James right, facing each other across the doorway; the camera is on the street side"},
   "characters": {
     "ava": {"name": "Ava", "look": "age, hair, face, exact clothes and colours", "voice": "calm, clear", "height_cm": 168, "card": "Ava"}
   },
   "shots": [
-    {"id": "arrival", "seconds": 8, "framing": "medium shot, waist up",
+    {"id": "arrival", "scene": "front door", "seconds": 8, "framing": "medium shot, waist up",
      "action": "What happens, second by second, in plain visible terms. Use the characters' names.",
      "camera": "One camera move, or a still camera",
      "lines": [{"who": "ava", "line": "Welcome to the opening night.", "how": "says clearly and slowly"}],
@@ -35,7 +36,7 @@ Reply with the JSON only: no comments, no explanation.
      "set": "The place at the start of the shot with nobody in it: e.g. the closed black front door of a modern mansion at night, black marble wall, two wall lamps",
      "end": "Only when the shot changes something: how its last frame looks, e.g. the door now open, James in the doorway",
      "end_set": "With end only: the place at the end, nobody in it, e.g. the same door now wide open, a softly lit foyer inside"},
-    {"id": "inside", "seconds": 10, "continue": true, "framing": "medium close-up", "action": "...", "camera": "..."},
+    {"id": "inside", "scene": "front door", "seconds": 10, "continue": true, "framing": "medium close-up", "action": "...", "camera": "..."},
     {"id": "app-booking", "screen": "booking.mp4", "seconds": 3, "over": "inside", "line": 1}
   ]
 }
@@ -74,6 +75,8 @@ Rules:
 - A person with a line starts speaking as the shot opens and faces the same way through the line, still natural
   and alive (blinks, breathing, small expressions), never stiff: write a pause, a look away or a head movement before
   or during the line only when the story needs it.
+- Give every shot a "scene": a short name for the place ("kitchen"). Shots with the same scene are drawn in the same set,
+  even after a cut, so write the same "set" words for them.
 - Make the film flow: shots in one place use the same "set" words, the same light and the same "sound" bed, and each
   shot picks up where the last one ended (her line, then his reaction to it). Vary the framing from shot to shot
   (wide, then medium, then close) instead of repeating one framing.
@@ -85,6 +88,8 @@ Rules:
   needs them in one frame, waist-up, turned partly toward each other in three-quarter view and looking at each other
   while they talk, so both faces are seen. Never have two people talking to each other look into the camera, and avoid
   full profile (side-on faces).
+- In "blocking", say for each scene who stands left and who stands right. Eclipse turns each single shot's eyes toward
+  the other person, so do not write where the eyes go in a single shot of a conversation yourself.
 - Keep the camera almost static or moving slowly; one small, natural action per shot.
 - A spoken line: "how": "says clearly and slowly", then the words in "line".
 - Keep each character's look identical in every shot unless the story changes it.
@@ -184,6 +189,7 @@ export function applyFinish(play, finish) {
     if (finish.camera) play.camera_look = finish.camera; else if (finish.camera === '') delete play.camera_look;
     if (finish.skin) play.match_skin = true; else delete play.match_skin;
     if (finish.shine) play.skin_shine = true; else delete play.skin_shine;
+    if (finish.sound) play.finish_sound = true; else if (finish.sound === false) delete play.finish_sound;
     if (finish.brand) play.brand = finish.brand; else if (finish.brand === '') delete play.brand;   // undefined: the script's own stands
     if (finish.master) play.master = finish.master;
     if (finish.score) play.score = finish.score; else if (finish.score === '') delete play.score;
@@ -240,6 +246,12 @@ function finishPicker(t) {
     const shine = el('input'); shine.type = 'checkbox'; shine.checked = false;
     shineWrap.title = t('Tones down bright, oily-looking shine on skin only, in waist-up and wider shots; chest-up close-ups and the rest of the picture stay as filmed.', '只在腰部以上及更宽的镜头中减弱皮肤油光；胸部以上特写和画面其他部分不变。');
     shineWrap.append(shine, el('span', t('Soften skin shine', '减弱皮肤油光'))); row.append(shineWrap);
+    // An option, never a default (11 Dec 2026): the editor's sound finish run on the joined film, saved as a mixed copy.
+    const soundWrap = el('label'); soundWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
+    const sound = el('input'); sound.type = 'checkbox'; sound.checked = !!saved.sound;
+    soundWrap.title = t('After the film is joined, its sound is finished as in the editor: dialogue evened out, the room sound steadier across cuts, the score (if the script has one) under the speech, one loudness. Saved as a second copy; the plain film stays.',
+        '成片后像剪辑器一样做声音收尾：对白音量一致、剪接处环境声更连贯、配乐（剧本有时）让开对白、统一响度。另存一份，原片保留。');
+    soundWrap.append(sound, el('span', t('Finish the sound: even dialogue, steady background, score under speech', '声音收尾：对白音量一致、背景声连贯、配乐让开对白'))); row.append(soundWrap);
     const barsWrap = el('label'); barsWrap.style.cssText = 'display:flex;gap:6px;align-items:center';
     const bars = el('input'); bars.type = 'checkbox'; bars.checked = !!saved.letterbox;
     barsWrap.title = t('Black bars top and bottom for a 2.39:1 cinema frame. Only on wide (16:9) films.', '上下黑边，2.39:1 电影画幅。仅用于横屏影片。');
@@ -301,7 +313,7 @@ function finishPicker(t) {
         brandWrap.style.display = 'flex'; syncScore();
     }).catch(() => { /* The brand list could not be read: the picker stays hidden. */ });
     const value = () => ({transition: transition.value, look: look.value, letterbox: bars.checked, master: master.value,
-        camera: camera.value, skin: skin.checked, shine: shine.checked,
+        camera: camera.value, skin: skin.checked, shine: shine.checked, sound: sound.checked,
         ...(brandWrap.style.display === 'none' || brand.value === '__new' ? {} : {brand: brand.value}),
         ...(scoreWrap.style.display === 'none' ? {} : {score: score.value.trim(), captions: captions.value, motion: motion.value,
             appLine: appLine.value.trim()})});

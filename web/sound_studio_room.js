@@ -19,10 +19,11 @@ export function soundURL(id) {
 /** The words for why a sound was not made. */
 export function reasonText(t, reason) {
     const known = {
-        not_set_up: t('Set up sound effects first.', '请先安装音效功能。'),
+        not_set_up: t('Set it up first.', '请先安装。'),
+        licence_not_accepted: t('Accept the licence to set it up.', '请先接受许可再安装。'),
         busy: t('Too many sounds are waiting. Try again when one finishes.', '排队的声音太多，请稍后再试。'),
         gpu_busy: t('The graphics card stayed busy with a render. Try again when it finishes.', '显卡一直在渲染，请在渲染结束后再试。'),
-        out_of_memory: t('The graphics card ran out of memory. Close other renders and try again.', '显存不足，请关闭其他渲染后再试。'),
+        out_of_memory: t('The graphics card ran out of memory. Close other programs using it, or try a shorter part.', '显存不足，请关闭其他占用显卡的程序，或尝试更短的片段。'),
         unsupported: t('Music is not available on this installation.', '此安装无法生成音乐。'),
         disk_space: t('The disk is full.', '磁盘已满。'),
     };
@@ -88,6 +89,113 @@ function effectsTab(t, refresh) {
         if (text.length < 3) { status.textContent = t('Describe the sound first.', '请先描述声音。'); return; }
         make.disabled = true; player.hidden = true; status.textContent = t('Starting…', '正在开始…');
         const response = await post('/freevideo/sound-studio/effects', {text, seconds: Math.min(30, Math.max(1, Number(seconds.value) || 5))}).catch(() => null);
+        const found = await response?.json().catch(() => null);
+        if (!response?.ok || !found?.job) { status.textContent = found?.message || reasonText(t, found?.reason); make.disabled = false; return; }
+        follow(found.job.id);
+    };
+    readSetup();
+    return {box, stop: () => { alive = false; clearTimeout(timer); }};
+}
+
+const MATCH_PHASES = t => ({environment: t('Making its own Python…', '正在创建独立环境…'), packages: t('Installing PyTorch and its packages (several minutes)…', '正在安装 PyTorch 和依赖（需几分钟）…'),
+    model: t('Downloading the model (about 14 GB)…', '正在下载模型（约 14 GB）…')});
+
+/** "Match a video" (11 Dec 2026): sound effects timed to a saved clip by HunyuanVideo-Foley (freevideo_engine/foley.py).
+ *  Nothing is downloaded until the licence card's button is pressed. */
+function matchTab(t, refresh) {
+    const box = el('section', 'fv-sound-tab');
+    const setup = el('div', 'fv-sound-setup');
+    const form = el('div', 'fv-sound-form');
+    const clip = el('select'); clip.setAttribute('aria-label', t('Video', '视频'));
+    const thumb = el('img', 'fv-sound-thumb'); thumb.alt = ''; thumb.hidden = true;
+    const words = el('textarea'); words.rows = 2; words.maxLength = 300;
+    words.placeholder = t('What to hear (optional): footsteps on wooden floor, a mug set down', '想听到什么（可选）：木地板上的脚步声、放下杯子');
+    const start = el('input'); start.type = 'number'; start.min = 0; start.step = 0.5; start.value = 0;
+    const seconds = el('input'); seconds.type = 'number'; seconds.min = 1; seconds.max = 15; seconds.value = 8;
+    const from = el('label', null, t('From second ', '起始秒 ')); from.append(start);
+    const long = el('label', null, t('Seconds (up to 15) ', '秒数（最多 15）')); long.append(seconds);
+    const make = el('button', 'fv-primary', t('Make', '生成')); make.type = 'button';
+    const stop = el('button', 'fv-quiet', t('Cancel', '取消')); stop.type = 'button'; stop.hidden = true;
+    const status = el('p', 'fv-sound-status'); status.setAttribute('role', 'status');
+    const player = el('video'); player.controls = true; player.hidden = true; player.className = 'fv-sound-video';
+    const picked = el('div', 'fv-sound-row'); picked.append(clip, thumb);
+    const times = el('div', 'fv-sound-row'); times.append(from, long);
+    const buttons = el('div', 'fv-sound-row'); buttons.append(make, stop);
+    form.append(picked, words, times, buttons, status, player);
+    box.append(setup, form);
+    let timer = null, alive = true;
+
+    async function readSetup() {
+        const found = await api.fetchApi('/freevideo/sound-studio/foley').then(r => r.json()).catch(() => null);
+        if (!alive) return;
+        const state = found?.setup || {};
+        setup.replaceChildren();
+        form.hidden = !state.ready;
+        if (state.ready) { loadClips(); return; }
+        const running = MATCH_PHASES(t)[state.phase];
+        setup.append(el('p', null, t('Match a video watches a clip and makes sound effects in time with it: footsteps, a door, a cup set down. It uses HunyuanVideo-Foley by Tencent. Setting it up downloads about 30 GB once.',
+            '“匹配视频”会观看片段并生成与画面同步的音效：脚步、开门、放下杯子。它使用腾讯的 HunyuanVideo-Foley。首次安装需下载约 30 GB。')));
+        if (running) { setup.append(el('p', 'fv-sound-status', running)); timer = setTimeout(readSetup, 4000); return; }
+        const terms = el('ul', 'fv-sound-terms');
+        for (const line of [
+            t('Covers Australia (not the EU, the UK or South Korea).', '适用于澳大利亚（不含欧盟、英国和韩国）。'),
+            t('Commercial use is allowed: you can sell videos with these sounds.', '允许商用：可以出售带有这些声音的视频。'),
+            t('Tencent claims no rights in the sounds you make.', '腾讯对你生成的声音不主张任何权利。'),
+            t('Posting publicly? Tencent asks that AI-made content is marked as AI-made.', '公开发布时，腾讯要求标明内容由 AI 生成。'),
+            t('The sounds must not be used to train other AI models.', '这些声音不得用于训练其他 AI 模型。'),
+        ]) terms.append(el('li', null, line));
+        const link = el('a', null, t('Read the full licence', '阅读完整许可')); link.href = found?.licence_url || 'https://huggingface.co/tencent/HunyuanVideo-Foley/blob/main/LICENSE';
+        link.target = '_blank'; link.rel = 'noopener';
+        setup.append(terms, link);
+        if (state.phase === 'failed') setup.append(el('p', 'fv-sound-error', t('Set up did not finish: ', '安装未完成：') + (state.error || '')));
+        const go = el('button', 'fv-primary', t('Accept Tencent\'s licence and set up', '接受腾讯许可并安装')); go.type = 'button';
+        go.onclick = async () => { go.disabled = true; await post('/freevideo/sound-studio/foley/setup', {accept: true}).catch(() => null); readSetup(); };
+        setup.append(go);
+    }
+
+    async function loadClips() {
+        if (clip.options.length) return;
+        const found = await api.fetchApi('/freevideo/library?limit=48').then(r => r.json()).catch(() => null);
+        if (!alive) return;
+        const items = found?.items || [];
+        if (!items.length) { status.textContent = t('No videos in the library yet.', '视频库里还没有视频。'); make.disabled = true; return; }
+        for (const item of items) {
+            const length = item.geometry?.seconds;
+            const option = el('option', null, new Date(item.created_at).toLocaleString() + (length ? ' · ' + Math.round(length * 10) / 10 + ' s' : ''));
+            option.value = item.id; option.dataset.seconds = length || '';
+            clip.append(option);
+        }
+        clip.onchange = () => {
+            thumb.src = api.apiURL('/freevideo/library/thumbnail?' + new URLSearchParams({id: clip.value})); thumb.hidden = false;
+            const length = Number(clip.selectedOptions[0]?.dataset.seconds) || 0;
+            if (length) { start.max = Math.max(0, length - 1); seconds.value = Math.min(15, Math.max(1, Math.floor(length))); }
+        };
+        clip.onchange();
+    }
+
+    async function follow(id) {
+        const found = await api.fetchApi('/freevideo/sound-studio/foley?id=' + encodeURIComponent(id)).then(r => r.json()).catch(() => null);
+        if (!alive) return;
+        const job = found?.job;
+        stop.hidden = !job || !['queued', 'running'].includes(job.state);
+        stop.onclick = async () => { stop.disabled = true; await post('/freevideo/sound-studio/foley/cancel', {id}).catch(() => null); stop.disabled = false; };
+        if (!job || job.state === 'failed') { status.textContent = reasonText(t, job?.reason); make.disabled = false; return; }
+        if (job.state === 'cancelled') { status.textContent = t('Cancelled.', '已取消。'); make.disabled = false; return; }
+        if (job.state === 'done') {
+            status.textContent = t('Done: the sound and the clip with it are in the library.', '完成：声音和带音效的片段已存入声音库。');
+            player.src = api.apiURL(soundURL(job.result.video)); player.hidden = false; make.disabled = false; refresh();
+            return;
+        }
+        status.textContent = job.phase === 'making' ? t('Making the sound (a minute or two)…', '正在生成声音（约一两分钟）…') : t('Waiting for the graphics card…', '正在等待显卡…');
+        timer = setTimeout(() => follow(id), 2000);
+    }
+
+    make.onclick = async () => {
+        if (!clip.value) return;
+        make.disabled = true; player.hidden = true; status.textContent = t('Starting…', '正在开始…');
+        const body = {clip: clip.value, text: words.value.trim(), start: Math.max(0, Number(start.value) || 0),
+            seconds: Math.min(15, Math.max(1, Number(seconds.value) || 8))};
+        const response = await post('/freevideo/sound-studio/foley', body).catch(() => null);
         const found = await response?.json().catch(() => null);
         if (!response?.ok || !found?.job) { status.textContent = found?.message || reasonText(t, found?.reason); make.disabled = false; return; }
         follow(found.job.id);
@@ -176,6 +284,10 @@ function libraryTab(t) {
                     send.textContent = t('In the editor, under Imported', '已在剪辑器的“已导入”中');
                 } catch { send.disabled = false; send.textContent = t('Could not send. Try again', '发送失败，请重试'); }
             };
+            if (sound.video) {   // "Match a video": the clip with the effects under its own sound
+                const watch = el('a', 'fv-quiet', t('Clip with sound', '带音效的片段')); watch.href = api.apiURL(soundURL(sound.video)); watch.target = '_blank';
+                made.append(' · ', watch);
+            }
             const text = el('div', 'fv-sound-text'); text.append(name, made);
             item.append(text, player, send, save, remove);
             list.append(item);
@@ -221,6 +333,7 @@ export function openSoundStudio(t = (en) => en) {
     const library = libraryTab(t);
     const pages = [
         [t('Sound effects', '音效'), effectsTab(t, () => library.load())],
+        [t('Match a video', '匹配视频'), matchTab(t, () => library.load())],
         [t('Music', '音乐'), musicTab(t, () => library.load())],
         [t('Library', '声音库'), library],
         [t('Mix', '混音'), mixTab(t, () => dialog.close())],
