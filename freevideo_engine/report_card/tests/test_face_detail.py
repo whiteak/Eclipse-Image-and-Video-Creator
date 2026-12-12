@@ -237,7 +237,8 @@ class Pasting(unittest.TestCase):
             clip(root / 'b.mp4', 192, 128, 200)
             people = [dict(video=root / 'a.mp4', box=(20, 40, 168, 96), track=[(0., [80, 60, 130, 120])]),
                       dict(video=root / 'b.mp4', box=(300, 30, 252, 144), track=[(0., [400, 60, 470, 140])])]
-            fd.paste(root / 'take.mp4', root / 'out.mp4', people)
+            with mock.patch.dict(os.environ, {'FREEVIDEO_FACE_TONE_MATCH': '0'}):   # flat colours: the gain route
+                fd.paste(root / 'take.mp4', root / 'out.mp4', people)
             with av.open(str(root / 'out.mp4')) as made:
                 self.assertEqual(len(made.streams.audio), 1)
                 frame = next(made.decode(video=0)).to_ndarray(format='rgb24')
@@ -246,6 +247,52 @@ class Pasting(unittest.TestCase):
             self.assertGreater(int(frame[90, 105, 0]), 75)
             self.assertGreater(int(frame[100, 435, 0]), 75)
             self.assertLess(abs(int(frame[300, 600, 0]) - 60), 6)
+
+
+class Blending(unittest.TestCase):
+    """Flow Lock and Tone Match (after FaceRefine Plus)."""
+
+    @staticmethod
+    def face(shift=0, light=0.):
+        import numpy as np
+        ys, xs = np.mgrid[0:128, 0:192].astype(np.float32)
+        xs = xs - shift
+        picture = 128 + 60 * np.sin(xs / 5) * np.cos(ys / 7) + light * (xs - 96) / 96
+        return np.repeat(np.clip(picture, 0, 255)[..., None], 3, -1).astype(np.float32)
+
+    def test_flow_lock_moves_a_drifted_face_back_onto_the_take(self):
+        import numpy as np
+        old, new = self.face(), self.face(shift=3)
+        fixed = fd.flow_lock(old, new, 80)
+        inner = (slice(20, -20), slice(20, -20))
+        self.assertLess(np.abs(fixed - old)[inner].mean(), np.abs(new - old)[inner].mean() * .5)
+
+    def test_flow_lock_never_moves_a_face_further_than_its_reach(self):
+        import numpy as np
+        old = np.zeros((128, 192, 3), np.float32)
+        old[40:80, 40:80] = 255
+        new = np.zeros_like(old)
+        new[40:80, 120:160] = 255                     # a different face, far away: not pulled across the window
+        fixed = fd.flow_lock(old, new, 40)
+        self.assertGreater(fixed[60, 140].mean(), 100)
+
+    def test_tone_match_takes_the_takes_light_and_keeps_the_new_detail(self):
+        import numpy as np
+        old = self.face(light=50) * .2 + 40           # dim, lit from one side, little detail
+        new = self.face() + 30                         # bright, flat light, full detail
+        matched = fd.tone_match(old, new, 80)
+        inner = (slice(30, -30), slice(30, -30))
+        self.assertLess(abs(matched[inner].mean() - old[inner].mean()), 6)
+        self.assertGreater(matched[inner].std(), old[inner].std() * 1.5)
+        self.assertGreater(matched[64, 150].mean() - matched[64, 40].mean(), 10)   # brighter on the lit side
+
+    def test_both_can_be_switched_off_for_the_old_gain(self):
+        import numpy as np
+        old, new = self.face() * .5, self.face(shift=3)
+        mask = np.ones((128, 192, 1), np.float32)
+        with mock.patch.dict(os.environ, {'FREEVIDEO_FACE_FLOW_LOCK': '0', 'FREEVIDEO_FACE_TONE_MATCH': '0'}):
+            out = fd.blend_ready(old, new, mask, 80)
+        np.testing.assert_allclose(out, np.clip(new * .8, 0, 255), atol=.01)
 
 
 if __name__ == '__main__':

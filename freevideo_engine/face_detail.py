@@ -10,8 +10,9 @@ is made, for each cast member with a LoRA linked to their card:
 - that clip is drawn again part of the way by Eclipse's own video node with that person's LoRA alone, at 1.5 times its
   size, listening to the take's own sound, so the lips keep their words (work_upscale's route with the detail
   schedule of refine_schedule: pose, light and movement stay, the features of the face are drawn again);
-- the redrawn face, and only the face, is pasted back over the take through a soft oval, its colour matched to the
-  face it replaces.
+- the redrawn face, and only the face, is pasted back over the take through a soft oval, first moved onto where the
+  take's face is in each frame (Flow Lock, so it does not swim) and given the take's soft light and colour (Tone
+  Match, so the oval has no edge).
 
 The result is kept only for the people whose face score rose; the take's original stays beside it as
 video.before-face.mp4 and Undo puts it back. Nothing here depends on who the people are.
@@ -127,6 +128,78 @@ def oval(w, h, box):
     r = np.sqrt(((xs + .5 - cx) / rx) ** 2 + ((ys + .5 - cy) / ry) ** 2)
     a = np.clip((1 - r) / .3, 0, 1)
     return (a * a * (3 - 2 * a))[..., None]
+
+
+# --- Putting the redrawn face on the take's own ------------------------------------------------------------------
+# Two steps from FaceRefine Plus (AnniCodex, MIT, Dec 2026), written here from its description: Flow Lock and Tone Match.
+
+FLOW_SIDE = 256       # the longer side the flow between the two faces is measured at (finer only adds noise)
+FLOW_SMOOTH = .35     # the flow is blurred by this share of the face's height: the face is moved, its features kept
+FLOW_REACH = .12      # and moved at most this share of the face's height
+TONE_SMOOTH = .25     # Tone Match keeps the take's light softer than this share of the face's height
+
+
+def _switch(name):
+    import os
+    return os.environ.get(name, '1').strip().lower() not in ('0', 'off', 'no', 'false')
+
+
+def flow_lock(old, new, face):
+    """`new` (float h x w x 3) moved onto where the take's face (`old`) is in this frame. The redrawn clip is drawn
+    a little off the take, a different little each frame, which shows as a face that swims on its head; the flow from
+    the take to the redrawn face, blurred to a slow, whole-face move and held to FLOW_REACH, puts it back."""
+    import cv2
+    import numpy as np
+    h, w = old.shape[:2]
+    scale = min(1., FLOW_SIDE / max(h, w))
+    size = (max(8, int(round(w * scale))), max(8, int(round(h * scale))))
+    grey = lambda a: cv2.cvtColor(cv2.resize(np.clip(a, 0, 255).astype(np.uint8), size, interpolation=cv2.INTER_AREA),
+                                  cv2.COLOR_RGB2GRAY)
+    flow = cv2.calcOpticalFlowFarneback(grey(old), grey(new), None, .5, 3, 15, 3, 5, 1.2, 0)
+    sigma = max(1., face * scale * FLOW_SMOOTH)
+    flow = cv2.GaussianBlur(flow, (0, 0), sigma) / scale
+    reach = max(1., face * FLOW_REACH)
+    length = np.sqrt((flow ** 2).sum(-1, keepdims=True))
+    flow = flow * np.minimum(1., reach / np.maximum(length, 1e-6))
+    flow = cv2.resize(flow, (w, h), interpolation=cv2.INTER_LINEAR)
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    return cv2.remap(new, xs + flow[..., 0], ys + flow[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+
+
+def tone_match(old, new, face):
+    """`new` with the take's light and colour: in Lab, the redrawn face keeps its own fine detail (eyes, lips, skin)
+    and takes the take's soft shading, so a face lit from one side stays lit from that side and the oval has no edge."""
+    import cv2
+    import numpy as np
+    h, w = old.shape[:2]
+    scale = min(1., FLOW_SIDE / max(h, w))       # the soft light is smooth: blurred small, then brought back up
+    small = (max(8, int(round(w * scale))), max(8, int(round(h * scale))))
+    sigma = max(1., face * scale * TONE_SMOOTH)
+    lab = lambda a: cv2.cvtColor(np.clip(a, 0, 255).astype(np.float32) / 255, cv2.COLOR_RGB2LAB)
+    soft = lambda a: cv2.resize(cv2.GaussianBlur(cv2.resize(a, small, interpolation=cv2.INTER_AREA), (0, 0), sigma),
+                                (w, h), interpolation=cv2.INTER_LINEAR)
+    a, b = lab(old), lab(new)
+    out = b - soft(b) + soft(a)
+    return np.clip(cv2.cvtColor(out, cv2.COLOR_LAB2RGB) * 255, 0, 255)
+
+
+def blend_ready(old, new, mask, face):
+    """The redrawn window ready to blend over the take's: Flow Lock then Tone Match (FREEVIDEO_FACE_FLOW_LOCK=0 and
+    FREEVIDEO_FACE_TONE_MATCH=0 turn them off). Without OpenCV, or with Tone Match off, one gain over the oval takes the
+    face's colour and brightness instead."""
+    import numpy as np
+    try:
+        import cv2  # noqa: F401
+    except ImportError:
+        cv2 = None
+    face = max(2., float(face))
+    if cv2 is not None and _switch('FREEVIDEO_FACE_FLOW_LOCK'):
+        new = flow_lock(old, new, face)
+    if cv2 is not None and _switch('FREEVIDEO_FACE_TONE_MATCH'):
+        return tone_match(old, new, face)
+    weight = mask.sum()
+    gain = ((old * mask).sum((0, 1)) / weight + 1) / ((new * mask).sum((0, 1)) / weight + 1)
+    return np.clip(new * np.clip(gain, .8, 1.25), 0, 255)
 
 
 # --- What the pass is told ----------------------------------------------------------------------------------------
@@ -294,11 +367,7 @@ def paste(source, out, people):
                     if not mask.any():
                         continue
                     old = array[y:y + h, x:x + w].astype(np.float32)
-                    new = new.astype(np.float32)
-                    # The redrawn face takes the colour and brightness of the face it replaces, so the oval has no edge.
-                    weight = mask.sum()
-                    gain = ((old * mask).sum((0, 1)) / weight + 1) / ((new * mask).sum((0, 1)) / weight + 1)
-                    new = np.clip(new * np.clip(gain, .8, 1.25), 0, 255)
+                    new = blend_ready(old, new.astype(np.float32), mask, face[3] - face[1])
                     array[y:y + h, x:x + w] = np.clip(old * (1 - mask) + new * mask + .5, 0, 255).astype(np.uint8)
                 image = av.VideoFrame.from_ndarray(np.ascontiguousarray(array), format='rgb24').reformat(format='yuv420p')
                 image.pts, image.time_base = index, Fraction(1) / Fraction(rate)
