@@ -81,6 +81,19 @@ class Speech(unittest.TestCase):
         self.assertEqual(re.findall(r'on the (left|right) of the frame', made), ['left', 'right'])
 
 
+    def test_the_scene_form(self):
+        """web/scene_prompt.js writes this for two people (scripts/test_scene_prompt.mjs holds the same words)."""
+        source = (Path(__file__).parents[3] / 'scripts' / 'test_scene_prompt.mjs').read_text(encoding='utf-8')
+        block = source[source.index('const TWO = '):source.index("test('two people'")]
+        text = ''.join(re.findall(r"'([^'\n]*)'", block)).replace('\\n', '\n')
+        self.assertIn('Ben (S2) replies', text)
+        made = finished(text)
+        self.assertEqual(scene_text.scene(text, ['Anna', 'Ben'], 10), text)
+        self.assertEqual(spoken_by(made), [('Anna', 'You came back.'), ('Ben', 'I promised I would.')])
+        self.assertEqual(re.findall(r'on the (left|right) of the frame', made), ['left', 'right'])
+        self.assertIn('summary: <Subject 1> is on the left and <Subject 2> is on the right', made)
+
+
 class SpokenNames(unittest.TestCase):
     def test_a_name_in_a_line_is_said_as_the_name(self):
         out = ensemble.sections([card('Mia'), card('Tom')], 'Tom (S1) says to Mia: <d>[English] Thank you, Mia.</d>')

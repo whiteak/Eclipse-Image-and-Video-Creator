@@ -327,6 +327,7 @@ export function createPromptEnhancer({node, input, editor, api, context, setText
         }
         if (!undoKey.hidden) show('');
         if (waiting) { waiting = false; show(''); }
+        if (versions.value.written) { versions.value.written = false; versions.value.useOriginal = false; }   // edited: an ordinary prompt again
         versions.edit(input.value, replacing || !input.value.trim()); replacing = false; save(); render();
     }
     const replace = () => { replacing = input.value.length > 0 && input.selectionStart === 0 && input.selectionEnd === input.value.length; };
@@ -698,7 +699,11 @@ export function createPromptEnhancer({node, input, editor, api, context, setText
         // The box was filled from elsewhere (a reused prompt, the node on the canvas): a new scene, not an edit.
         if (input.value === versions.text() && !model) return;
         if (waiting) { waiting = false; show(''); }
+        if (versions.value.written) { versions.value.written = false; versions.value.useOriginal = false; }
         versions.adopt(input.value, model); replacing = false; save(); render();
+    }, written() {
+        // A prompt built for the model (the scene form) is sent as it is, with enhancement on too, until it is edited.
+        versions.select('original'); versions.value.written = true; save(); render();
     }, dispose() {
         disposed = true; modelListeners.clear(); prestart.dispose(); cancelJob().catch(() => {}); input.removeEventListener('input', changed);
         input.removeEventListener('beforeinput', replace);

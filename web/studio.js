@@ -1067,6 +1067,42 @@ export function openStudio(node, {extendFrom = null} = {}) {
     promptTools.append(promptHelp, promptExpand.element);
     attachPromptCheck(prompt, promptEditor, t);   // plan 6.5: what the model often gets wrong, under the prompt
     promptEditor.append(ensembleHint);
+    // Build a scene (scene_form.js): a form that writes the prompt in the layout the model needs for what the scene holds.
+    const buildAScene = async () => {
+        const {openSceneForm} = await import('./scene_form.js');
+        const first = mediaRows(node).find(row => row.role === 'first' && row.enabled !== false)?.file;
+        openSceneForm(t, {cards: (castLibrary?.list() || []).filter(card => card.name && card.kind !== 'setting' && card.kind !== 'prop').map(({id, name}) => ({id, name})),
+            picked: namedCast(), first: first ? {file: first, url: view(first)} : null, seconds: Number(value(node, 'seconds')), onUse: useScene});
+    };
+    async function useScene({route, text, people, picture, seconds: length}) {
+        const file = picture instanceof File ? (await uploadMedia(api, picture)).file : picture;
+        if (route === 'ensemble') {
+            const {openEnsemble} = await import('./ensemble.js');
+            openEnsemble(t, {cards: people, prompt: text, opening: file, openingURL: view(file), seconds: length});
+            return;
+        }
+        if (linked(node, 'text')) throw new Error(t('The prompt is connected to another node. Disconnect it to use a scene here.', '提示词已连接到其他节点，请先断开再使用场景。'));
+        const target = castAssets(), rows = mediaRows(node);
+        // The scene's own picture opens the video, and people left over from another scene step out of the references.
+        const next = rows.map(row => row.role === 'first' ? {...row, enabled: Boolean(file) && row.file === file}
+            : row.role === 'reference' && row.cast?.id && !row.cast.setting && !row.cast.prop ? {...row, enabled: people.includes(row.cast.id)} : row);
+        if (file && !next.some(row => row.role === 'first' && row.file === file)) next.push({file, role: 'first', enabled: true});
+        if (JSON.stringify(next) !== JSON.stringify(rows)) {
+            if (!target) throw new Error(t('The pictures on Create cannot be changed right now. Close what is open and try again.', '现在无法更改创作面板的图片，请关闭其他窗口后重试。'));
+            target.field.value = JSON.stringify(next); target.owner.graph?.change?.();
+            window.dispatchEvent(new CustomEvent('freevideo-media', {detail: target.owner.id}));
+        }
+        const person = people.length ? (castLibrary?.list() || []).find(card => card.id === people[0]) : null;
+        if (person && !mentionCharacter({id: person.id, name: person.name, handle: person.name})) throw new Error(t('{name} could not be added to the references. Remove a picture on Create and try again.', '无法把 {name} 加入引用素材，请在创作面板移除一张图片后重试。', {name: person.name}));
+        set(node, 'seconds', length); seconds.value = length; seconds.dispatchEvent(new Event('input'));
+        set(node, 'text', text); prompt.value = text; showPrompt(); enhancer.written();
+        placeholder(); castOverlay.refresh(); announceCast(); syncRecipes(); updateRunButton();
+        firstStart?.dismiss(); prompt.focus({preventScroll: true});
+    }
+    const sceneButton = el('button', t('Build a scene', '搭建场景'), 'fv-scene-open'); sceneButton.type = 'button';
+    sceneButton.style.cssText = 'align-self:flex-start;margin:4px 10px 10px;min-height:32px;padding:4px 14px;border-radius:999px;border:1px solid var(--fv-accent-line,#8a6a2a);background:var(--fv-accent-soft,transparent);color:var(--fv-accent-ink,inherit);font:inherit;font-size:13px;font-weight:600;cursor:pointer';
+    tip(sceneButton, t('Build a scene', '搭建场景'), t('Fill in who, where and what happens, and Eclipse writes the prompt', '填写人物、地点和事情，由 Eclipse 写好提示词'));
+    sceneButton.onclick = () => { void buildAScene().catch(error => fault(error?.message || t('The scene form could not open', '无法打开场景表单'))); };
     // Recipes under an empty prompt: a starting prompt with [parts to replace] and the right shape, length and quality.
     const pickRecipe = async recipe => {
         if (recipe.film) {
@@ -1099,6 +1135,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
     };
     prompt.addEventListener('input', syncRecipes);
     promptEditor.append(recipes); syncRecipes();
+    promptEditor.after(sceneButton);
     promptSection.append(enhancer.element);
     const canvas = section(t('Frame & size', '画幅与尺寸'));
     const canvasLock = el('span', null, 'fv-canvas-lock'); canvasLock.hidden = true; canvasLock.append(icon('lock'));
