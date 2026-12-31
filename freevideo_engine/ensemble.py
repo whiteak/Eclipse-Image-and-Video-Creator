@@ -177,7 +177,7 @@ def plan(cards, links, opening, voices=False, text=''):
             words += ' and <Picture %d>' % role['second']
         if 'outfit' in role:
             words += ', outfit exactly as in <Picture %d>' % role['outfit']
-        side = side_of(text, card['name']) if text else None
+        side = side_of(text, card['name'], [c['name'] for c in cards]) if text else None
         if side:
             words += ', on the %s of the frame' % side
         if voices and card_voice(card) and heard < MAX_VOICES:
@@ -193,25 +193,30 @@ def plan(cards, links, opening, voices=False, text=''):
 HEADERS = re.compile(r'^(summary|retention_analysis|detailed_description):', re.M)
 
 
-def sections(cards, text, voices=False):
+LAYOUTS = ('standard', 'short')
+
+
+def sections(cards, text, voices=False, layout='standard'):
     """The user's plain prompt laid out as the Films path lays out a reference prompt (summary, retention_analysis,
     detailed_description), with names as <Subject N>; the same wording as Films (drama.kept_line / voice_line). Text that
-    already has these headers is the user's own layout and is kept as written."""
+    already has these headers is the user's own layout and is kept as written. The 'short' layout leaves the summary out
+    and says less about each person: a community method for H3 (Ryko) to compare with the standard one."""
     from .agent.drama import kept_line, summary_of, voice_line
+    from .scene_text import tag_names
     if not text.strip() or HEADERS.search(text):
         return text
-    body = text
-    for number, card in sorted(enumerate(cards, 1), key=lambda pair: -len(pair[1]['name'])):
-        if card['name'].strip():
-            body = re.sub(r'(?<![\w<])%s(?!\w)' % re.escape(card['name'].strip()), '<Subject %d>' % number, body, flags=re.I)
-    first = re.split(r'(?<=[.!?])\s', summary_of(body.strip().split('\n')[0]), maxsplit=1)[0]
-    lines = [kept_line(number) for number in range(1, len(cards) + 1)]
+    body = tag_names(text, [card['name'] for card in cards])
+    opening = re.sub(r'^\[Shot 1\]\s*', '', body.strip().split('\n')[0])
+    first = re.split(r'(?<=[.!?])\s', summary_of(opening), maxsplit=1)[0]
+    short = layout == 'short'
+    lines = ['<Subject %d> (appears in all shots): fully_preserved - face, hair and clothes.' % number if short
+             else kept_line(number) for number in range(1, len(cards) + 1)]
     heard = 0
     for number, card in enumerate(cards, 1):
         if voices and card_voice(card) and heard < MAX_VOICES:
             heard += 1
             lines.append(voice_line(heard, number))
-    return ('summary: ' + first + '\n\nretention_analysis:\n' + '\n'.join(lines) +
+    return (('' if short else 'summary: ' + first + '\n\n') + 'retention_analysis:\n' + '\n'.join(lines) +
             '\n\ndetailed_description:\n' + body.strip())
 
 
@@ -270,9 +275,11 @@ def graph(prompt, pictures, width, height, seconds, seed, *, steps=20, turbo=Fal
     return g
 
 
-def prepare(output_root, input_root, card_ids, opening, text, voices=False):
+def prepare(output_root, input_root, card_ids, opening, text, voices=False, seconds=10., interaction=None, layout='standard'):
     """(reference picture names, full prompt, cards) for the cards (ids, in order) and the opening picture (an input
-    name). The opening picture and outfit stills are replaced by neutral-black copies under input/freevideo/ensemble/."""
+    name). Speech, timed lines and an interaction's beats (plan 6.2, between the first two people) are put in H3's
+    notation first (scene_text): added after the finished prompt, the beats came after the music section and their times
+    were never converted. The opening picture and outfit stills are replaced by neutral-black copies under input/freevideo/ensemble/."""
     input_root = Path(input_root)
     store = Path(output_root) / 'FreeVideo' / '.agent' / 'jobs' / 'cast'
     cards = []
@@ -296,7 +303,13 @@ def prepare(output_root, input_root, card_ids, opening, text, voices=False):
             pictures[i] = neutral_copy(input_root, name)
         elif not (input_root / name).resolve().is_relative_to(input_root.resolve()) or not (input_root / name).is_file():
             raise ValueError('Picture not found in the input folder: %s' % name)
-    return pictures, head + sections(cards, text, voices), cards
+    from .scene_text import scene
+    names = [card['name'] for card in cards]
+    beats = ''
+    if interaction:
+        from .interactions import beats as interaction_beats
+        beats = interaction_beats(interaction, names[0], names[1], seconds)
+    return pictures, head + sections(cards, scene(text, names, seconds, beats), voices, layout), cards
 
 
 class Runs:
@@ -377,13 +390,9 @@ def run(url, output_root, input_root, body, identity, update=lambda **v: None, w
     from datetime import datetime
     fast = body.get('engine', 'fast') == 'fast'
     # Voices only on the fast path (Eclipse's engine takes voice clips; the ComfyUI graph here carries pictures only).
-    pictures, prompt, cards = prepare(output_root, input_root, body['cards'], body['opening'], body['prompt'], voices=fast)
-    if body.get('interaction'):
-        # Interaction template (plan 6.2): timed beats between the first two characters, after the written prompt.
-        from .interactions import beats
-        if len(cards) < 2:
-            raise ValueError('An interaction needs two characters.')
-        prompt = prompt.rstrip() + '\n' + beats(body['interaction'], cards[0]['name'], cards[1]['name'], float(body.get('seconds', 10)))
+    pictures, prompt, cards = prepare(output_root, input_root, body['cards'], body['opening'], body['prompt'], voices=fast,
+                                      seconds=float(body.get('seconds', 10)), interaction=body.get('interaction'),
+                                      layout=body.get('layout', 'standard'))
     width, height = int(body.get('width', 832)), int(body.get('height', 1472))
     seconds, seed = float(body.get('seconds', 10)), int(body.get('seed', 111))
     folder = Path(output_root) / 'ensemble' / ('%s-%s' % (datetime.now().strftime('%Y%m%d-%H%M%S'), identity))
@@ -463,6 +472,10 @@ def register():
                 raise ValueError('prompt, opening (an input picture) and cards (card ids) are needed')
             if body.get('quality', 'full') not in ('full', 'draft') or body.get('engine', 'fast') not in ('fast', 'comfy'):
                 raise ValueError('quality is full or draft; engine is fast or comfy')
+            if body.get('layout', 'standard') not in LAYOUTS:
+                raise ValueError('layout is standard or short')
+            if type(body.get('seed', 111)) is not int or not 0 <= body.get('seed', 111) < 2 ** 53:
+                raise ValueError('seed is a whole number, 0 or more')
             if type(body.get('takes', 1)) is not int or not 1 <= body.get('takes', 1) <= 4:
                 raise ValueError('takes is 1 to 4')
             state = runs.start('http://127.0.0.1:%d' % server.port, folder_paths.get_output_directory(),

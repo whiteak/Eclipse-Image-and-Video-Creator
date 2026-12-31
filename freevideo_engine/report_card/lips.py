@@ -17,7 +17,9 @@ def spoken_by(text):
     """[(name, line text)] in prompt order, for lines written the way the film prompt writes them (drama.prompt say():
     "Scarlett with a warm voice (S1) says quietly: <d>[English] ...</d>"); names written as <Subject N> are read back
     from the subject_definitions. [] for other prompts (hand-written ones)."""
-    subjects = {'<Subject %s>' % n: name.strip() for n, name in SUBJECT.findall(text or '')}
+    subjects = {}
+    for n, name in SUBJECT.findall(text or ''):     # the definition comes first; "Ben is on the right" later names nobody
+        subjects.setdefault('<Subject %s>' % n, name.strip())
     found = []
     for hit in SAY.finditer(text or ''):
         who = subjects.get(hit.group('who'), hit.group('who'))

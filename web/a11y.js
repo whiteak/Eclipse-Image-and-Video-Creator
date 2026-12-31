@@ -7,6 +7,8 @@
 // - Ctrl/Cmd+A selects all only inside a typing field (or inside the copyable text that holds focus); elsewhere it does
 //   not paint the whole window blue. A view that handles the keys itself (select all clips) keeps them.
 // - The text-selection rules (selection.css) and these styles load once, whoever loads this module first.
+import {blanks} from './recipes.js';
+
 const doc = globalThis.document;
 
 function sheet(name) {
@@ -128,12 +130,10 @@ function skipUnseen(event) {
 // In a box marked data-fv-blanks (a starting point's prompt), Tab selects the next [bracketed] part still left, Shift+Tab
 // the one before; it says whether there was one to go to.
 function stepBlank(box, back) {
-    const text = box.value || '';
-    let start = back ? text.lastIndexOf('[', Math.max(0, box.selectionStart - 1)) : text.indexOf('[', box.selectionEnd);
-    if (back && start >= box.selectionStart) start = -1;
-    const end = start < 0 ? -1 : text.indexOf(']', start);
-    if (start < 0 || end < 0 || text.slice(start, end).includes('\n')) return false;
-    box.setSelectionRange(start, end + 1);
+    const parts = blanks(box.value);
+    const next = back ? parts.filter(([start]) => start < box.selectionStart).at(-1) : parts.find(([start]) => start >= box.selectionEnd);
+    if (!next) return false;
+    box.setSelectionRange(...next);
     return true;
 }
 

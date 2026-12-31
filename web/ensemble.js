@@ -6,7 +6,8 @@ import { ensureStyle } from './report_card.js';
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const post = (path, body) => api.fetchApi(path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify(body)});
 
-// preset {cards, prompt, opening}: from Create, the characters its prompt names, the prompt, and its first frame (an input name).
+// preset {cards, prompt, opening, openingURL, seconds}: from Create, the characters its prompt names, the prompt, its first frame
+// (an input name, and where to show it from) and the length.
 export async function openEnsemble(t = (en) => en, preset = {}) {
     ensureStyle();
     const dialog = el('dialog', null, 'fv-report-card fv-ens');   // the Report Card dialog's look
@@ -52,6 +53,7 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
     const fileName = el('span', preset.opening ? t('Using the first frame from Create. Choose a picture to use another.', '使用创作面板的首帧；也可另选图片。')
         : t('The first frame of the shot, with everyone in place. Or drop a picture here.', '镜头的第一帧，人物已就位。也可以把图片拖到这里。'), 'fv-rc-note');
     const opening = el('div', null, 'fv-ens-opening'); opening.append(thumb, chooseFile, fileName);
+    if (preset.opening && preset.openingURL) { thumb.src = preset.openingURL; thumb.hidden = false; }
     const showFile = () => {
         const chosen = file.files[0]; if (!chosen) return;
         if (thumb.src) URL.revokeObjectURL(thumb.src);
@@ -69,7 +71,7 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
     const prompt = el('textarea'); prompt.rows = 5; prompt.style.width = '100%';
     if (preset.prompt) prompt.value = String(preset.prompt).replace(/@(\S+)/g, '$1');   // names, not @ mentions
     prompt.placeholder = t('The setting, who stands where, the action second by second, and any spoken line.', '描述场景、站位、动作和台词。');
-    const seconds = el('input'); seconds.type = 'number'; seconds.min = '5'; seconds.max = '15'; seconds.value = '10';
+    const seconds = el('input'); seconds.type = 'number'; seconds.min = '5'; seconds.max = '15'; seconds.value = String(preset.seconds || 10);
     const camera = el('select');   // camera path presets (plan 6.1): a guide clip from the opening picture, as depth
     for (const [value, words] of [['', t('Still camera (none)', '不加运镜')], ['push_in', t('Push in', '推近')], ['pull_out', t('Pull out', '拉远')],
                                   ['pan_left', t('Pan left', '左摇')], ['pan_right', t('Pan right', '右摇')], ['crane_up', t('Crane up', '升')],
@@ -87,12 +89,18 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
     const takes = el('select');
     for (const n of [1, 2, 3, 4]) { const o = el('option', n === 1 ? t('1 take', '1 个版本') : t('{n} takes, keep the best', '{n} 个版本，保留最佳', { n })); o.value = String(n); takes.append(o); }
     takes.value = '2';
+    // The same seed with the same words, people and picture gives the same takes, so two settings can be compared.
+    const seed = el('input'); seed.type = 'number'; seed.min = '0'; seed.step = '1'; seed.placeholder = t('Random', '随机');
+    // Short: no summary and less said about each person (a community method, to compare with the standard layout).
+    const layout = el('select');
+    for (const [value, words] of [['standard', t('Standard', '标准')], ['short', t('Short (test)', '精简（测试）')]]) { const o = el('option', words); o.value = value; layout.append(o); }
     const status = el('p', null, 'fv-rc-note');
     const field = (label, input, cls = '') => { const box = el('label', null, 'fv-ens-field' + (cls ? ' ' + cls : '')); box.append(el('span', label, 'fv-ens-label'), input); return box; };
     const section = (label, input) => { const box = el('div', null, 'fv-ens-field'); box.append(el('span', label, 'fv-ens-label'), input); return box; };
     const settings = el('div', null, 'fv-ens-grid');
     settings.append(field(t('Seconds', '秒数'), seconds), field(t('Takes', '版本'), takes), field(t('Camera move', '运镜'), camera),
-                    field(t('Interaction', '互动'), interaction), field(t('Quality', '质量'), quality, 'fv-ens-wide'));
+                    field(t('Interaction', '互动'), interaction), field(t('Seed', '种子'), seed), field(t('Prompt style', '提示词样式'), layout),
+                    field(t('Quality', '质量'), quality, 'fv-ens-wide'));
     body.append(section(t('Characters', '角色'), picks), limit, section(t('Opening picture', '开场图'), opening), field(t('What happens', '画面内容'), prompt), settings);
     body.append(status);
 
@@ -100,6 +108,7 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
         const chosen = boxes.filter(b => b.checked).map(b => b.value);
         if (chosen.length < 2) { status.className = 'fv-rc-fail'; status.textContent = t('Pick at least two characters.', '至少选择两个角色。'); picks.querySelector('input')?.focus(); return; }
         if (!file.files[0] && !preset.opening) { status.className = 'fv-rc-fail'; status.textContent = t('Choose an opening picture.', '请选择开场图。'); return; }
+        if (seed.value !== '' && !(Number.isSafeInteger(Number(seed.value)) && Number(seed.value) >= 0) || seed.validity?.badInput) { status.className = 'fv-rc-fail'; status.textContent = t('The seed is a whole number, or empty for a random one.', '种子应为整数，留空则随机。'); seed.focus(); return; }
         if (!prompt.value.trim()) { status.className = 'fv-rc-fail'; status.textContent = t('Write what happens in the shot.', '请填写提示词。'); prompt.focus(); return; }
         status.className = 'fv-rc-note';
         make.disabled = true;
@@ -112,7 +121,7 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
             }
             setTimeout(() => globalThis.dispatchEvent(new Event('freevideo-activity')), 600);   // shows in the top bar's Tasks
             const response = await post('/freevideo/ensemble', {cards: chosen, opening, prompt: prompt.value, seconds: Number(seconds.value) || 10,
-                                                                quality: quality.value === 'draft' ? 'draft' : 'full', engine: quality.value === 'fast' ? 'fast' : 'comfy', seed: Math.floor(Math.random() * 1e9), takes: Number(takes.value), ...(camera.value ? {camera: camera.value} : {}), ...(interaction.value ? {interaction: interaction.value} : {})});
+                                                                quality: quality.value === 'draft' ? 'draft' : 'full', engine: quality.value === 'fast' ? 'fast' : 'comfy', seed: seed.value === '' ? Math.floor(Math.random() * 1e9) : Number(seed.value), layout: layout.value, takes: Number(takes.value), ...(camera.value ? {camera: camera.value} : {}), ...(interaction.value ? {interaction: interaction.value} : {})});
             if (!response.ok) throw new Error(await response.text());
             const {id} = await response.json();
             for (;;) {

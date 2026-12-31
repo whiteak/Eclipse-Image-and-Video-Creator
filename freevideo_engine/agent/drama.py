@@ -662,9 +662,11 @@ def sides_of_scene(play, scene):
     for text in texts:
         found = {}
         for key in play.get('characters', {}):
-            side = next((side_of(text, word) for word in _names(play, key)
+            others = [w for k in play['characters'] if k != key for w in _names(play, k)
+                      if len(w) >= 3 and w.lower() != 'the']   # "The barman": "the" also starts "the left"
+            side = next((side_of(text, word, others) for word in _names(play, key)
                          if len(word) >= 3 and re.search(r'(?<!\w)%s(?!\w)' % re.escape(word), text, re.I)
-                         and side_of(text, word)), None)
+                         and side_of(text, word, others)), None)
             if side:
                 found[key] = side
         if found:
@@ -1552,13 +1554,8 @@ def ref2va(text, resolved):
     if not resolved.get('references') or not subjects or not text.startswith(head) or '\n\noverall_soundscape:' not in text:
         return text
     body, rest = text[len(head):].split('\n\noverall_soundscape:', 1)
-    tags = {}
-    for number, subject in enumerate(subjects, 1):
-        name = (subject.get('name') or '').strip()
-        if name:
-            tags[name] = number
-    for name, number in sorted(tags.items(), key=lambda kv: -len(kv[0])):
-        body = re.sub(r'(?<![\w<])%s(?!\w)' % re.escape(name), '<Subject %d>' % number, body, flags=re.I)
+    from ..scene_text import tag_names
+    body = tag_names(body, [subject.get('name') or '' for subject in subjects])
     marks = [(m.start(), int(m.group(1))) for m in re.finditer(r'\[Shot (\d+)\]', body)]
     total = len(marks)
 

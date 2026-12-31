@@ -19,7 +19,8 @@ export function readablePrompt(text) {
     for (const [pattern, name] of castNames) value = value.replace(pattern, (_, before) => before + name);
     // <Subject N> reads as the name its subject_definitions line gives (11 Dec 2026: Ensemble and Films prompts write
     // names as tags in the story, so a Library title lost who was in the shot).
-    const subjects = new Map([...value.matchAll(/<Subject (\d+)> is ([^:(.,<]+?)\s*[:(.,]/g)].map(m => [m[1], m[2].trim()]));
+    // The definition comes first; a later "<Subject 2> is on the right" names nobody.
+    const subjects = new Map([...value.matchAll(/<Subject (\d+)> is ([^:(.,<]+?)\s*[:(.,]/g)].reverse().map(m => [m[1], m[2].trim()]));
     value = value.replace(/^\s*subject_definitions:[\s\S]*?\n\s*\n/i, '');          // the ensemble shot's header
     value = value.replace(/^\s*summary:[\s\S]*?\ndetailed_description:\s*/i, '');    // the reference layout's machine sections
     value = value.replace(/\n\s*\noverall_soundscape:[\s\S]*$/i, '');

@@ -192,11 +192,9 @@ def placements(framing, action, names, others=(), given=None):
     feet = 1.0 if crop < 1 else .95
     spots, said = [], set()
     for index, name in enumerate(names):
-        at = low.find(name.lower())
-        near = low[at:at + 80] if at >= 0 else ''
-        sides = [(near.find(word), x) for word, x in (('left', .32), ('right', .68)) if word in near]
-        if sides:
-            x = min(sides)[1]          # the side word that comes first after the name is theirs
+        side = side_of(low, name, [*names, *others])
+        if side:
+            x = .32 if side == 'left' else .68
             said.add(name)
         elif len(names) == 1:
             x = .5
@@ -205,7 +203,7 @@ def placements(framing, action, names, others=(), given=None):
         spots.append((x, feet, height, crop))
     if len(spots) == 2 and abs(spots[0][0] - spots[1][0]) < .2:   # both said to be on one side: spread them
         spots = [(.34,) + spots[0][1:], (.66,) + spots[1][1:]]
-    kept = {side_of(action, other) for other in others} - {None}
+    kept = {side_of(action, other, [*names, *others]) for other in others} - {None}
     if others and len(kept) != 1:
         kept = {'right'}            # no side given for the drawn person: the cast takes the left
     if others:                      # the cast shares the part of the picture the drawn person does not stand in

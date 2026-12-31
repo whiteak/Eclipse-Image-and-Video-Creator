@@ -23,9 +23,10 @@ export const RECIPES = [
     {id: 'two-people', name: ['Two people in one shot', '两人同框'], ensemble: true,
      ask: ['Make a 10-second shot of [Name 1] and [Name 2] together in [where]; [Name 1] says "[a short line]"', '做一段 10 秒镜头：[角色1] 和 [角色2] 一起在 [哪里]；[角色1] 说“[一句短台词]”'],
      use: ['Two of your cast characters together, both faces held (an Ensemble shot)', '两个角色同框，保持两张脸（多人镜头）'],
-     prompt: ['Medium two-shot, waist up, in [where: a modern apartment at night], soft light. Both stand close together, turned partly toward each other. '
-         + '[Name 1] and [Name 2] smile; then [Name 1] says clearly: "[A short line]." Steady camera.',
-         '中景双人，半身，在 [哪里：夜晚的现代公寓]，柔和光线。两人靠近站着，身体微微转向对方。[角色1] 和 [角色2] 微笑；然后 [角色1] 清楚地说："[一句短台词]。" 镜头平稳。']},
+     prompt: ['[Name 1] stands on the left and [Name 2] stands on the right in [where: a modern apartment at night], soft light. Medium two-shot, waist up. '
+         + 'Both stay turned three-quarters toward the camera, so both faces are clearly seen. They smile; then [Name 1] says clearly: "[A short line]." Steady camera.',
+         '[角色1] 站在左边，[角色2] 站在右边，在 [哪里：夜晚的现代公寓]，柔和光线。中景双人，半身。两人始终以四分之三侧面朝向镜头，两张脸都清楚可见。'
+         + '两人微笑；然后 [角色1] 清楚地说："[一句短台词]。" 镜头平稳。']},
     {id: 'scenery', name: ['Scenery (b-roll)', '空镜'],
      ask: ['Make an 8-second wide shot of [where] with a slow camera glide, for an opening', '做一段 8 秒大全景：[哪里]，镜头缓慢滑行，用作开场'],
      use: ['A place with a slow camera move, for openings and cutaways', '缓慢运镜的场景镜头，用于开场和插入镜头'],
@@ -58,9 +59,15 @@ export const PICTURE_RECIPES = [
 
 // The first [bracketed] part of a filled prompt, selected so typing replaces it.
 export function selectFirstBlank(textarea) {
-    const start = textarea.value.indexOf('[');
-    const end = start < 0 ? -1 : textarea.value.indexOf(']', start);
-    if (start >= 0 && end > start) { textarea.focus(); textarea.setSelectionRange(start, end + 1); }
+    const [start, end] = blanks(textarea.value)[0] || [-1, -1];
+    if (start >= 0) { textarea.focus(); textarea.setSelectionRange(start, end); }
+}
+
+// Where the [bracketed] parts to replace are, as [start, end]. [Shot 2] and the language of a spoken line
+// (<d>[English] ...) are H3's own marks, not blanks.
+export function blanks(text) {
+    return [...String(text || '').matchAll(/(<d>\s*)?\[([^\]\n]*)\]/g)].filter(hit => !hit[1] && !/^Shot \d+$/.test(hit[2]))
+        .map(hit => [hit.index, hit.index + hit[0].length]);
 }
 
 // Tab moves to the next [bracketed] part still left in the box (Shift+Tab to the one before), selected so typing
