@@ -121,6 +121,7 @@ test('two people go to the Ensemble window with everything filled in', async ({ 
     await next.getByRole('button', { name: 'Make the shot' }).click();
     await expect.poll(() => asked).not.toBeNull();
     expect(asked).toMatchObject({ seed: 1234, layout: 'short', takes: 2 });
+    expect(asked.width / asked.height).toBeCloseTo(2 / 3, 1);   // the picture's own shape
     expect(asked.cards).toHaveLength(2); expect(asked.opening).toMatch(/\.png$/); expect(asked.camera).toBeUndefined(); expect(asked.interaction).toBeUndefined();
     expect(asked.prompt).toMatch(/^Ben is on the left and Anna is on the right at a quiet cafe counter\./);
     expect(asked.prompt).toContain('At 00:05.000, same framing, Ben (S2) replies: <d>[English] I promised, Anna.</d>');

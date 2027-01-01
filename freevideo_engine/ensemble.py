@@ -225,12 +225,12 @@ def build_package():
     diffusion_models folder supply the modulation."""
     import folder_paths
     from .comfy_bridge import installation
-    from .hybrid_cache import build
+    from .hybrid_cache import ensure
     _, machine = installation()
     fl, ref = folder_paths.get_full_path('diffusion_models', FL2VA), folder_paths.get_full_path('diffusion_models', REF2VA)
     if not fl or not ref:
         raise ValueError('Put %s and %s in ComfyUI models/diffusion_models first.' % (FL2VA, REF2VA))
-    return build(machine['cache'], fl, ref)
+    return ensure(machine['python'], machine['cache'], fl, ref)
 
 
 def frames_for(seconds):

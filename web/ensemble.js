@@ -2,7 +2,10 @@
 import { api } from '../../scripts/api.js';
 import { agentGet } from './agent_session.js';
 import { ensureStyle } from './report_card.js';
+import { videoShape } from './picture_to_video.js';
 
+// Where the page shows an input picture from, for a first frame that came without its address.
+const inputURL = name => { const at = name.lastIndexOf('/'); return api.apiURL('/view?' + new URLSearchParams({type: 'input', subfolder: at < 0 ? '' : name.slice(0, at), filename: name.slice(at + 1)})); };
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const post = (path, body) => api.fetchApi(path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-FreeVideo-Library': '1'}, body: JSON.stringify(body)});
 
@@ -53,7 +56,7 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
     const fileName = el('span', preset.opening ? t('Using the first frame from Create. Choose a picture to use another.', '使用创作面板的首帧；也可另选图片。')
         : t('The first frame of the shot, with everyone in place. Or drop a picture here.', '镜头的第一帧，人物已就位。也可以把图片拖到这里。'), 'fv-rc-note');
     const opening = el('div', null, 'fv-ens-opening'); opening.append(thumb, chooseFile, fileName);
-    if (preset.opening && preset.openingURL) { thumb.src = preset.openingURL; thumb.hidden = false; }
+    if (preset.opening) { thumb.src = preset.openingURL || inputURL(preset.opening); thumb.hidden = false; }
     const showFile = () => {
         const chosen = file.files[0]; if (!chosen) return;
         if (thumb.src) URL.revokeObjectURL(thumb.src);
@@ -119,8 +122,11 @@ export async function openEnsemble(t = (en) => en, preset = {}) {
                 const uploaded = await (await api.fetchApi('/upload/image', {method: 'POST', body: form})).json();
                 opening = (uploaded.subfolder ? uploaded.subfolder + '/' : '') + uploaded.name;
             }
+            // The video takes the picture's shape. It was always 9:16, which cut a wide picture of two people down to its middle.
+            await thumb.decode().catch(() => {});
+            const shape = thumb.naturalWidth ? videoShape(thumb.naturalWidth / thumb.naturalHeight) : {};
             setTimeout(() => globalThis.dispatchEvent(new Event('freevideo-activity')), 600);   // shows in the top bar's Tasks
-            const response = await post('/freevideo/ensemble', {cards: chosen, opening, prompt: prompt.value, seconds: Number(seconds.value) || 10,
+            const response = await post('/freevideo/ensemble', {cards: chosen, opening, ...shape, prompt: prompt.value, seconds: Number(seconds.value) || 10,
                                                                 quality: quality.value === 'draft' ? 'draft' : 'full', engine: quality.value === 'fast' ? 'fast' : 'comfy', seed: seed.value === '' ? Math.floor(Math.random() * 1e9) : Number(seed.value), layout: layout.value, takes: Number(takes.value), ...(camera.value ? {camera: camera.value} : {}), ...(interaction.value ? {interaction: interaction.value} : {})});
             if (!response.ok) throw new Error(await response.text());
             const {id} = await response.json();

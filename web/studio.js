@@ -1017,7 +1017,7 @@ export function openStudio(node, {extendFrom = null} = {}) {
     const timedRun = () => !extension.source && (lengthControl?.plan ? lengthControl.plan.count === 1 : Number(value(node, 'seconds')) <= 15);
     node.freevideoSingleRun = timedRun;
     cleanup.push(() => { castLibrary?.destroy?.(); castLibrary = null; sceneLibrary?.destroy?.(); sceneLibrary = null; propLibrary?.destroy?.(); propLibrary = null; window.removeEventListener('freevideo-media', castChanged); prompt.removeEventListener('input', announceCast); castOverlay.dispose(); delete node.freevideoContinues; delete node.freevideoSingleRun; });
-    openCastLibrary({api, text: t, viewURL: view, uploadOne: castUpload, onChange: () => { castOverlay.refresh(); references.refresh(); }})
+    const castReady = openCastLibrary({api, text: t, viewURL: view, uploadOne: castUpload, onChange: () => { castOverlay.refresh(); references.refresh(); }})
         .then(library => { if (disposed) library?.destroy?.(); else castLibrary = library; });
     openCastLibrary({api, text: t, viewURL: view, uploadOne: castUpload, kind: 'setting', onChange: () => { references.refresh(); }})
         .then(library => { if (disposed) library?.destroy?.(); else sceneLibrary = library; });
@@ -1071,6 +1071,9 @@ export function openStudio(node, {extendFrom = null} = {}) {
     const buildAScene = async () => {
         const {openSceneForm} = await import('./scene_form.js');
         const first = mediaRows(node).find(row => row.role === 'first' && row.enabled !== false)?.file;
+        // Asked for now: just after the page opens the Cast shelf has not read its cards yet, and the form said there were none.
+        await castReady.catch(() => {});
+        await castLibrary?.refresh?.().catch(() => {});
         openSceneForm(t, {cards: (castLibrary?.list() || []).filter(card => card.name && card.kind !== 'setting' && card.kind !== 'prop').map(({id, name}) => ({id, name})),
             picked: namedCast(), first: first ? {file: first, url: view(first)} : null, seconds: Number(value(node, 'seconds')), onUse: useScene});
     };
