@@ -295,6 +295,19 @@ class Blending(unittest.TestCase):
         np.testing.assert_allclose(out, np.clip(new * .8, 0, 255), atol=.01)
 
 
+class SizeFade(unittest.TestCase):
+    def test_off_unless_switched_on(self):
+        self.assertEqual(fd.size_fade(500, 1080), 1.)
+
+    def test_small_faces_get_all_big_faces_none_and_a_ramp_between(self):
+        with mock.patch.dict(os.environ, {'FREEVIDEO_FACE_SIZE_FADE': '1'}):
+            self.assertEqual(fd.size_fade(100, 1080), 1.)
+            self.assertEqual(fd.size_fade(200, 1080), 0.)
+            self.assertTrue(0 < fd.size_fade(145, 1080) < 1)
+            self.assertEqual(fd.size_fade(100 * 768 / 1080, 768), 1.)      # measured against a 1080-line picture
+            self.assertEqual(fd.size_fade(130, 768), 0.)
+
+
 if __name__ == '__main__':
     unittest.main()
 
