@@ -183,6 +183,21 @@ def tone_match(old, new, face):
     return np.clip(cv2.cvtColor(out, cv2.COLOR_LAB2RGB) * 255, 0, 255)
 
 
+FADE_FULL, FADE_NONE = 110, 180   # Size Fade (Pixel AI Labs, MIT): face heights in px on a 1080-line picture
+
+
+def size_fade(face, picture_height):
+    """How much of the redrawn face goes on in a frame where the face is `face` px tall: all of it for a small face,
+    none for a big one (redrawing a face that is already well drawn can add age and wrinkles), a smooth ramp between.
+    Off (always 1) unless FREEVIDEO_FACE_SIZE_FADE=1: on bigger faces the pass also mends likeness from the card."""
+    import os
+    if os.environ.get('FREEVIDEO_FACE_SIZE_FADE', '0').strip().lower() not in ('1', 'on', 'yes', 'true'):
+        return 1.
+    tall = face * 1080. / max(1., float(picture_height))
+    a = min(1., max(0., (FADE_NONE - tall) / float(FADE_NONE - FADE_FULL)))
+    return a * a * (3 - 2 * a)
+
+
 def blend_ready(old, new, mask, face):
     """The redrawn window ready to blend over the take's: Flow Lock then Tone Match (FREEVIDEO_FACE_FLOW_LOCK=0 and
     FREEVIDEO_FACE_TONE_MATCH=0 turn them off). Without OpenCV, or with Tone Match off, one gain over the oval takes the
@@ -363,7 +378,7 @@ def paste(source, out, people):
                     if new is None or face is None:
                         continue
                     x, y, w, h = person['box']
-                    mask = oval(w, h, [face[0] - x, face[1] - y, face[2] - x, face[3] - y])
+                    mask = oval(w, h, [face[0] - x, face[1] - y, face[2] - x, face[3] - y]) * size_fade(face[3] - face[1], height)
                     if not mask.any():
                         continue
                     old = array[y:y + h, x:x + w].astype(np.float32)
